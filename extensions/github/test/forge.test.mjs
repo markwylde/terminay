@@ -363,3 +363,31 @@ test('a gh login made after startup is listed on the next account lookup, as Che
 	hosts = 'github.com:\n    oauth_token: gho_later\n    user: me\n';
 	assert.deepEqual((await source.accounts(signal)).map((account) => [account.origin, account.login]), [[GH, 'me']]);
 });
+
+// @covers forge-sources: Forge accounts
+test('an origin that cannot be reached keeps its account, so its list fails instead of vanishing (#1469)', async () => {
+	const broken = async () => {
+		throw new Error('connect ECONNREFUSED');
+	};
+	const answered500 = graphqlFetch(() => ({ status: 500 })).fetch;
+	for (const [fetch, reason] of [[broken, /ECONNREFUSED/], [answered500, /answered 500/]]) {
+		const { store } = cli({ env: { GH_TOKEN: 'env' } });
+		const source = createGitHubForgeSource({ fetch, probe: { isGitHub: async () => true }, cli: store, credentials: credentials() });
+		const accounts = await source.accounts(signal);
+		assert.deepEqual(accounts.map((account) => [account.origin, account.login, account.state, account.owners]), [[GH, 'unknown', 'ready', []]]);
+		await assert.rejects(source.query({ kind: 'issue', scope: 'assigned', state: 'open', origin: GH, pageSize: 10 }, signal), reason);
+	}
+});
+
+// @covers forge-sources: Forge accounts
+test('a server that never answers is still listed within the account limit (#1469)', { timeout: 5_000 }, async () => {
+	const fetch = (_url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
+	const { store } = cli({ env: { GH_TOKEN: 'env' } });
+	const source = createGitHubForgeSource({ fetch, probe: { isGitHub: async () => true }, cli: store, credentials: credentials(), accountTimeoutMs: 20 });
+	const alive = setTimeout(() => {}, 4_000);
+	try {
+		assert.deepEqual((await source.accounts(signal)).map((account) => [account.origin, account.login]), [[GH, 'unknown']]);
+	} finally {
+		clearTimeout(alive);
+	}
+});

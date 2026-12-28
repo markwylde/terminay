@@ -37,12 +37,16 @@ export interface GiteaForgeOptions {
 	probe: GiteaProbe;
 	tea: TeaTokenStore;
 	credentials: WorktreeCredentials;
+	/** How long one origin's account lookup may take. */
+	accountTimeoutMs?: number;
 }
 
 const REQUEST_TIMEOUT_MS = 15_000;
 /** Status reads stay well inside Terminay's 15 s forge call: each one, and all of a call's together. */
 const STATUS_TIMEOUT_MS = 5_000;
 const STATUS_DEADLINE_MS = 10_000;
+/** Under the host's 15 s call limit, so a silent origin does not abort the whole account list. */
+const ACCOUNT_TIMEOUT_MS = 10_000;
 const CHECK_CONCURRENCY = 6;
 const MAX_COMMENTS = 10;
 /** The most search matches read and sorted at once, before windowing by update time. */
@@ -115,6 +119,8 @@ export function createGiteaForgeSource(options: GiteaForgeOptions): ForgeSourceR
 } {
 	const knownOrigins = new Set<string>();
 	const logins = new Map<string, string>();
+	/** The owners last learned for each origin. */
+	const learnedOwners = new Map<string, string[]>();
 
 	const credential = async (origin: string): Promise<Credential | undefined> => {
 		const tea = await options.tea.token(origin);
@@ -193,13 +199,20 @@ export function createGiteaForgeSource(options: GiteaForgeOptions): ForgeSourceR
 
 		async accounts(signal) {
 			const origins = new Set([...(await options.tea.origins()), ...knownOrigins]);
-			const accounts: ForgeAccount[] = [];
-			for (const origin of origins) {
+			const account = async (origin: string): Promise<ForgeAccount | undefined> => {
 				const value = await credential(origin);
-				if (value === undefined) continue;
+				if (value === undefined) return undefined;
+				const bounded = AbortSignal.any([signal, AbortSignal.timeout(options.accountTimeoutMs ?? ACCOUNT_TIMEOUT_MS)]);
+				const found = async (state: ForgeAccount['state'], owners: string[]): Promise<ForgeAccount> => ({
+					origin,
+					login: logins.get(origin) ?? (await options.tea.user(origin)) ?? 'unknown',
+					credentialSource: value.source,
+					state,
+					owners,
+				});
 				try {
-					const name = await login(origin, value.token, signal);
-					const orgs = (await get(origin, '/user/orgs?limit=50', value.token, signal)).body;
+					const name = await login(origin, value.token, bounded);
+					const orgs = (await get(origin, '/user/orgs?limit=50', value.token, bounded)).body;
 					const owners = [
 						name,
 						...(Array.isArray(orgs)
@@ -208,22 +221,23 @@ export function createGiteaForgeSource(options: GiteaForgeOptions): ForgeSourceR
 									.filter((owner): owner is string => typeof owner === 'string' && owner.length > 0)
 							: []),
 					].slice(0, 50);
-					accounts.push({ origin, login: name, credentialSource: value.source, state: 'ready', owners });
+					learnedOwners.set(origin, owners);
+					return found('ready', owners);
 				} catch (error) {
 					if (signal.aborted) throw error;
 					if (error instanceof Unauthorized) {
 						await reject(origin, value);
-						accounts.push({
-							origin,
-							login: logins.get(origin) ?? (await options.tea.user(origin)) ?? 'unknown',
-							credentialSource: value.source,
-							state: 'rejected',
-							owners: [],
-						});
+						learnedOwners.delete(origin);
+						return found('rejected', []);
 					}
+					// The origin could not be asked. The account stays, so that its
+					// queries fail and the list names it.
+					const name = logins.get(origin);
+					return found('ready', learnedOwners.get(origin) ?? (name === undefined ? [] : [name]));
 				}
-			}
-			return accounts;
+			};
+			const accounts = await Promise.all([...origins].map(account));
+			return accounts.filter((found) => found !== undefined);
 		},
 
 		async claim(remote: ForgeRemote, signal) {

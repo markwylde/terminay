@@ -27,9 +27,13 @@ export interface GitHubForgeOptions {
 	cli: CliTokenStore;
 	credentials: WorktreeCredentials;
 	now?: () => number;
+	/** How long one origin's account lookup may take. */
+	accountTimeoutMs?: number;
 }
 
 const REQUEST_TIMEOUT_MS = 15_000;
+/** Under the host's 15 s call limit, so a silent origin does not abort the whole account list. */
+const ACCOUNT_TIMEOUT_MS = 10_000;
 const DEFAULT_RATE_LIMIT_WAIT_MS = 60_000;
 
 class Unauthorized extends Error {}
@@ -264,22 +268,25 @@ export function createGitHubForgeSource(options: GitHubForgeOptions): ForgeSourc
 
 		async accounts(signal) {
 			const origins = new Set([...(await options.cli.origins()), ...knownOrigins]);
-			const accounts: ForgeAccount[] = [];
-			for (const origin of origins) {
+			const account = async (origin: string): Promise<ForgeAccount | undefined> => {
 				const value = await credential(origin);
-				if (value === undefined) continue;
+				if (value === undefined) return undefined;
+				const bounded = AbortSignal.any([signal, AbortSignal.timeout(options.accountTimeoutMs ?? ACCOUNT_TIMEOUT_MS)]);
 				try {
-					const found = await viewer(origin, value.token, signal);
-					accounts.push({ origin, login: found.login, credentialSource: value.source, state: 'ready', owners: found.owners });
+					const found = await viewer(origin, value.token, bounded);
+					return { origin, login: found.login, credentialSource: value.source, state: 'ready', owners: found.owners };
 				} catch (error) {
 					if (signal.aborted) throw error;
-					if (error instanceof Unauthorized) {
-						await reject(origin, value);
-						accounts.push({ origin, login: 'unknown', credentialSource: value.source, state: 'rejected', owners: [] });
-					}
+					const rejected = error instanceof Unauthorized;
+					if (rejected) await reject(origin, value);
+					// An origin that could not be asked keeps its account, so that
+					// its queries fail and the list names it. A token answered
+					// before is answered from memory, so this one has no login.
+					return { origin, login: 'unknown', credentialSource: value.source, state: rejected ? 'rejected' : 'ready', owners: [] };
 				}
-			}
-			return accounts;
+			};
+			const accounts = await Promise.all([...origins].map(account));
+			return accounts.filter((found) => found !== undefined);
 		},
 
 		async claim(remote, signal) {

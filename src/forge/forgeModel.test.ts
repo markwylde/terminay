@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+	failedSourcesText,
 	createForgeClickIntent,
 	defaultIssueBranch,
 	FORGE_DOUBLE_CLICK_MS,
@@ -426,4 +427,11 @@ test('an item belongs to the account of its source and origin', () => {
 	assert.ok(belongsToAccount({ sourceId: giteaAccount.sourceId, reference: { origin: ORIGIN } }, giteaAccount));
 	assert.ok(!belongsToAccount({ sourceId: giteaAccount.sourceId, reference: { origin: GITHUB_ORIGIN } }, giteaAccount));
 	assert.ok(!belongsToAccount({ sourceId: githubAccount.sourceId, reference: { origin: ORIGIN } }, giteaAccount));
+});
+
+test('a source that failed as a whole is named without an empty origin (#1469)', () => {
+	assert.equal(
+		failedSourcesText([{ sourceId: 's', origin: '', state: 'failed', error: 'did not answer' }], new Map([['s', 'Gitea']])),
+		'Gitea could not be reached: did not answer',
+	);
 });

@@ -1044,6 +1044,7 @@ export class ForgeService {
 		const streams: Stream[] = [];
 		const outcomes: ForgeSourceOutcome[] = [];
 		let anyAccount = false;
+		let unlisted = false;
 		const projectClaims =
 			request.purpose === 'project' && request.projectId !== undefined
 				? await this.projectClaims(request.projectId)
@@ -1073,6 +1074,7 @@ export class ForgeService {
 			try {
 				accounts = await this.accountsOf(sourceId);
 			} catch (error) {
+				unlisted = true;
 				outcomes.push({
 					sourceId,
 					displayName: contribution.displayName,
@@ -1187,10 +1189,11 @@ export class ForgeService {
 			}
 		}
 		// A narrowed list is never "no account set up": the filter named one.
+		// Nor is a list where a source could not say which accounts it has.
 		return {
 			streams,
 			outcomes,
-			noAccounts: request.accounts === undefined && !anyAccount,
+			noAccounts: request.accounts === undefined && !anyAccount && !unlisted,
 		};
 	}
 
