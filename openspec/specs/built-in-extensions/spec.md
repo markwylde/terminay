@@ -926,7 +926,10 @@ on two pages.
 State `merged` SHALL request closed pull requests and keep those that were
 merged, and MAY return a page with fewer items than asked for, with a next
 cursor. Checks for a pull request summary SHALL come from the head commit's
-combined status, mapped as the worktree insight source maps it. Detail SHALL
+combined status, mapped as the worktree insight source maps it. A pull request
+whose combined status cannot be read SHALL be listed and opened with its
+branches and no checks summary, and the source SHALL give up on such requests
+soon enough to answer within Terminay's 15-second forge call limit. Detail SHALL
 come from the item's endpoint and its comments endpoint. A 401 SHALL mark the
 account rejected.
 
@@ -969,6 +972,14 @@ account rejected.
 
 - **WHEN** an item already returned is updated before the next page is asked for
 - **THEN** the next page does not return it again
+
+#### Scenario: Combined status cannot be read
+
+- **WHEN** the combined status request for one open or draft pull request's head
+  commit answers with an error or does not answer, and the pull request itself
+  is read
+- **THEN** within 15 seconds the pull request is listed, and opens, with its head
+  and base branches and no checks summary, and other pull requests keep theirs
 
 ### Requirement: GitHub forge queries
 
