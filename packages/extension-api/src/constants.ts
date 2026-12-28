@@ -12,8 +12,9 @@ export const EXTENSION_MANIFEST_VERSION = 1 as const;
  * added session source readiness. 3.9 added terminal program status for
  * session sources. 3.10 added first-argument exceptions to terminal command
  * defaults. 3.11 added command environment to terminal command defaults.
+ * 3.12 added native CLI model discovery for bot agents.
  */
-export const EXTENSION_API_VERSION = '3.11.0' as const;
+export const EXTENSION_API_VERSION = '3.12.0' as const;
 
 export const EXTENSION_LIMITS = Object.freeze({
 	manifestBytes: 64 * 1024,

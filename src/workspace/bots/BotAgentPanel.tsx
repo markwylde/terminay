@@ -39,6 +39,7 @@ import {
 	OTHER_BOTS_MENTION_NOTE,
 	otherBotsLevel,
 } from './botsModel';
+import { useLiveReads } from './liveReads';
 import {
 	type BotAgentOption,
 	refusalText,
@@ -106,7 +107,10 @@ export function BotAgentPanel({
 	);
 
 	const shown: AgentSettings = { ...settingsOf(saved), ...pending };
-	const agent = server.agents.find((a) => a.id === shown.agentId);
+	const selected = server.agents.find((a) => a.id === shown.agentId);
+	const { agent, retry, loading } = useModelChoices(server, saved, selected);
+	const selectedModel =
+		agent?.nativeModels && shown.modelId === 'default' ? null : shown.modelId;
 	const autonomousOnly = agent?.autonomousOnly === true;
 	const approvalMode: BotApprovalMode = autonomousOnly
 		? 'autonomous'
@@ -187,7 +191,7 @@ export function BotAgentPanel({
 						{saved.signIn.kind === 'custom' ? null : (
 							<Choice
 								label="Model"
-								value={shown.modelId ?? ''}
+								value={selectedModel ?? ''}
 								off={agent === undefined}
 								onChange={(modelId) =>
 									change('modelId', { modelId: modelId || null })
@@ -200,19 +204,26 @@ export function BotAgentPanel({
 										label: 'Default',
 										detail: 'Let the agent choose',
 									},
-									...(shown.modelId !== null &&
-									!agent?.models.some((m) => m.id === shown.modelId)
-										? [{ value: shown.modelId, label: shown.modelId }]
+									...(selectedModel !== null &&
+									!agent?.models.some((m) => m.id === selectedModel)
+										? [{ value: selectedModel, label: selectedModel }]
 										: []),
 									...(agent?.models.map((model) => ({
 										value: model.id,
 										label: model.displayName,
 									})) ?? []),
 								]}
-								help={
-									agent !== undefined && !agent.modelsAvailable
-										? 'This agent did not list its models. Default lets it choose.'
+								action={
+									!loading && agent?.nativeModels && !agent.modelsAvailable
+										? { label: 'Try again', onClick: retry }
 										: undefined
+								}
+								help={
+									loading
+										? 'Loading models…'
+										: agent !== undefined && !agent.modelsAvailable
+											? 'This agent did not list its models. Default lets it choose.'
+											: undefined
 								}
 							/>
 						)}
@@ -250,6 +261,7 @@ export function BotAgentPanel({
 					</Form>
 				</Section>
 				<BotSignInSection
+					key={saved.agentId}
 					server={server}
 					bot={saved}
 					agent={server.agents.find((a) => a.id === saved.agentId)}
@@ -315,6 +327,74 @@ export function BotAgentPanel({
 			</div>
 		</Body>
 	);
+}
+
+// Only the open Agent tab needs the CLI catalog. Never share a signed-in
+// bot's choices with another bot using the same agent.
+function useModelChoices(
+	server: ServerBots,
+	bot: BotProfile,
+	agent: BotAgentOption | undefined,
+) {
+	const { client } = server;
+	const botId = bot.id;
+	const agentId =
+		agent?.nativeModels &&
+		bot.agentId === agent.id &&
+		bot.signIn.kind !== 'custom'
+			? agent.id
+			: undefined;
+	const [catalog, setCatalog] = useState<{
+		botId: string;
+		agentId: string;
+		modelsAvailable: boolean;
+		models: BotAgentOption['models'];
+	}>();
+	const read = useCallback(async () => {
+		if (!agentId) return undefined;
+		const result = await client.models(botId, { deadlineMs: 20_000 });
+		if (agentId !== result.agentId) return undefined;
+		return {
+			botId,
+			agentId,
+			modelsAvailable: result.available,
+			models: result.value,
+		};
+	}, [client, botId, agentId]);
+	const retry = useLiveReads(
+		read,
+		setCatalog,
+		() =>
+			setCatalog(
+				agentId
+					? { botId, agentId, modelsAvailable: false, models: [] }
+					: undefined,
+			),
+		[
+			bot.signIn.kind,
+			// A new device login or copy can replace an existing login.
+			bot.signIn.kind === 'device' ? bot.updatedAt : '',
+			server.environments.get(botId),
+			agent?.status.state,
+			agent?.status.detail,
+		].join('/'),
+	);
+	const current =
+		agentId && catalog?.botId === botId && catalog.agentId === agentId
+			? catalog
+			: undefined;
+	return {
+		agent:
+			agent && current
+				? {
+						...agent,
+						modelsAvailable: current.modelsAvailable,
+						models: current.models,
+					}
+				: agent,
+		loading: !!agentId && !current,
+		retry,
+	};
 }
 
 function agentName(agents: readonly BotAgentOption[], id: string): string {

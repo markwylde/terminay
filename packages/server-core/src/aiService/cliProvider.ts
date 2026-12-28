@@ -370,7 +370,7 @@ function buildPrompt(request: AiProviderGenerateRequest): string {
 	].join('\n');
 }
 
-function parseCodexModels(stdout: string): readonly AiModel[] {
+export function parseCodexModels(stdout: string): readonly AiModel[] {
 	const value = parseJson(stdout);
 	const models =
 		value &&

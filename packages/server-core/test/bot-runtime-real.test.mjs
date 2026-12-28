@@ -13,6 +13,7 @@ import agentsPackage from '../../../extensions/builtin-agents/package.json' with
 };
 import { BotAgentProcess } from '../dist/botService/agentProcess.js';
 import { BOT_BROWSER_SECCOMP } from '../dist/botService/browserSandbox.js';
+import { copyCodexLogin } from '../dist/botService/codexLogin.js';
 import { BotEngine } from '../dist/botService/engine.js';
 import {
 	BotEnvironmentService,
@@ -21,6 +22,7 @@ import {
 	BotSessionStore,
 	BotStore,
 } from '../dist/botService/index.js';
+import { nativeBotModels } from '../dist/botService/models.js';
 import {
 	modelServer,
 	preFixToolShell,
@@ -56,7 +58,7 @@ async function deadline(promise, ms) {
 		clearTimeout(timer);
 	}
 }
-async function container(work) {
+async function container(work, managed = false) {
 	const botId = randomBytes(6).toString('hex'),
 		sessionId = randomBytes(12).toString('hex');
 	const name = `terminay-bot-${botId}`;
@@ -99,6 +101,16 @@ async function container(work) {
 				name,
 				'--label',
 				'terminay.role=helper',
+				...(managed
+					? [
+							'--label',
+							'terminay.managed=1',
+							'--label',
+							'terminay.server=test-' + botId,
+							'--label',
+							'terminay.bot=' + botId,
+						]
+					: []),
 				'--entrypoint',
 				'/bin/sleep',
 				image,
@@ -1057,4 +1069,123 @@ test(
 				run.child.kill();
 			}
 		}),
+);
+
+// @covers bot-environment: Copy a ChatGPT sign-in between Codex bots
+// @covers builtin-agents-extension: Built-in bot models come from the installed CLI
+test(
+	'native bot catalogs and isolated Codex login transfer use the installed CLIs',
+	options,
+	async () => {
+		await container(async ({ driver, botId }) => {
+			const server = 'test-' + botId;
+			const target = randomBytes(6).toString('hex');
+			const volume = (id) => `terminay-bot-${id}-home`;
+			// Use only the image under test and fresh synthetic homes.
+			const local = {
+				details: driver.details,
+				run: driver.run.bind(driver),
+				exec: driver.exec.bind(driver),
+				inspect: (kind, name) =>
+					driver.inspect(kind, kind === 'image' ? image : name),
+			};
+			for (const native of ['codex-cli', 'claude-code-cli']) {
+				const models = await nativeBotModels(local, native, server);
+				assert.ok(models.length > 0 && models.length <= 64, native);
+				assert.ok(models.every((m) => m.id !== 'default' && m.displayName));
+				const running = await nativeBotModels(local, native, server, botId);
+				assert.ok(running.length > 0, 'running ' + native);
+			}
+			const inHome = (id, script, input = '') =>
+				driver.run(
+					[
+						'run',
+						'--rm',
+						'-i',
+						'--network',
+						'none',
+						'--user',
+						'bot',
+						'--mount',
+						`type=volume,source=${volume(id)},target=/home/bot`,
+						'--entrypoint',
+						'sh',
+						image,
+						'-ec',
+						script,
+					],
+					{ input, deadlineMs: 15_000 },
+				);
+			const imageId = (await driver.inspect('image', image)).Id;
+			const copy = (overrides = {}) =>
+				copyCodexLogin(driver, {
+					imageId,
+					serverId: server,
+					source: botId,
+					destination: target,
+					recheck() {},
+					signal: new AbortController().signal,
+					...overrides,
+				});
+			const made = [];
+			try {
+				for (const id of [botId, target]) {
+					await driver.run([
+						'volume',
+						'create',
+						'--label',
+						'terminay.managed=1',
+						'--label',
+						'terminay.server=' + server,
+						'--label',
+						'terminay.bot=' + id,
+						volume(id),
+					]);
+					made.push(id);
+				}
+				const login = JSON.stringify({
+					auth_mode: 'chatgpt',
+					tokens: {
+						id_token: 'a.eyJzdWIiOiJ0ZXN0In0.x',
+						access_token: 'synthetic',
+						refresh_token: 'fake',
+						account_id: 'test',
+					},
+					last_refresh: '2026-12-25T00:00:00Z',
+				});
+				await inHome(
+					botId,
+					'mkdir -p .codex; cat >.codex/auth.json; touch .codex/unrelated',
+					login,
+				);
+				await assert.rejects(copy({ serverId: 'other' }), /own home/);
+				await assert.rejects(
+					copy({
+						recheck() {
+							throw new Error('permission revoked');
+						},
+					}),
+					/permission revoked/,
+				);
+				await copy();
+				const check =
+					'test "$(stat -c %a .codex/auth.json)" = 600; test ! -e .codex/unrelated; codex login status; cat .codex/auth.json';
+				assert.equal(await inHome(target, check), login);
+				assert.equal(await inHome(botId, 'cat .codex/auth.json'), login);
+				for (const invalid of ['bad json', '{"OPENAI_API_KEY":"fake"}']) {
+					await inHome(botId, 'cat >.codex/auth.json', invalid);
+					await assert.rejects(copy(), /Could not copy/);
+				}
+				await inHome(
+					botId,
+					'cat >.codex/link; ln -sf link .codex/auth.json',
+					login,
+				);
+				await assert.rejects(copy(), /Could not copy/);
+				assert.equal(await inHome(target, check), login);
+			} finally {
+				for (const id of made) await driver.run(['volume', 'rm', volume(id)]);
+			}
+		}, true);
+	},
 );

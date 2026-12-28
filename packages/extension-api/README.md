@@ -293,6 +293,10 @@ for cancellation, zeroization, pending removal, and crash-cleanup obligations.
 
 ## Bot agents (API 3.6)
 
+Since 3.12 a bot agent may set `modelSource` to `native-cli` and return an
+empty list from `models`. The host then reads choices from the installed
+driver in the bot environment. Extensions cannot specify a catalog command.
+
 Declare `contributes.botAgents` and require `agent-bots`. Each contribution has
 `id`, `displayName`, `imageInstall: { npm, debian? }` (exact npm versions only),
 `runtimeProtocol: "native-cli-v1"`, `nativeDriver`, exact `runtimeVersion`, and

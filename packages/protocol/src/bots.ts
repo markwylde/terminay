@@ -51,6 +51,7 @@ export const BOT_OPERATIONS = Object.freeze({
 	cancelQueued: 'bots.cancel-queued',
 	decide: 'bots.decide',
 	agents: 'bots.agents',
+	models: 'bots.models',
 	memories: 'bots.memories',
 	memory: 'bots.memory',
 	writeMemory: 'bots.memory.write',
@@ -618,6 +619,8 @@ export interface BotAgent {
 		};
 	};
 	readonly models: {
+		/** Choices are requested per bot through bots.models. */
+		readonly source?: 'native-cli';
 		readonly available: boolean;
 		readonly value: readonly {
 			readonly id: string;

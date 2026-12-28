@@ -112,6 +112,22 @@ export class BotCredentialClient {
 			options,
 		);
 	}
+	/** A confirmed one-time copy between two Codex bots. No login bytes cross the transport. */
+	async deviceCopy(
+		sourceBotId: string,
+		botId: string,
+		options: CommandOptions = {},
+	): Promise<void> {
+		await this.transport.command(
+			op.deviceCopy,
+			{
+				sourceBotId: botEnvironmentId(sourceBotId),
+				botId: botEnvironmentId(botId),
+				confirmed: true,
+			},
+			options,
+		);
+	}
 	/** Sign out of the device sign-in kept in this bot's home. */
 	async deviceSignOut(
 		botId: string,

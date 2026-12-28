@@ -143,3 +143,71 @@ test('4.5/4.6 credential facade stores binary values without returning them and 
 		code: 'bot-sign-in-changed',
 	});
 });
+
+// @covers bot-environment: Copy a ChatGPT sign-in between Codex bots
+test('ChatGPT copy is confirmed, scoped to signed-in Codex peers and rechecked at transfer', async () => {
+	const peer = 'def123abc456';
+	const other = 'fed654cba321';
+	const codex = {
+		id: 'com.terminay.builtin-agents/codex',
+		nativeDriver: 'codex-cli',
+		deviceSignIn: { label: 'ChatGPT', help: '' },
+	};
+	let signedIn = peer;
+	const copied = [];
+	let beforeCopy = () => {};
+	const registry = createBotCredentialOperations({
+		authority: (c) => ({ ...c, assertCurrent() {} }),
+		agent: (bot) => (bot === other ? { ...codex, id: 'another/codex' } : codex),
+		peers: (bot) => (bot === id ? [peer] : []),
+		deviceSignedIn: (bot) => bot === signedIn,
+		customProvider: { driver: () => 'codex-cli', url: () => null },
+		deviceCopy: async (from, to, check) => {
+			beforeCopy();
+			check();
+			copied.push([from, to]);
+		},
+	});
+	const context = {
+		clientId: 'test',
+		authScope: 'write',
+		signal: new AbortController().signal,
+	};
+	const send = (payload, ctx = context) =>
+		registry.commands[op.deviceCopy]({
+			context: ctx,
+			envelope: { payload },
+		});
+	const client = new BotCredentialClient({
+		query: (name, payload) =>
+			registry.queries[name]({ context, envelope: { payload } }),
+		command: async (name, payload) => {
+			assert.equal(name, op.deviceCopy);
+			assert.deepEqual(Object.keys(payload).sort(), [
+				'botId',
+				'confirmed',
+				'sourceBotId',
+			]);
+			assert.equal((await send(payload)).result, null);
+		},
+	});
+	assert.deepEqual((await client.options(id)).device.copySources, [peer]);
+	assert.equal((await client.options(other)).device.copySources, undefined);
+	await assert.rejects(send({ botId: id, sourceBotId: peer }), /confirm/);
+	await assert.rejects(
+		send(
+			{ botId: id, sourceBotId: peer, confirmed: true },
+			{ ...context, authScope: 'read' },
+		),
+		/authority/,
+	);
+	await assert.rejects(client.deviceCopy(id, id), /another Codex/);
+	await assert.rejects(client.deviceCopy(other, id), /another Codex/);
+	await client.deviceCopy(peer, id);
+	beforeCopy = () => {
+		signedIn = null;
+	};
+	await assert.rejects(client.deviceCopy(peer, id), /another Codex/);
+	assert.deepEqual((await client.options(id)).device.copySources, []);
+	assert.deepEqual(copied, [[peer, id]]);
+});

@@ -141,6 +141,10 @@ export function createBotOperations(service: BotService): OperationRegistries {
 					});
 				},
 				[op.get]: (request) => json(service.bots.get(bot(payload(request)))),
+				[op.models]: async (request) =>
+					json(
+						await service.models(bot(payload(request)), request.context.signal),
+					),
 				[op.agents]: async (request) => {
 					payload(request);
 					return json(await service.agents());

@@ -259,7 +259,7 @@ test('validated botAgent manifests feed the image layer without unrelated metada
 		for (const pin of contribution.imageInstall.npm)
 			assert.ok(layer.includes(pin));
 	}
-	assert.match(layer, /@openai\/codex@0\.165\.0/);
+	assert.match(layer, /@openai\/codex@0\.180\.0/);
 	assert.doesNotMatch(layer, /agentclientprotocol|install-claude|ln -s/);
 	assert.doesNotMatch(layer, /credentials|AUTH_TOKEN|API_KEY|config.toml/);
 	const original = installs[0].install.npm[0];

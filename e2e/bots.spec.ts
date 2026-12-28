@@ -3277,7 +3277,7 @@ test.describe('Home: Bots', () => {
 			).toContainText('Done', { timeout: 30_000 });
 			await settings(tab);
 		}
-		const helperCount = async () =>
+		const helperCount = async (catalogsOnly = false) =>
 			(await readFile(path.join(fakeRoot(tempDir), 'calls.jsonl'), 'utf8'))
 				.trim()
 				.split('\n')
@@ -3287,8 +3287,13 @@ test.describe('Home: Bots', () => {
 						call.args?.[0] === 'container' &&
 						call.args?.[1] === 'create' &&
 						String(call.args?.[3]).startsWith('helper-') &&
-						call.args.includes('terminay.role=helper'),
+						call.args.includes('terminay.role=helper') &&
+						(!catalogsOnly || call.args.includes('terminay.purpose=model-catalog')),
 				).length;
+		// The two Agent tabs share one offline Claude CLI catalog. A shared
+		// app may already have it from an earlier test on the same image.
+		const catalogs = await helperCount(true);
+		expect(catalogs).toBeLessThanOrEqual(1);
 		for (let pass = 0; pass < 3; pass++) {
 			const dashboard = await openBots(mainWindow);
 			await expect(dashboard.locator('[data-terminay-bot-card]')).toHaveCount(
@@ -3299,16 +3304,16 @@ test.describe('Home: Bots', () => {
 				2,
 			);
 		}
-		expect(await helperCount()).toBe(0);
+		expect(await helperCount()).toBe(catalogs);
 		const tab = await openBotChat(mainWindow, 'Loop One');
 		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="environment"]').click();
 		await expect(
 			tab.locator('[data-terminay-bot-env-state="running"]'),
 		).toBeVisible();
-		await expect.poll(helperCount).toBe(1);
+		await expect.poll(() => helperCount()).toBe(catalogs + 1);
 		await tab.locator('[data-terminay-bot-env-refresh]').click();
-		await expect.poll(helperCount).toBe(2);
+		await expect.poll(() => helperCount()).toBe(catalogs + 2);
 		await expect
 			.poll(
 				async () =>
@@ -3319,12 +3324,12 @@ test.describe('Home: Bots', () => {
 								line.includes('terminay.role') && line.includes('destroy'),
 						).length,
 			)
-			.toBe(2);
+			.toBe(catalogs + 2);
 		await openBots(mainWindow);
 		// Observe longer than several renderer debounce windows: the old loop
 		// repeatedly created helpers throughout this idle period.
 		await mainWindow.waitForTimeout(1000);
-		expect(await helperCount()).toBe(2);
+		expect(await helperCount()).toBe(catalogs + 2);
 		const dashboard = await openBots(mainWindow);
 		await searchBots(dashboard, 'Two');
 		await expect(dashboard.locator('[data-terminay-bot-card]')).toHaveCount(1);
@@ -8732,6 +8737,59 @@ fetch('https://terminay-external.invalid/data').then(
 		await reviewShot(mainWindow, {
 			path: testInfo.outputPath('new-bot-narrow.png'),
 		});
+	});
+
+	// @covers builtin-agents-extension: Built-in bot models come from the installed CLI
+	// @covers bot-environment: Copy a ChatGPT sign-in between Codex bots
+	// @covers bot-environment: Sign-in shows only the chosen way
+	test('native bot models follow the CLI and a ChatGPT login can be copied to another Codex bot', async ({
+		appHarness,
+		mainWindow,
+		tempDir,
+	}) => {
+		await setEngineDown(tempDir, false);
+		await engineReady(mainWindow);
+		const source = await createBot(mainWindow, 'Sandpiper', 'none');
+		await pick(source, 'Model', 'future-claude');
+		const model = source.getByRole('combobox', { name: 'Model', exact: true });
+		await expect(model).toContainText('Next Claude');
+		await pick(source, 'Agent', CODEX);
+		await pick(source, 'Model', 'future-gpt');
+		await expect(model).toContainText('Next GPT');
+		await pick(source, 'Signs in with', 'device');
+		await source.locator('[data-terminay-bot-device-start]').click();
+		await expect(
+			source.locator('[data-terminay-bot-device="signed-in"]'),
+		).toBeVisible({ timeout: 30_000 });
+		await source
+			.locator('[data-terminay-bot-device-terminal]')
+			.getByText('Close')
+			.click();
+		await expect(model).toContainText('Next GPT');
+
+		const destination = await createBot(mainWindow, 'Pipit', 'none');
+		await pick(destination, 'Agent', CODEX);
+		await pick(destination, 'Signs in with', 'device');
+		await destination
+			.getByRole('button', { name: 'Copy from another bot' })
+			.click();
+		await mainWindow.getByRole('menuitem', { name: 'Sandpiper' }).click();
+		const dialogs = await appHarness.dialogs(mainWindow);
+		await expect
+			.poll(async () => (await dialogs.getCalls()).at(-1))
+			.toMatchObject({
+				kind: 'confirm',
+				message: expect.stringMatching(
+					/Copy the ChatGPT login from Sandpiper to Pipit/u,
+				),
+				response: true,
+			});
+		await expect(
+			destination.locator('[data-terminay-bot-device="signed-in"]'),
+		).toBeVisible({ timeout: 30_000 });
+		await expect(
+			destination.locator('[data-terminay-bot-device-terminal]'),
+		).toHaveCount(0);
 	});
 
 	// @covers bot-environment: Device sign-in runs in the bot's own container

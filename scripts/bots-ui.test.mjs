@@ -5772,6 +5772,9 @@ test('an open thread shows actions as they are recorded and folded, and counts t
 			{ width, height: 820 },
 		);
 		try {
+			// The module can still be loading when open returns. Wait for m1
+			// before recording an action in its thread.
+			await page.getByText('Watch it', { exact: true }).first().waitFor();
 			const id = await page.evaluate((b) => window.__botActs(b, 'm1'), BIRD);
 			const bar = page.locator('[data-terminay-bot-thread-actions="1"]');
 			await bar.click();
@@ -10912,4 +10915,61 @@ test('Custom Provider settings and model lookup render in both themes, desktop a
 					await page.close();
 				}
 			}
+});
+
+// @covers bot-environment: Copy a ChatGPT sign-in between Codex bots
+test('ChatGPT copy names both bots, cancels cleanly and sends only their IDs after confirmation', async () => {
+	for (const width of [390, 960]) {
+		const signIn = CODEX_SIGN_IN(false);
+		signIn.device.copySources = [OWL];
+		const page = await open(
+			TAB({
+				bots: [
+					bot(BIRD, 'Bird'),
+					bot(OWL, 'Owl', { signIn: { kind: 'device' } }),
+					bot(FINCH, 'Finch'),
+				],
+				signIn,
+			}),
+			{ width, height: 844 },
+			{ hasTouch: width === 390 },
+		);
+		try {
+			await botMenu(page, 'settings');
+			await page.locator('[data-terminay-bot-config-tab="agent"]').click();
+			await pick(page, 'Signs in with', 'device');
+			const copy = page.getByRole('button', { name: 'Copy from another bot' });
+			await copy.scrollIntoViewIfNeeded();
+			await shot(page, 'codex-copy-' + width);
+			const ask = async () => {
+				await copy.click();
+				const menu = page.getByRole('menu', { name: 'Copy from another bot' });
+				assert.deepEqual(await menu.getByRole('menuitem').allInnerTexts(), [
+					'Owl',
+				]);
+				await menu.getByRole('menuitem').click();
+				await page
+					.getByText('Copy the ChatGPT login from Owl to Bird?')
+					.waitFor();
+			};
+			await ask();
+			await shot(page, 'codex-confirm-' + width);
+			await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+			const copies = async () =>
+				(await calls(page, 'transport.command')).filter(
+					(c) => c.args[0] === 'bots.credentials.device-copy',
+				);
+			assert.deepEqual(await copies(), []);
+			await ask();
+			await page
+				.getByRole('button', { name: 'Copy login', exact: true })
+				.click();
+			assert.deepEqual(
+				(await copies()).map((c) => c.args[1]),
+				[{ sourceBotId: OWL, botId: BIRD, confirmed: true }],
+			);
+		} finally {
+			await page.close();
+		}
+	}
 });

@@ -18,6 +18,7 @@ import type { ExtensionInstaller } from '../extensions/installer.js';
 import type { PtyFactory } from '../terminalService/types.js';
 import type { OperationRegistries } from '../types.js';
 import { createBotBookmarkOperations } from './bookmarkProtocol.js';
+import { copyCodexLogin } from './codexLogin.js';
 import { createBotCredentialOperations } from './credentialProtocol.js';
 import type { BotCredentialLease } from './credentials.js';
 import { noBotCredentials } from './credentials.js';
@@ -452,6 +453,7 @@ export function createBotServerService(options: BotServerOptions): BotService {
 											}
 										: { state: 'ready' },
 						models: {
+							...(a.modelSource ? { source: a.modelSource } : {}),
 							available: models.available,
 							value: models.available ? models.value : [],
 						},
@@ -491,6 +493,23 @@ export function createBotServerService(options: BotServerOptions): BotService {
 								.map((b) => b.id);
 						},
 						deviceSignedIn: (id) => bots.get(id).signIn.kind === 'device',
+						deviceCopy: (source, id, check, signal) =>
+							environment.withLoginHomes(
+								source,
+								id,
+								async (driver, imageId) => {
+									await copyCodexLogin(driver, {
+										imageId,
+										serverId: options.serverId,
+										source,
+										destination: id,
+										recheck: check,
+										signal,
+									});
+									check();
+									await service.setDeviceSignIn(id, true);
+								},
+							),
 						deviceSignOut: async (id) => {
 							const device = agent(bots.get(id).agentId).deviceSignIn;
 							if (!device)

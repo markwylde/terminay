@@ -4,4 +4,4 @@ The repository owner authorized copying the desktop and native CLI runner implem
 
 `port-source.json` records source revision and hashes for maintenance comparisons. Desktop helper names and control endpoints are renamed; the service binds container loopback. The desktop bootstrap, protected VNC, browser sandbox, persistent home, engine transport, per-bot credentials and execution supervisor remain Terminay-owned. The source runner's host/SSH/disposable-container/provider-shared-auth paths are intentionally not copied. Native CLI invocation and stream interpretation are adapted in server-core's native driver rather than importing internal worker types or services.
 
-Pinned public native dependencies: `@openai/codex@0.165.0`, `@anthropic-ai/claude-code@2.1.312`, `chrome-devtools-mcp@1.1.1`. ArtCraft versions and public release URLs are declared in `bin/terminay-artcraft-install`.
+Pinned public native dependencies: `@openai/codex@0.180.0`, `@anthropic-ai/claude-code@2.1.358`, `chrome-devtools-mcp@1.1.1`. ArtCraft versions and public release URLs are declared in `bin/terminay-artcraft-install`.

@@ -249,3 +249,4 @@ of these decisions rest on. ADRs link into it with relative paths such as
 | [0241](./0241-foreground-program-reports-in-terminal-fallback.md) | Foreground program reports in terminal fallback | accepted, supersedes 0182 in part | 2026-12-27 |
 | [0242](./0242-codex-is-told-its-terminay-terminal-is-attachable.md) | Codex is told its Terminay terminal is attachable | accepted, supersedes 0183 | 2026-12-27 |
 | [0243](./0243-paired-administrators-can-approve-first-account-access.md) | Paired administrators can approve first account access | accepted, supersedes ADR-0238 in part | 2026-12-28 |
+| [0244](./0244-codex-bots-can-copy-a-chatgpt-login-on-request.md) | Codex bots can copy a ChatGPT login on request | accepted, supersedes 0091 in part | 2026-12-28 |

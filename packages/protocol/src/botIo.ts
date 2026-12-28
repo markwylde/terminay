@@ -38,6 +38,7 @@ export const BOT_CREDENTIAL_OPERATIONS = Object.freeze({
 	copy: 'bots.credentials.copy',
 	remove: 'bots.credentials.remove',
 	deviceSignOut: 'bots.credentials.device-sign-out',
+	deviceCopy: 'bots.credentials.device-copy',
 	customSave: 'bots.credentials.custom.save',
 	customCopy: 'bots.credentials.custom.copy',
 	customRemove: 'bots.credentials.custom.remove',

@@ -30,10 +30,11 @@ test('Claude Code declares its native memory folder and background model; Codex 
 		claude.nativeMemory.directory,
 		`.claude/projects/${cwd.replace(/[^A-Za-z0-9]/g, '-')}/memory`,
 	);
-	assert.equal(claude.nativeMemory.directory, '.claude/projects/-home-bot/memory');
+	assert.equal(
+		claude.nativeMemory.directory,
+		'.claude/projects/-home-bot/memory',
+	);
 	assert.equal(claude.backgroundModel, 'haiku');
-	const listed = await createBotAgent('claude').models(signal());
-	assert.ok(listed.some((m) => m.id === claude.backgroundModel));
 	assert.equal(codex.nativeMemory, undefined);
 	assert.equal(codex.backgroundModel, undefined);
 });
@@ -59,7 +60,7 @@ test('3.1 manifest validates and README records exact adapter pins', async () =>
 		args: ['login', '--device-auth'],
 	});
 	assert.equal(codex.nativeDriver, 'codex-cli');
-	assert.equal(codex.runtimeVersion, '0.165.0');
+	assert.equal(codex.runtimeVersion, '0.180.0');
 	assert.equal(codex.autonomousOnly, true);
 	assert.match(
 		codex.botConfigFiles[0].contents,
@@ -107,13 +108,12 @@ for (const agent of ['claude', 'codex']) {
 	// @covers builtin-agents-extension: Built-in native CLI bot agents
 	test(`3.2 ${agent}: model list and launch use native configuration`, async () => {
 		const runtime = createBotAgent(agent);
-		const models = await runtime.models(signal());
-		assert.ok(models.length > 0 && models.length <= 64);
-		assert.ok(models.every((m) => typeof m.id === 'string' && m.id.length > 0));
-		const first = models[0].id;
-		models[0].id = 'mutated';
-		assert.equal((await runtime.models(signal()))[0].id, first);
-		for (const modelId of [null, first])
+		const declaration = manifest.contributes.botAgents.find(
+			(a) => a.id === BOT_AGENT_IDS[agent],
+		);
+		assert.equal(declaration.modelSource, 'native-cli');
+		assert.deepEqual(await runtime.models(signal()), []);
+		for (const modelId of [null, 'from-cli'])
 			assert.deepEqual(await runtime.launch({ modelId }, signal()), {
 				args: [],
 				env: {},
