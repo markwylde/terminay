@@ -323,7 +323,6 @@ export function createWorkflowOperationRegistry(
 			const command = build(objectPayload(request.envelope.payload));
 			const outcome: WorkflowTemplateApplyResult = await templates.apply({
 				command,
-				commandId: request.envelope.commandId,
 				...(request.envelope.expectedRevision === undefined
 					? {}
 					: { expectedRevision: request.envelope.expectedRevision }),

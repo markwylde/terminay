@@ -65,7 +65,6 @@ export function createSettingsOperationRegistry(
 		const result = await repository.update(
 			payload.settings,
 			request.envelope.expectedRevision,
-			request.envelope.commandId,
 		);
 		return applied(result);
 	}
@@ -91,11 +90,9 @@ export function createSettingsOperationRegistry(
 				? await repository.update(
 						defaultSettingsWithoutShellProfiles(),
 						request.envelope.expectedRevision,
-						request.envelope.commandId,
 					)
 				: await repository.reset({
 						expectedRevision: request.envelope.expectedRevision,
-						commandId: request.envelope.commandId,
 						path,
 					});
 		return applied(result);

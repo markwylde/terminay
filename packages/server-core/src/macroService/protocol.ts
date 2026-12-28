@@ -122,7 +122,7 @@ export function createMacroOperationRegistry(
 			return options.repository.replace(
 				payload.macros,
 				request.envelope.expectedRevision,
-				request.envelope.commandId,
+				undefined,
 				payload.categories,
 			);
 		});
@@ -138,7 +138,6 @@ export function createMacroOperationRegistry(
 			return options.repository.upsert(
 				payload.macro,
 				request.envelope.expectedRevision,
-				request.envelope.commandId,
 			);
 		});
 	}
@@ -154,7 +153,6 @@ export function createMacroOperationRegistry(
 			return options.repository.remove(
 				macroId,
 				request.envelope.expectedRevision,
-				request.envelope.commandId,
 			);
 		});
 	}
@@ -165,7 +163,6 @@ export function createMacroOperationRegistry(
 		return apply(() =>
 			options.repository.reset({
 				expectedRevision: request.envelope.expectedRevision,
-				commandId: request.envelope.commandId,
 			}),
 		);
 	}

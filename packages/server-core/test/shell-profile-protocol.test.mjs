@@ -53,7 +53,7 @@ test("catalogue is read-authorized and redacts environment while detail requires
 });
 
 // @covers shell-profiles-and-terminal-launch: Profile identity and fields
-test("create assigns an id from command identity and duplicate delivery is idempotent", async () => {
+test("create assigns a server ID and duplicate delivery is idempotent", async () => {
   const { dispatcher, settings } = await fixture();
   const first = await command(dispatcher, "shell-profiles.create", { profile: { ...profile, id: "client-controlled" } }, "same-command");
   const second = await command(dispatcher, "shell-profiles.create", { profile: { ...profile, id: "client-controlled" } }, "same-command");
@@ -65,6 +65,59 @@ test("create assigns an id from command identity and duplicate delivery is idemp
   assert.equal(first.revision, second.revision);
   assert.match(first.result.entries.find((entry) => entry.kind === "custom").id, /^profile:[a-f0-9]{24}$/);
   assert.equal(settings.revision, 1);
+});
+
+// @covers server-runtime-and-protocol: Connection-scoped concurrent command idempotency
+// @covers shell-profiles-and-terminal-launch: Profile identity and fields
+test("shell profile creates can reuse a command ID across connections", async () => {
+  const { dispatcher, settings } = await fixture();
+  const first = await command(dispatcher, "shell-profiles.create", { profile }, "save-1");
+  assert.equal(first.ok, true);
+  assert.equal(first.revision, 1);
+  const second = await dispatcher.command({
+    envelope: {
+      type: "command",
+      commandId: "save-1",
+      correlationId: "save-1-response",
+      operation: "shell-profiles.create",
+      payload: { profile: { ...profile, name: "Zsh alternate" } },
+      expectedRevision: 1,
+    },
+    body: new Uint8Array(),
+    context: { ...writeContext, connectionId: "second-connection" },
+  });
+  assert.equal(second.ok, true);
+  assert.equal(second.revision, 2);
+  const profiles = settings.snapshot().settings.shellProfiles.profiles;
+  assert.deepEqual(profiles.map((entry) => entry.name), ["Zsh", "Zsh alternate"]);
+  assert.notEqual(profiles[0].id, profiles[1].id);
+});
+
+// @covers server-runtime-and-protocol: Connection-scoped concurrent command idempotency
+test("settings and shell profile mutations can reuse a command ID across connections", async () => {
+  const { dispatcher, settings } = await fixture();
+  const settingsDispatcher = createOperationDispatcher(createSettingsOperationRegistry(settings, new OrderedEventJournal()).operations);
+  const commandId = "save-1";
+  const first = await command(settingsDispatcher, "settings.update", { settings: { scrollback: 7000 } }, commandId);
+  assert.equal(first.ok, true);
+
+  const second = await dispatcher.command({
+    envelope: {
+      type: "command",
+      commandId,
+      correlationId: "profile-save-response",
+      operation: "shell-profiles.create",
+      payload: { profile },
+      expectedRevision: 1,
+    },
+    body: new Uint8Array(),
+    context: { ...writeContext, connectionId: "profile-editor" },
+  });
+  assert.equal(second.ok, true);
+  assert.equal(second.revision, 2);
+  const { settings: saved } = settings.snapshot();
+  assert.equal(saved.scrollback, 7000);
+  assert.deepEqual(saved.shellProfiles.profiles.map((entry) => entry.name), ["Zsh"]);
 });
 
 // @covers shell-profiles-and-terminal-launch: Profile identity and fields

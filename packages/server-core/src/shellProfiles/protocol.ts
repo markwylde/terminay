@@ -1,5 +1,5 @@
 import { storageFailure } from '../storageFailure.js';
-import { createHash } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type { JsonValue, ProtocolError } from '@terminay/protocol';
 import type {
 	CommandRequest,
@@ -97,44 +97,37 @@ async function mutation(
 		if (action === 'create') {
 			const profile = object(payload.profile);
 			result = await service.create(
-				{ ...profile, id: deterministicProfileId(request.envelope.commandId) },
+				{ ...profile, id: `profile:${randomBytes(12).toString('hex')}` },
 				request.envelope.expectedRevision,
-				request.envelope.commandId,
 			);
 		} else if (action === 'update')
 			result = await service.update(
 				payload.profile,
 				request.envelope.expectedRevision,
-				request.envelope.commandId,
 			);
 		else if (action === 'reorder')
 			result = await service.reorder(
 				stringArray(payload.profileIds, 'profileIds'),
 				request.envelope.expectedRevision,
-				request.envelope.commandId,
 			);
 		else if (action === 'delete')
 			result = await service.delete(
 				field(payload.profileId, 'profileId'),
 				request.envelope.expectedRevision,
-				request.envelope.commandId,
 			);
 		else if (action === 'setDefault')
 			result = await service.setDefault(
 				field(payload.profileId, 'profileId'),
 				request.envelope.expectedRevision,
-				request.envelope.commandId,
 			);
 		else if (action === 'setCwdPolicy')
 			result = await service.setCwdPolicy(
 				field(payload.cwdPolicy, 'cwdPolicy') as 'current' | 'project' | 'home',
 				request.envelope.expectedRevision,
-				request.envelope.commandId,
 			);
 		else
 			result = await service.reset(
 				request.envelope.expectedRevision,
-				request.envelope.commandId,
 			);
 		if (!result.ok)
 			throw protocolError(
@@ -158,9 +151,6 @@ async function invoke<T>(operation: () => Promise<T>): Promise<JsonValue> {
 	}
 }
 
-function deterministicProfileId(commandId: string): string {
-	return `profile:${createHash('sha256').update(commandId).digest('hex').slice(0, 24)}`;
-}
 function object(value: unknown): Record<string, JsonValue> {
 	if (typeof value !== 'object' || value === null || Array.isArray(value))
 		throw protocolError(
