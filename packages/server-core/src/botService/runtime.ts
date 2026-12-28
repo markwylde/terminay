@@ -780,7 +780,12 @@ export class BotExecutionRuntime {
 		const recentFailures = this.service.sessions
 			.records(
 				r.botId,
-				{ states: ['failed', 'timed-out'], endedSince: now - 86_400_000 },
+				{
+					states: ['failed', 'timed-out'],
+					endedSince: now - 86_400_000,
+					// Filtered by the index, so Remember passes take none of the places.
+					hideRemember: true,
+				},
 				6,
 				{ byEnd: true },
 			)
