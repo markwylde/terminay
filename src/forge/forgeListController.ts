@@ -167,10 +167,18 @@ export class ForgeListController<Request extends ForgeListRequestShape> {
 				const result = value as RawListResult;
 				// A source that failed has not said its items are gone. What it
 				// answered last time stays, and the list says how old that is.
-				const failed = new Set(
-					result.sources.filter((source) => source.state === 'failed').map((source) => source.sourceId),
-				);
-				const kept = replacing ? [] : this.state.items.filter((item) => failed.has(item.sourceId));
+				// A source answers once per account (origin); a failure naming none
+				// is the whole source's.
+				const failed = result.sources.filter((source) => source.state === 'failed');
+				const kept = replacing
+					? []
+					: this.state.items.filter(({ sourceId, item }) =>
+							failed.some(
+								(source) =>
+									source.sourceId === sourceId &&
+									(!source.origin || source.origin === item.reference.origin),
+							),
+						);
 				const keptFrom = this.state.staleSince ?? this.state.fetchedAt;
 				this.publish({
 					items: kept.length === 0 ? result.items : [...result.items, ...kept],
