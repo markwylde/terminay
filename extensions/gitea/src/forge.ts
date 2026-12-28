@@ -40,6 +40,8 @@ export interface GiteaForgeOptions {
 }
 
 const REQUEST_TIMEOUT_MS = 15_000;
+/** Well inside Terminay's 15 s forge call, so a hanging status read costs only its checks. */
+const STATUS_TIMEOUT_MS = 5_000;
 const CHECK_CONCURRENCY = 6;
 const MAX_COMMENTS = 10;
 /** The most search matches read and sorted at once, before windowing by update time. */
@@ -132,10 +134,11 @@ export function createGiteaForgeSource(options: GiteaForgeOptions): ForgeSourceR
 		path: string,
 		token: string,
 		signal: AbortSignal,
+		timeoutMs = REQUEST_TIMEOUT_MS,
 	): Promise<{ body: unknown; total: number | undefined }> => {
 		const response = await options.fetch(`${origin}/api/v1${path}`, {
 			headers: { accept: 'application/json', authorization: `token ${token}` },
-			signal: AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
+			signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
 		});
 		if (response.status === 401) throw new Unauthorized('unauthorized');
 		if (!response.ok) throw new Error(`Gitea answered ${response.status}`);
@@ -235,7 +238,7 @@ export function createGiteaForgeSource(options: GiteaForgeOptions): ForgeSourceR
 					.filter((item): item is ForgeItemSummary => item !== undefined)
 					.filter((item) => matchesQuery(item, query));
 				if (query.kind === 'pullRequest') {
-					await addPullRequestFacts(items, (path) => get(query.origin, path, token, signal).then((value) => value.body));
+					await addPullRequestFacts(items, (path, timeoutMs) => get(query.origin, path, token, signal, timeoutMs).then((value) => value.body));
 					// A pull request is listed only with its branches.
 					items = items.filter((item) => item.pullRequest !== undefined);
 				}
@@ -257,7 +260,7 @@ export function createGiteaForgeSource(options: GiteaForgeOptions): ForgeSourceR
 				);
 				if (summary === undefined) throw new Error('Gitea answered with an item Terminay cannot read');
 				if (reference.kind === 'pullRequest') {
-					await addPullRequestFacts([summary], (path) => get(reference.origin, path, token, signal).then((value) => value.body));
+					await addPullRequestFacts([summary], (path, timeoutMs) => get(reference.origin, path, token, signal, timeoutMs).then((value) => value.body));
 					if (summary.pullRequest === undefined) throw new Error('Gitea did not answer with the pull request');
 				}
 				// The most recent comments, oldest first.
@@ -598,7 +601,7 @@ function matchesQuery(item: ForgeItemSummary, query: ForgeQuery): boolean {
 /** Head and base branches, and checks for open pull requests. */
 async function addPullRequestFacts(
 	items: ForgeItemSummary[],
-	get: (path: string) => Promise<unknown>,
+	get: (path: string, timeoutMs?: number) => Promise<unknown>,
 ): Promise<void> {
 	let next = 0;
 	const worker = async () => {
@@ -614,10 +617,14 @@ async function addPullRequestFacts(
 				const sha = typeof pull.head?.sha === 'string' && /^[0-9a-f]{7,64}$/iu.test(pull.head.sha) ? pull.head.sha : undefined;
 				let checks: ReturnType<typeof toChecks>;
 				if (sha !== undefined && (item.state === 'open' || item.state === 'draft')) {
-					const status = (await get(`${base}/commits/${encodeURIComponent(sha)}/status?limit=100`)) as { statuses?: unknown };
-					checks = Array.isArray(status?.statuses)
-						? toChecks(status.statuses as GiteaCommitStatus[], item.reference.origin)
-						: undefined;
+					try {
+						const status = (await get(`${base}/commits/${encodeURIComponent(sha)}/status?limit=100`, STATUS_TIMEOUT_MS)) as { statuses?: unknown };
+						checks = Array.isArray(status?.statuses)
+							? toChecks(status.statuses as GiteaCommitStatus[], item.reference.origin)
+							: undefined;
+					} catch {
+						/* the checks summary is optional: keep the branches */
+					}
 				}
 				item.pullRequest = {
 					headBranch: headRef,
@@ -628,7 +635,7 @@ async function addPullRequestFacts(
 					...(checks === undefined ? {} : { checks }),
 				};
 			} catch {
-				/* an item without facts is still listed */
+				/* no facts: the query drops it and the detail fails */
 			}
 		}
 	};

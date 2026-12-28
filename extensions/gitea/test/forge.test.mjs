@@ -217,6 +217,53 @@ test('an open pull request carries its head, base, and combined status', async (
 	assert.equal(facts.checks.items[0].url, `${A}/acme/app/actions/runs/1`);
 });
 
+// @covers built-in-extensions: Gitea forge queries
+test('a pull request whose status request fails keeps its branches and has no checks (#1472)', async () => {
+	const pull = (number) => issue(number, '2026-11-10T00:00:00Z', { pull_request: { merged: false }, html_url: `${A}/acme/app/pulls/${number}` });
+	const facts = (number, sha) => ({ number, head: { ref: `change/${number}`, sha, repo: { name: 'app', owner: { login: 'acme' } } }, base: { ref: 'main' } });
+	const { fetch } = fakeFetch([
+		[/^\/repos\/issues\/search\?/u, () => ({ body: [pull(30), pull(31)], total: '2' })],
+		['/repos/acme/app/issues/30', pull(30)],
+		['/repos/acme/app/pulls/30', facts(30, 'deadbeef')],
+		['/repos/acme/app/pulls/31', facts(31, 'cafef00d')],
+		['/repos/acme/app/commits/deadbeef/status?limit=100', { status: 500 }],
+		['/repos/acme/app/commits/cafef00d/status?limit=100', { statuses: [{ context: 'ci', status: 'success' }] }],
+	]);
+	const source = signedIn(fetch);
+	const query = { kind: 'pullRequest', scope: 'all', state: 'open', origin: A, pageSize: 50 };
+	const page = await source.query(query, signal);
+	assert.equal(validateForgePage(page, query).value.dropped, 0);
+	assert.deepEqual(
+		page.items.map((item) => [item.reference.number, item.pullRequest.headBranch, item.pullRequest.baseBranch, item.pullRequest.checks?.passed]),
+		[[30, 'change/30', 'main', undefined], [31, 'change/31', 'main', 1]],
+	);
+	const detail = await source.detail({ kind: 'pullRequest', origin: A, owner: 'acme', name: 'app', number: 30 }, signal);
+	assert.deepEqual([detail.summary.pullRequest.headBranch, detail.summary.pullRequest.checks], ['change/30', undefined]);
+});
+
+// @covers built-in-extensions: Gitea forge queries
+test('a status request that never answers is given up within the forge call limit (#1472)', async () => {
+	const pull = issue(30, '2026-11-10T00:00:00Z', { pull_request: { merged: false }, html_url: `${A}/acme/app/pulls/30` });
+	const { fetch } = fakeFetch([
+		[/^\/repos\/issues\/search\?/u, () => ({ body: [pull], total: '1' })],
+		['/repos/acme/app/pulls/30', { number: 30, head: { ref: 'change/30', sha: 'deadbeef' }, base: { ref: 'main' } }],
+	]);
+	const source = signedIn((url, init) =>
+		url.includes('/status?')
+			? new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)))
+			: fetch(url, init),
+	);
+	let timer;
+	// Terminay cancels a forge call after 15 seconds.
+	const limit = new Promise((resolve) => {
+		timer = setTimeout(resolve, 12_000, undefined);
+	});
+	const page = await Promise.race([source.query({ kind: 'pullRequest', scope: 'all', state: 'open', origin: A, pageSize: 50 }, signal), limit]);
+	clearTimeout(timer);
+	assert.ok(page !== undefined, 'the list answered within the forge call limit');
+	assert.deepEqual(page.items.map((item) => [item.reference.number, item.pullRequest.checks]), [[30, undefined]]);
+});
+
 test('detail reads the body and the ten most recent comments, oldest first', async () => {
 	const comments = Array.from({ length: 10 }, (_, index) => ({ user: { login: 'c' }, created_at: `2026-11-0${(index % 9) + 1}T00:00:00Z`, body: `comment ${index + 11}` }));
 	const { fetch, calls } = fakeFetch([
