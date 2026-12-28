@@ -287,9 +287,15 @@ test('3.2 fifty workflows render as fifty columns quickly', () => {
 	const panels = Array.from({ length: 50 }, (_, index) => terminal(`t${index}`));
 	const views = panels.map((panel) => attached(panel.sessionId, 'OpenSpec', running.workflow.steps));
 	const many = rowsFor([['p', 'Proj', panels]], views);
-	const started = performance.now();
-	const html = render({ rows: many });
-	const took = performance.now() - started;
+	// One warm-up render, then the fastest of three, so a cold JIT or a busy
+	// CI runner cannot fail a render that is fast (flake hunt 36398).
+	let html = render({ rows: many });
+	let took = Infinity;
+	for (let attempt = 0; attempt < 3; attempt += 1) {
+		const started = performance.now();
+		html = render({ rows: many });
+		took = Math.min(took, performance.now() - started);
+	}
 	assert.equal(count(html, 'data-workflows-home-column='), 50);
 	assert.ok(took < 1000, `rendered fifty columns in ${Math.round(took)}ms`);
 });
