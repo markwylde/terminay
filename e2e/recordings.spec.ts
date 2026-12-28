@@ -1,9 +1,9 @@
-import { saveReviewImage } from './support/review-images';
+import { keepReviewImages, reviewImage, saveReviewImage } from './support/review-images';
 import { mkdir, readFile, readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, test } from './fixtures'
-import { recordShortcut, settingsSwitch, shortcutRow } from './support/settings'
+import { expect, OWN_APP, test } from './fixtures'
+import { recordShortcut, setDeviceAppearance, settingsSwitch, shortcutRow } from './support/settings'
 import { openMacroLauncher, sendAppCommand } from './support/app'
 import {
   closeFrontHomeTab,
@@ -220,6 +220,38 @@ test.describe('recording settings and service', () => {
     expect(castText).not.toContain('abc123')
     expect(castText).toContain('"i","\\r"')
   })
+})
+
+// @covers recording: Capture lifecycle boundaries
+test('a new workspace terminal shows automatic recording', { tag: OWN_APP }, async ({ appHarness, mainWindow, tempDir }, testInfo) => {
+  const recordingDir = path.join(tempDir, 'automatic-recordings')
+  await mkdir(recordingDir, { recursive: true })
+  const settings = await appHarness.openSettingsWindow({ page: mainWindow, sectionId: 'recording-defaults' })
+  await settings.locator('#section-recording-defaults').getByLabel('Recording directory', { exact: true }).fill(recordingDir)
+  await settingsSwitch(settings, 'Open timeline after saving').uncheck()
+  await settingsSwitch(settings, 'Record new terminals').check()
+  await expect(settings.locator('.settings-status')).toContainText('Saved')
+  await settings.close()
+
+  const tabs = mainWindow.locator('.project-workspace--active .terminal-tab-content')
+  await expect(tabs.first()).toBeVisible()
+  const priorCount = await tabs.count()
+  await mainWindow.getByRole('button', { name: 'New terminal tab', exact: true }).click()
+  await expect(tabs).toHaveCount(priorCount + 1)
+
+  const indicator = mainWindow.getByRole('img', { name: 'Recording terminal session' })
+  const recordingTab = tabs.filter({ has: indicator })
+  await expect(recordingTab).toHaveCount(1)
+  if (keepReviewImages(testInfo)) {
+    for (const theme of ['dark', 'light'] as const) {
+      await setDeviceAppearance(mainWindow, theme)
+      await expect(mainWindow.locator('html')).toHaveAttribute('data-tds-theme', theme)
+      await reviewImage(mainWindow, testInfo, `workspace-recording-${theme}`)
+    }
+  }
+  await recordingTab.click({ button: 'right' })
+  await contextMenuItem(mainWindow, 'Stop recording').click()
+  await expect(indicator).toHaveCount(0)
 })
 
 /**

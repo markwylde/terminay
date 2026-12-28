@@ -44,7 +44,7 @@ import {
 	TerminalPresentationLeaseAuthority,
 	type TerminalPresentationLeaseState,
 } from './presentationLease.js';
-import { TerminalService } from './service.js';
+import { type BeforeTerminalSpawn, TerminalService } from './service.js';
 import type {
 	TerminalAuthorization,
 	TerminalEvent,
@@ -86,6 +86,10 @@ export interface TerminalOperationRegistryOptions {
 	/** Reconcile a newly-created PTY with other server-owned authorities before
 	 * its identity is returned to the client. */
 	readonly onSessionCreated?: (snapshot: TerminalSessionSnapshot) => void;
+	/** Server-owned work at the PTY creation boundary, with optional rollback. */
+	readonly beforeSessionSpawn?: (
+		launch: Parameters<BeforeTerminalSpawn>[0],
+	) => (() => void) | undefined;
 	/** Refuse a creation before any PTY is spawned, for example when the
 	 * target project is at a server-owned terminal limit. Throws to refuse. */
 	readonly beforeSessionCreate?: (
@@ -160,12 +164,13 @@ async function createPlacedSession(
 	options: TerminalOperationRegistryOptions,
 	launch: Parameters<TerminalService['createResolvedSession']>[0],
 	folderId: string | undefined,
+	beforeSpawn?: BeforeTerminalSpawn,
 ): ReturnType<TerminalService['createResolvedSession']> {
 	if (folderId === undefined)
-		return options.service.createResolvedSession(launch);
+		return options.service.createResolvedSession(launch, beforeSpawn);
 	options.placeSession?.(launch.identity.sessionId, folderId);
 	try {
-		return await options.service.createResolvedSession(launch);
+		return await options.service.createResolvedSession(launch, beforeSpawn);
 	} catch (error) {
 		options.placeSession?.(launch.identity.sessionId, undefined);
 		throw error;
@@ -699,6 +704,21 @@ export function createTerminalOperationRegistry(
 		}
 		if (launcher !== undefined && resolved !== undefined)
 			options.nameSession?.(resolved.identity.sessionId, launcher.displayName);
+		let rollbackSpawn: (() => void) | undefined;
+		const beforeSpawn: BeforeTerminalSpawn = (launch) => {
+			try {
+				rollbackSpawn = options.beforeSessionSpawn?.(launch);
+			} catch {
+				// An optional observer cannot prevent the PTY from starting.
+			}
+		};
+		const abandonSpawn = () => {
+			try {
+				rollbackSpawn?.();
+			} catch {
+				// Preserve the original creation error.
+			}
+		};
 		let session: Awaited<ReturnType<TerminalService['createSession']>>;
 		try {
 			session =
@@ -708,9 +728,10 @@ export function createTerminalOperationRegistry(
 							...(cwd === undefined ? {} : { cwd }),
 							cols,
 							rows,
-						})
-					: await createPlacedSession(options, resolved, folderId);
+						}, beforeSpawn)
+					: await createPlacedSession(options, resolved, folderId, beforeSpawn);
 		} catch (error) {
+			abandonSpawn();
 			if (resolved !== undefined)
 				options.nameSession?.(resolved.identity.sessionId, undefined);
 			throw error;
@@ -724,6 +745,7 @@ export function createTerminalOperationRegistry(
 		try {
 			options.onSessionCreated?.(snapshot);
 		} catch (error) {
+			abandonSpawn();
 			releaseInitialPresentationReservation(snapshot, false);
 			await options.service.kill(snapshot);
 			throw error;

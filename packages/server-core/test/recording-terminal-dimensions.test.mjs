@@ -3,11 +3,15 @@ import test from "node:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { TerminayClient, TerminayClientFacade, TerminayTerminalClient } from "@terminay/client-core";
+import { RecordingsClient, TerminayClient, TerminayClientFacade, TerminayTerminalClient } from "@terminay/client-core";
 import { createInMemoryTransportPair } from "@terminay/protocol-conformance";
 import {
+  NodeRecordingStorage,
   RecordingService,
   ServerRecordingAdapter,
+  ServerSettingsRepository,
+  ShellProfileCatalogueService,
+  ShellProfileDiscoveryService,
   WorkspaceStore,
   createInitialWorkspace,
   createServerCoreComposition,
@@ -23,7 +27,7 @@ import {
 const SERVER = "recording-size-server";
 const encoder = new TextEncoder();
 
-function createPtyFactory() {
+function createPtyFactory({ startupOutput, startupExit } = {}) {
   const ptys = [];
   return {
     ptys,
@@ -34,8 +38,16 @@ function createPtyFactory() {
         write() {},
         resize() {},
         kill() {},
-        onData(listener) { pty.dataListeners.add(listener); return () => pty.dataListeners.delete(listener); },
-        onExit() { return () => undefined; },
+        onData(listener) {
+          pty.dataListeners.add(listener);
+          if (startupOutput !== undefined) listener(encoder.encode(startupOutput));
+          return () => pty.dataListeners.delete(listener);
+        },
+        onExit(listener) {
+          const exitCode = startupExit?.();
+          if (exitCode !== undefined) queueMicrotask(() => listener({ exitCode, signal: null }));
+          return () => undefined;
+        },
         onForegroundProcess() { return () => undefined; },
         emit(text) { for (const listener of pty.dataListeners) listener(encoder.encode(text)); },
       };
@@ -44,6 +56,222 @@ function createPtyFactory() {
     },
   };
 }
+
+// @covers recording: Recording defaults and controls
+// @covers recording: Capture lifecycle boundaries
+test("workspace automatic recording captures the first shell output before the create reply", async () => {
+  const home = await mkdtemp(join(tmpdir(), "terminay-recording-startup-"));
+  const workspace = new WorkspaceStore(createInitialWorkspace(SERVER));
+  const viewId = workspace.state.viewOrder[0];
+  const projectId = "project-a";
+  const cwd = "/repo/project-a";
+  assert.equal(workspace.apply({ commandId: "project", command: { type: "project.create", projectId, viewId, root: cwd, name: "project-a" } }).ok, true);
+  const service = new RecordingService({
+    homeDirectory: home,
+    recordingRoot: join(home, "recordings"),
+    serverId: SERVER,
+    defaultRecordNewTerminals: true,
+  });
+  const first = "first shell output\r\n";
+  const second = "second output\r\n";
+  // A PTY can deliver buffered output as soon as its data listener is attached.
+  const ptyFactory = createPtyFactory({ startupOutput: first });
+  const composition = createServerCoreComposition({
+    allowUnresolvedTestSessions: true,
+    serverId: SERVER,
+    serverVersion: "test",
+    capabilities: ["workspace", "terminal", "recordings"],
+    ptyFactory,
+    workspace,
+    recordings: new ServerRecordingAdapter(service, { serverId: SERVER }),
+    authenticate: ({ hello }) => ({ clientId: hello.clientId, authScope: "admin" }),
+  });
+  const pair = createInMemoryTransportPair();
+  const serverTask = composition.core.accept(pair.server).start();
+  const client = new TerminayClient({ transport: pair.client, clientId: "recorder", capabilities: ["workspace.v1", "recordings"] });
+  const recordings = new RecordingsClient(new TerminayClientFacade(client));
+  try {
+    await pair.open();
+    await client.connect();
+    const created = await client.command("terminal.create", { projectId, cwd, cols: 132, rows: 41 }, { commandId: "create" });
+    assert.equal(created.ok, true);
+    const { sessionId } = created.result;
+    const automaticState = service.getState(sessionId);
+
+    // Reproduce the follow-up start from the workspace and check idempotence.
+    const started = await recordings.start(sessionId, { projectId });
+    ptyFactory.ptys[0].emit(second);
+    await recordings.stop(sessionId, { projectId });
+    const chunk = await recordings.replay(started.recordingId);
+    const [header, ...events] = chunk.content.trimEnd().split("\n").map((line) => JSON.parse(line));
+    assert.deepEqual(events.map((event) => [event[1], event[2]]), [["o", first], ["o", second]]);
+    assert.equal(automaticState.status, "recording");
+    assert.equal(automaticState.recordingId, started.recordingId);
+    assert.deepEqual([header.term.cols, header.term.rows], [132, 41]);
+    assert.equal((await recordings.list({ projectId })).total, 1);
+  } finally {
+    await client.close().catch(() => undefined);
+    await serverTask.catch(() => undefined);
+    await composition.shutdown?.().catch?.(() => undefined);
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+// @covers recording: Recording defaults and controls
+// @covers recording: Capture lifecycle boundaries
+// @covers recording: Recording failure does not affect the PTY
+test("resolved workspace launches apply recording policy and publish the cast lifecycle", async () => {
+  const home = await mkdtemp(join(tmpdir(), "terminay-recording-resolved-"));
+  const workspace = new WorkspaceStore(createInitialWorkspace(SERVER));
+  const viewId = workspace.state.viewOrder[0];
+  const projectId = "project-a";
+  const cwd = "/repo/project-a";
+  assert.equal(workspace.apply({ commandId: "project", command: { type: "project.create", projectId, viewId, root: cwd, name: "Alpha", color: "#336699" } }).ok, true);
+  assert.equal(workspace.apply({ commandId: "folder", command: { type: "folder.create", projectId, name: "Shells" } }).ok, true);
+  const folderId = workspace.state.projects[projectId].folderIds.at(-1);
+  const settings = new ServerSettingsRepository({ load: async () => undefined, commit: async () => undefined });
+  await settings.load();
+  const discovery = new ShellProfileDiscoveryService({
+    platform: "linux",
+    accountShell: "/bin/bash",
+    readEtcShells: async () => "/bin/bash\n",
+    probeExecutable: async (candidate) => candidate === "/bin/bash" ? candidate : null,
+  });
+  const profiles = new ShellProfileCatalogueService({ settings, discovery, projectReferences: () => [] });
+  const root = join(home, "recordings");
+  const storage = new NodeRecordingStorage({ homeDirectory: home, recordingRoot: root });
+  const createRecording = storage.createRecording.bind(storage);
+  let recorderUnavailable = false;
+  storage.createRecording = (...args) => {
+    if (recorderUnavailable) throw new Error("recording storage unavailable");
+    return createRecording(...args);
+  };
+  let enabled = false;
+  let exitCode;
+  const service = new RecordingService({
+    storage, recordingRoot: root, homeDirectory: home, serverId: SERVER,
+    defaultRecordNewTerminals: () => enabled,
+  });
+  const pty = createPtyFactory({ startupOutput: "start\r\n", startupExit: () => exitCode });
+  const spawn = pty.spawn.bind(pty);
+  let spawnFailure = false;
+  let spawningSessionId;
+  pty.spawn = (launch) => {
+    spawningSessionId = launch.sessionId;
+    assert.equal(service.getState(launch.sessionId).status, recorderUnavailable ? "failed" : enabled ? "recording" : "idle");
+    if (spawnFailure) throw new Error("PTY failed to start");
+    return spawn(launch);
+  };
+  const composition = createServerCoreComposition({
+    serverId: SERVER,
+    serverVersion: "test",
+    capabilities: [],
+    ptyFactory: pty,
+    workspace,
+    terminalProfiles: profiles,
+    terminalLaunchPathAuthority: {
+      canonicalDirectory: async (value) => value === cwd || value === "/home" ? value : null,
+      homeDirectory: async () => "/home",
+      isRoot: (value) => value === "/",
+    },
+    recordings: new ServerRecordingAdapter(service, { serverId: SERVER }),
+    authenticate: ({ hello }) => ({ clientId: hello.clientId, authScope: "admin" }),
+  });
+  const connections = [];
+  async function connect(clientId) {
+    const pair = createInMemoryTransportPair();
+    const task = composition.core.accept(pair.server).start();
+    const client = new TerminayClient({ transport: pair.client, clientId, capabilities: ["workspace.v1", "workspace-auto-recording.v1"] });
+    connections.push({ client, task });
+    await pair.open();
+    await client.connect();
+    return client;
+  }
+  try {
+    const client = await connect("creator");
+    const recordings = new RecordingsClient(new TerminayClientFacade(client));
+    const create = (commandId, fields = {}) => client.command("terminal.create", { projectId, cwd, folderId, ...fields }, { commandId });
+    const off = await create("off", { recordNewTerminals: true });
+    assert.equal(off.ok, true);
+    assert.equal(service.activeCount, 0);
+
+    enabled = true;
+    exitCode = 7;
+    const quick = await create("quick");
+    assert.equal(quick.ok, true);
+    assert.equal(quick.result.launch.profileId, "system");
+    assert.equal(service.activeCount, 0);
+    const completed = service.list({ projectId }).items[0];
+    assert.equal(completed.sessionId, quick.result.sessionId);
+    assert.equal(completed.title, "Terminal 2");
+    assert.equal(completed.projectName, "Alpha");
+    assert.equal(completed.shellName, "bash");
+    assert.equal(completed.recordingState, "completed");
+    assert.equal(completed.exitCode, 7);
+    const lateStart = await recordings.start(quick.result.sessionId, { projectId });
+    assert.equal(lateStart.status, "idle");
+    assert.equal(service.list({ projectId }).total, 1);
+    const quickPanel = Object.values(workspace.state.panels).find((panel) => panel.sessionId === quick.result.sessionId);
+    await client.command("workspace.command", { command: { type: "panel.close", panelId: quickPanel.id } }, { commandId: "close-quick" });
+    composition.terminal.releaseSession(quick.result.sessionId);
+    await assert.rejects(recordings.start(quick.result.sessionId, { projectId }), /terminal session does not exist/i);
+    assert.equal(service.list({ projectId }).total, 1);
+    const cast = service.readRecordingChunk({ recordingId: completed.recordingId });
+    const [, ...events] = cast.content.trimEnd().split("\n").map((line) => JSON.parse(line));
+    assert.deepEqual(events.map((event) => event.slice(1)), [["o", "start\r\n"], ["x", "7"]]);
+
+    exitCode = undefined;
+    const live = await create("live");
+    assert.equal(live.ok, true);
+    const recordingId = service.getState(live.result.sessionId).recordingId;
+    const observer = await connect("observer");
+    const getPanel = async () => {
+      const { result } = await observer.query("workspace.snapshot", {});
+      return Object.values(result.panels).find((panel) => panel.sessionId === live.result.sessionId);
+    };
+    const activePanel = await getPanel();
+    assert.equal(activePanel.folderId, folderId);
+    assert.deepEqual(activePanel.recording, { status: "recording", recordingId });
+    const revisionDuringRecording = workspace.state.revision;
+    pty.ptys.at(-1).emit("no workspace commit for output\r\n");
+    assert.equal(workspace.state.revision, revisionDuringRecording);
+    await assert.rejects(client.command("workspace.command", {
+      command: { type: "terminal.setRecording", panelId: activePanel.id, recording: { status: "idle", recordingId } },
+    }, { commandId: "forged" }), { code: "forbidden" });
+    assert.deepEqual((await getPanel()).recording, activePanel.recording);
+
+    enabled = false;
+    const later = await create("later");
+    assert.equal(later.ok, true);
+    assert.equal(service.getState(later.result.sessionId).status, "idle");
+    assert.equal(service.getState(live.result.sessionId).status, "recording");
+    await recordings.stop(live.result.sessionId, { projectId });
+    assert.deepEqual((await getPanel()).recording, { status: "idle", recordingId });
+
+    enabled = true;
+    await assert.rejects(create("rejected", { cwd: "/missing" }), /terminal folder does not exist/i);
+    assert.equal(service.list({ projectId }).total, 2);
+    spawnFailure = true;
+    await assert.rejects(create("failed"), /terminal process could not be started/i);
+    assert.equal(service.activeCount, 0);
+    assert.equal(service.list({ projectId, state: "failed" }).total, 1);
+    assert.equal(service.getState(spawningSessionId).status, "failed");
+
+    spawnFailure = false;
+    recorderUnavailable = true;
+    const stillStarts = await create("unavailable");
+    assert.equal(stillStarts.ok, true);
+    assert.equal(stillStarts.result.status, "running");
+    assert.equal(service.getState(stillStarts.result.sessionId).status, "failed");
+  } finally {
+    for (const { client, task } of connections) {
+      await client.close().catch(() => undefined);
+      await task.catch(() => undefined);
+    }
+    await composition.shutdown();
+    await rm(home, { recursive: true, force: true });
+  }
+});
 
 // @covers recording: Capture lifecycle boundaries
 // @covers recording: Recorded dimensions match the terminal

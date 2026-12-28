@@ -36,6 +36,7 @@ const FEATURE_NAMES: Readonly<Record<FeatureCapability, string>> = Object.freeze
 	'terminal-open-path.v1': 'Opening paths from terminals',
 	'workspace-view.v1': 'Agent window layout',
 	'recording.v1': 'Recordings',
+	'workspace-auto-recording.v1': 'Record new terminals from startup',
 	'dictation.v1': 'Dictation',
 	'extensions.v1': 'Extensions',
 	'language.v1': 'Language features',

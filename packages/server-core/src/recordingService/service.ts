@@ -126,8 +126,10 @@ export class RecordingService {
 	private dimensionResolver:
 		| ((sessionId: string) => { cols: number; rows: number } | undefined)
 		| undefined;
+	private hasTerminalExited: ((sessionId: string) => boolean) | undefined;
 	private inputSettings: RecordingInputSettings | undefined;
 	private readonly stateListeners = new Set<RecordingStateListener>();
+	private readonly lifecycleListeners = new Set<RecordingStateListener>();
 	private readonly options: {
 		readonly serverId: string;
 		readonly captureInput?: boolean | (() => boolean);
@@ -202,6 +204,12 @@ export class RecordingService {
 		};
 	}
 
+	/** Observe start, finalization, and failure without per-event byte counts. */
+	subscribeLifecycle(listener: RecordingStateListener): () => void {
+		this.lifecycleListeners.add(listener);
+		return () => this.lifecycleListeners.delete(listener);
+	}
+
 	get recordingRoots(): readonly string[] {
 		return this.storage.roots;
 	}
@@ -264,6 +272,8 @@ export class RecordingService {
 		options: RecordingStartOptions = {},
 	): RecordingState {
 		this.validateSessionId(sessionId);
+		if (this.hasTerminalExited?.(sessionId) === true)
+			return this.getState(sessionId);
 		const current = this.active.get(sessionId);
 		if (current !== undefined) {
 			this.updateSessionMetadata(sessionId, options);
@@ -389,7 +399,7 @@ export class RecordingService {
 				errorMessage: errorMessage(error),
 			};
 			this.failed.set(sessionId, state);
-			this.emitStateValue(state);
+			this.emitStateValue(state, true);
 			return state;
 		}
 		const initialSize = this.castSize(entry.castPath);
@@ -431,8 +441,9 @@ export class RecordingService {
 		};
 		this.active.set(sessionId, active);
 		this.terminalMetadata.set(sessionId, { ...merged, cols, rows });
-		this.emitState(active);
-		return this.toState(active);
+		const state = this.toState(active);
+		this.emitStateValue(state, true);
+		return state;
 	}
 
 	/** Automatic policy is evaluated only at PTY creation, never for existing sessions. */
@@ -584,6 +595,11 @@ export class RecordingService {
 		this.dimensionResolver = resolver;
 	}
 
+	/** A start that arrives after a terminal already exited cannot capture it. */
+	setTerminalExitCheck(check: (sessionId: string) => boolean): void {
+		this.hasTerminalExited = check;
+	}
+
 	private liveDimensions(
 		sessionId: string,
 	): { cols: number; rows: number } | undefined {
@@ -679,8 +695,10 @@ export class RecordingService {
 			return this.markFailed(active);
 		}
 		this.active.delete(sessionId);
-		this.emitState(active, lifecycle === 'failed' ? 'failed' : 'idle');
-		return this.toState(active, lifecycle === 'failed' ? 'failed' : 'idle');
+		const state = this.toState(active, lifecycle === 'failed' ? 'failed' : 'idle');
+		if (lifecycle === 'failed') this.failed.set(sessionId, state);
+		this.emitStateValue(state, true);
+		return state;
 	}
 
 	stop(sessionId: string): RecordingState {
@@ -1020,7 +1038,7 @@ export class RecordingService {
 		}
 		this.active.delete(active.sessionId);
 		this.failed.set(active.sessionId, state);
-		this.emitState(active, 'failed');
+		this.emitStateValue(state, true);
 		return state;
 	}
 
@@ -1176,14 +1194,15 @@ export class RecordingService {
 		};
 	}
 
-	private emitState(
-		active: ActiveRecording,
-		status: RecordingState['status'] = 'recording',
-	): void {
-		this.emitStateValue(this.toState(active, status));
+	private emitState(active: ActiveRecording): void {
+		if (this.stateListeners.size > 0)
+			this.emitStateValue(this.toState(active, 'recording'));
 	}
-	private emitStateValue(state: RecordingState): void {
-		for (const listener of [...this.stateListeners]) {
+	private emitStateValue(state: RecordingState, lifecycle = false): void {
+		const listeners = lifecycle
+			? [...this.stateListeners, ...this.lifecycleListeners]
+			: [...this.stateListeners];
+		for (const listener of listeners) {
 			try {
 				listener(state);
 			} catch {

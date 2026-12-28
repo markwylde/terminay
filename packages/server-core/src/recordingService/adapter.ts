@@ -38,6 +38,7 @@ export const RECORDING_OPERATIONS = Object.freeze({
 
 export interface RecordingAdapter {
 	readonly service: RecordingService;
+	setSessionProjectResolver?(resolver: (sessionId: string) => string | undefined): void;
 	list(request: RecordingListRequest): RecordingListResult;
 	replay(request: RecordingReplayRequest): RecordingChunk;
 	start(request: RecordingStartRequest): RecordingState;
@@ -55,6 +56,7 @@ export interface RecordingAdapter {
 export class ServerRecordingAdapter implements RecordingAdapter {
 	readonly service: RecordingService;
 	private readonly options: RecordingAdapterOptions;
+	private resolveSessionProject: RecordingAdapterOptions['resolveSessionProject'];
 
 	constructor(service: RecordingService, options: RecordingAdapterOptions) {
 		if (!(service instanceof RecordingService))
@@ -63,6 +65,11 @@ export class ServerRecordingAdapter implements RecordingAdapter {
 			throw new TypeError('recording server id is required');
 		this.service = service;
 		this.options = options;
+		this.resolveSessionProject = options.resolveSessionProject;
+	}
+
+	setSessionProjectResolver(resolver: (sessionId: string) => string | undefined): void {
+		this.resolveSessionProject = this.options.resolveSessionProject ?? resolver;
 	}
 
 	list(request: RecordingListRequest): RecordingListResult {
@@ -102,8 +109,8 @@ export class ServerRecordingAdapter implements RecordingAdapter {
 			request.metadata?.projectId ??
 			request.authorization.projectId;
 		this.requireProject(request.authorization, projectId ?? null);
-		if (this.options.resolveSessionProject !== undefined) {
-			const owner = this.options.resolveSessionProject(request.sessionId);
+		if (this.resolveSessionProject !== undefined) {
+			const owner = this.resolveSessionProject(request.sessionId);
 			if (owner === undefined)
 				throw new RecordingServiceError(
 					'not_found',
