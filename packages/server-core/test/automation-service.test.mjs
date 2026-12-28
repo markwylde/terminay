@@ -234,6 +234,24 @@ test("the run log keeps 100 runs per automation, oldest dropped first", async ()
   await assert.rejects(() => log.record({ runId: "bad" }), (error) => error.code === "invalid_automation");
 });
 
+test("the run log preserves every live run even if an injected limit is smaller", async () => {
+  const log = new AutomationRunLog(memoryBackend(), { limit: 1 });
+  await log.load();
+
+  const first = await log.record(run("hourly", 0, { status: "running" }));
+  const second = await log.record(run("hourly", 1, { status: "running" }));
+  const finished = await log.record(run("hourly", 2));
+  assert.deepEqual(log.list("hourly").map((entry) => entry.runId), [second.runId, first.runId]);
+  assert.equal(log.get(finished.runId), undefined, "a finished entry is evicted before either live run");
+
+  await log.record(run("hourly", 0));
+  assert.equal(log.get(first.runId), undefined, "the newly finished entry can be evicted at the injected limit");
+  assert.deepEqual(log.list("hourly").map((entry) => entry.runId), [second.runId]);
+
+  await log.record(run("hourly", 1));
+  assert.equal(log.get(second.runId)?.outcome, "succeeded");
+});
+
 test("the run log bounds output tails, counts suppressed events, and tracks missed runs", async () => {
   const log = new AutomationRunLog(memoryBackend());
   await log.load();

@@ -19,6 +19,7 @@ function setup() {
   const repository = new AutomationRepository(memoryBackend());
   const runLog = new AutomationRunLog(memoryBackend());
   const started = [];
+  const stopped = [];
   const audit = [];
   const controller = {
     async start(request) {
@@ -37,7 +38,10 @@ function setup() {
       await runLog.record(entry);
       return entry;
     },
-    async stop() { return true; },
+    async stop(runId) {
+      stopped.push(runId);
+      return true;
+    },
   };
   const operations = createAutomationMcpOperations({
     repository,
@@ -47,7 +51,7 @@ function setup() {
     now: () => Date.UTC(2026, 8, 27, 12, 0, 0),
     onAudit: (record) => audit.push(record),
   });
-  return { repository, runLog, operations, started, audit };
+  return { repository, runLog, operations, started, stopped, audit };
 }
 
 const actor = { terminalSessionId: "session-1" };
@@ -176,6 +180,41 @@ test("delete keeps runs in progress and clears the missed notice", async () => {
   assert.equal(result.deleted, created.automation.id);
   await repository.load();
   assert.equal(repository.find(created.automation.id), undefined);
+});
+
+test("MCP can describe and stop a live run after its history fills", async () => {
+  const { operations, runLog, stopped } = setup();
+  const created = await operations.create(digest, actor);
+  const id = created.automation.id;
+  const live = await operations.run(id, undefined, actor);
+  const startedAt = Date.parse(live.started_at);
+
+  for (let index = 1; index <= 100; index += 1) {
+    const due = startedAt + index * 60_000;
+    await runLog.record({
+      runId: `skip-${index}`,
+      automationId: id,
+      triggerKind: "schedule",
+      firedAt: due,
+      startedBy: "trigger",
+      status: "finished",
+      outcome: "skipped",
+      skipReason: "previousRunStillRunning",
+      startedAt: due,
+      finishedAt: due,
+      durationMs: 0,
+      suppressedEvents: 0,
+    });
+  }
+
+  const approval = await operations.describe({ kind: "stop", runId: live.run_id });
+  assert.equal(approval.summary, 'stop a run of the automation "Digest"');
+  assert.deepEqual(approval.details, [
+    { label: "Run started", value: live.started_at },
+    { label: "Status", value: "running" },
+  ]);
+  assert.deepEqual(await operations.stop(live.run_id, actor), { run_id: live.run_id, stopped: true });
+  assert.deepEqual(stopped, [live.run_id]);
 });
 
 // @covers mcp-server: Automation management tools

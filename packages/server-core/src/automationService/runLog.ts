@@ -197,7 +197,14 @@ export class AutomationRunLog {
 						};
 			if (index === -1) entries.push(merged);
 			else entries[index] = merged;
-			while (entries.length > this.limit) entries.shift();
+			while (entries.length > this.limit) {
+				// Stop and the final outcome both depend on the live run's entry.
+				const oldestFinished = entries.findIndex(
+					(candidate) => candidate.status === 'finished',
+				);
+				if (oldestFinished === -1) break;
+				entries.splice(oldestFinished, 1);
+			}
 			this.runs.set(normalized.automationId, entries);
 			return {
 				result: structuredClone(merged),
