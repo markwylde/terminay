@@ -222,6 +222,27 @@ test('a time that is not one is refused only while the schedule asks for it', ()
 	assert.notEqual(formContent(form), untouched);
 });
 
+// @covers automations: Schedule trigger
+test('an incomplete minute draft is refused only while editing an interval', () => {
+	const original = { ...emptyAutomationForm(), cron: '* * * * *' };
+	const draft = { ...original, minuteIntervalText: '' };
+	const refused = {
+		ok: false,
+		error: 'Enter a whole number from 1 through 59.',
+		field: 'minuteInterval',
+	};
+	for (const minuteIntervalText of ['', '0', '60', '1.5']) {
+		assert.deepEqual(formToDraft({ ...draft, minuteIntervalText }), refused);
+	}
+	assert.deepEqual(formToDraft({ ...draft, cron: '*/15 * * * *' }), refused);
+	const corrected = { ...draft, minuteIntervalText: '1' };
+	assert.deepEqual(formToDraft(corrected), formToDraft(original));
+	assert.equal(formContent(corrected), formContent(original));
+	assert.notEqual(formContent(draft), formContent(original));
+	assert.equal(formToDraft({ ...draft, cron: '0 9 * * *' }).ok, true);
+	assert.equal(formToDraft({ ...draft, triggerKind: 'event' }).ok, true);
+});
+
 test('subject actions are offered only for terminal-subject events', () => {
 	assert.deepEqual(actionKindsFor({ kind: 'schedule', cron: '* * * * *' }), [
 		'runCommand',
