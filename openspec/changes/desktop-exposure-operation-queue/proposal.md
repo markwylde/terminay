@@ -9,6 +9,7 @@ Stopping Desktop remote exposure while it is still starting (for example right a
 - Desktop runs expose/stop, rotate, create pairing link, identity reset and shutdown one at a time, in the order requested, through the operation queue the standalone server uses.
 - Whether a toggle exposes or stops is decided when it is requested, so a stop never turns into a start because the start before it failed.
 - Nothing starts a signaling host once Desktop has begun shutting the exposure down.
+- Stop, shutdown and an identity reset's revocations take effect when requested instead of waiting behind earlier operations.
 
 ## Capabilities
 
