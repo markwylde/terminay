@@ -113,6 +113,7 @@ export interface TerminalPanel extends PanelBase {
 	/** Absent means the terminal has no note; an empty string is a present,
 	 * empty note. */
 	readonly note?: string;
+	readonly recording?: WorkspaceTerminalRecording;
 	/** Advances whenever the named title or note changes; a program title
 	 * never advances it. Server-assigned; a client patch can never set it.
 	 * Absent means 0. */
@@ -121,6 +122,10 @@ export interface TerminalPanel extends PanelBase {
 	 * folder. Absent means it may; false means it is neither moved nor offered
 	 * the move. */
 	readonly movesToCreatedWorktree?: boolean;
+}
+export interface WorkspaceTerminalRecording {
+	readonly status: 'idle' | 'recording' | 'failed';
+	readonly recordingId: string;
 }
 export interface FilePanel extends PanelBase {
 	readonly type: 'file';
@@ -417,6 +422,7 @@ export function canonicalizeWorkspaceState(
 					? {}
 					: { namedTitle: panel.namedTitle }),
 				...(panel.note === undefined ? {} : { note: panel.note }),
+				...(panel.recording === undefined ? {} : { recording: { ...panel.recording } }),
 				...(panel.metadataRevision === undefined
 					? {}
 					: { metadataRevision: panel.metadataRevision }),
@@ -703,6 +709,11 @@ export type WorkspaceCommand =
 			readonly cwd?: string;
 			readonly createdAt?: number;
 			readonly launch?: TerminalLaunchMetadata;
+	  }
+	| {
+			readonly type: 'terminal.setRecording';
+			readonly panelId: ProtocolId;
+			readonly recording: WorkspaceTerminalRecording;
 	  }
 	| {
 			readonly type: 'terminal.markInterrupted';
@@ -1091,6 +1102,18 @@ export function validateWorkspace(state: WorkspaceState): void {
 			(panel.type !== 'terminal' || typeof moves !== 'boolean')
 		)
 			throw new TypeError('panel worktree move choice is invalid');
+		if ('recording' in panel && panel.recording !== undefined) {
+			if (
+				panel.type !== 'terminal' ||
+				typeof panel.recording !== 'object' ||
+				panel.recording === null ||
+				Array.isArray(panel.recording)
+			) throw new TypeError('terminal recording is invalid');
+			assertOnlyKnownKeys(panel.recording, ['status', 'recordingId'], 'terminal recording');
+			assertId(panel.recording.recordingId, 'recordingId');
+			if (!['idle', 'recording', 'failed'].includes(panel.recording.status))
+				throw new TypeError('terminal recording status is invalid');
+		}
 		if (panel.type === 'terminal') {
 			if (panel.note !== undefined) assertPanelNote(panel.note);
 			for (const source of [panel.defaultTitle, panel.namedTitle])
@@ -1415,7 +1438,7 @@ function shownTitle(sources: {
 	return sources.namedTitle ?? sources.defaultTitle;
 }
 
-function nextDefaultTerminalTitle(
+export function nextDefaultTerminalTitle(
 	state: WorkspaceState,
 	projectId: ProtocolId,
 	exceptPanelId?: ProtocolId,
@@ -2652,6 +2675,7 @@ export class WorkspaceStore {
 			}
 			case 'panel.create': {
 				const panel = command.panel;
+				if ('recording' in panel) throw new Error('panel recording is server-assigned');
 				assertId(panel.id, 'panelId');
 				if (state.panels[panel.id] !== undefined)
 					throw new Error('panel already exists');
@@ -2836,8 +2860,8 @@ export class WorkspaceStore {
 					'type' in patch
 				)
 					throw new Error('panel ownership/type is immutable');
-				if ('metadataRevision' in patch)
-					throw new Error('panel metadata revision is server-assigned');
+				if ('metadataRevision' in patch || 'recording' in patch)
+					throw new Error('panel metadata revision and recording are server-assigned');
 				if (
 					'defaultTitle' in patch ||
 					'namedTitle' in patch ||
@@ -3077,6 +3101,14 @@ export class WorkspaceStore {
 				);
 				syncProject(state, project.id, panel.id);
 				changed.push(command.sessionId, panel.id, folder.id, project.id);
+				break;
+			}
+			case 'terminal.setRecording': {
+				const panel = requirePanel(state, command.panelId);
+				if (panel.type !== 'terminal')
+					throw new Error('only a terminal panel has a recording');
+				state.panels[panel.id] = { ...panel, recording: { ...command.recording } };
+				changed.push(panel.id);
 				break;
 			}
 			case 'terminal.markInterrupted': {

@@ -48,6 +48,7 @@ export function startHostTerminalRecording(
 	launch: HostTerminalRecordingLaunch,
 	context: {
 		readonly serverId: string;
+		readonly title?: string;
 		readonly project?: {
 			readonly name: string;
 			readonly root: string;
@@ -59,6 +60,7 @@ export function startHostTerminalRecording(
 		const state = recordings.startIfEnabled(launch.identity.sessionId, {
 			serverId: context.serverId,
 			projectId: launch.identity.projectId,
+			...(context.title === undefined ? {} : { title: context.title }),
 			...(context.project === undefined
 				? {}
 				: {

@@ -2161,6 +2161,12 @@ const ProjectWorkspace = memo(forwardRef<
 		);
 		const fileClientProjectId = project.id;
 		const serverRecordingsClient = featureAuthority?.recordingsClient;
+		const serverOwnsWorkspaceRecording =
+			terminalClientContext?.serverCapabilities?.includes(
+				FEATURE_CAPABILITIES.workspaceAutoRecording,
+			) === true;
+		const startRecordingAfterCreate =
+			!serverOwnsWorkspaceRecording && settings.recording.recordNewTerminals;
 		const serverAiClient = useMemo(
 			() =>
 				terminalClientContext?.applicationClient === undefined
@@ -2671,6 +2677,10 @@ const ProjectWorkspace = memo(forwardRef<
 				if (!panel) {
 					return;
 				}
+				if (serverOwnsWorkspaceRecording) {
+					panel.api.updateParameters({ recordingError: state.errorMessage });
+					return;
+				}
 
 				panel.api.updateParameters({
 					recordingError: state.errorMessage,
@@ -2682,7 +2692,7 @@ const ProjectWorkspace = memo(forwardRef<
 					titleUpdateNonce: Date.now(),
 				});
 			},
-			[getPanelForSession],
+			[getPanelForSession, serverOwnsWorkspaceRecording],
 		);
 
 		const {
@@ -3502,10 +3512,8 @@ const ProjectWorkspace = memo(forwardRef<
 						})
 					).sessionId;
 					suppressInitialTerminalActivity(sessionId);
-					if (settings.recording.recordNewTerminals) {
+					if (startRecordingAfterCreate) {
 						void startRecordingForSession(sessionId);
-					} else {
-						hydrateRecordingStateForSession(sessionId);
 					}
 					const synchronized =
 						await terminalPanelClientContext.workspaceSnapshotStore?.waitForSnapshot(
@@ -3548,8 +3556,7 @@ const ProjectWorkspace = memo(forwardRef<
 				project.id,
 				projectedFolderId,
 				publishWorkspaceInventory,
-				hydrateRecordingStateForSession,
-				settings.recording.recordNewTerminals,
+				startRecordingAfterCreate,
 				startRecordingForSession,
 				terminalPanelClientContext,
 				suppressInitialTerminalActivity,
@@ -4519,10 +4526,9 @@ const ProjectWorkspace = memo(forwardRef<
 			...(projectedFolderId === undefined
 				? {}
 				: { folderId: projectedFolderId }),
-			hydrateRecording: hydrateRecordingStateForSession,
 			onError: setErrorText,
 			projectId: project.id,
-			recordNewTerminals: settings.recording.recordNewTerminals,
+			startRecordingAfterCreate,
 			sendInput: sendTerminalPanelInput,
 			startRecording: startRecordingForSession,
 			splitPanel:
@@ -4767,6 +4773,13 @@ const ProjectWorkspace = memo(forwardRef<
 					// update, changed or not, and this runs for every panel at every
 					// workspace revision: only what differs is handed over.
 					const appearance = changedTerminalAppearance(panel.params, canonical);
+					if (serverOwnsWorkspaceRecording && canonical.recording !== undefined) {
+						const { recordingId, status } = canonical.recording;
+						if (panel.params?.recordingId !== recordingId)
+							appearance.recordingId = recordingId;
+						if (panel.params?.recordingStatus !== status)
+							appearance.recordingStatus = status;
+					}
 					if (Object.keys(appearance).length > 0)
 						panel.api.updateParameters(appearance);
 				}
@@ -4776,6 +4789,7 @@ const ProjectWorkspace = memo(forwardRef<
 				project.id,
 				projectedFolderId,
 				publishWorkspaceInventory,
+				serverOwnsWorkspaceRecording,
 				terminalClientContext?.terminalTitleStore,
 				terminalNoteSync,
 			],

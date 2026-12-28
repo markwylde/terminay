@@ -54,6 +54,8 @@ export const FEATURE_CAPABILITIES = Object.freeze({
 	 * from, which that window applies and answers (ADR-0070). */
 	workspaceView: 'workspace-view.v1',
 	recording: 'recording.v1',
+	/** Workspace terminal creation applies the server's recording policy before spawn. */
+	workspaceAutoRecording: 'workspace-auto-recording.v1',
 	dictation: 'dictation.v1',
 	extensions: 'extensions.v1',
 	language: 'language.v1',
@@ -127,6 +129,7 @@ export const CLIENT_SERVER_COMPATIBILITY: ServerCompatibilityRequirements =
 		]),
 		optionalCapabilities: Object.freeze([
 			FEATURE_CAPABILITIES.workspaceChanges,
+			FEATURE_CAPABILITIES.workspaceAutoRecording,
 			FEATURE_CAPABILITIES.terminalTitles,
 			FEATURE_CAPABILITIES.terminalLaunchers,
 			FEATURE_CAPABILITIES.notifications,
