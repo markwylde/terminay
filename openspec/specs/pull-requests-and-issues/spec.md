@@ -387,7 +387,7 @@ Review with agent and Start work SHALL be cards of shared fields. Their button S
 - **THEN** the field says what is missing and takes focus, and nothing starts
 
 ### Requirement: A failed refresh keeps the loaded pull requests and issues
-When a refresh of Pull Requests or Issues fails, or a source that answered before fails, the items loaded before for the same query SHALL stay on show. A notice above them SHALL say they may be out of date, when they were last loaded and why, and SHALL offer Retry. The notice SHALL go when a refresh works. A new query SHALL NOT show the previous query's items.
+When a refresh of Pull Requests or Issues fails, the loaded items of the same query SHALL stay on show. When accounts fail, each one's loaded items SHALL stay and each answering account's SHALL be its new answer. A source that fails without naming an account SHALL keep all its items. A notice above kept items SHALL say they may be out of date, when they were loaded and why, and offer Retry. The notice SHALL go when a refresh works. A new query SHALL NOT show the previous query's items.
 
 #### Scenario: The forge stops answering
 - **WHEN** three pull requests are listed and a refresh fails because the forge does not answer
@@ -400,6 +400,18 @@ When a refresh of Pull Requests or Issues fails, or a source that answered befor
 #### Scenario: Nothing was loaded
 - **WHEN** the first load of a list fails
 - **THEN** the list shows that it could not be loaded, with Retry, and no notice about age
+
+#### Scenario: One of two accounts fails
+- **WHEN** a source has accounts on two servers and a refresh is answered by one and not the other
+- **THEN** the items of the server that did not answer stay listed, and each item of the other is listed once, as it has just answered
+
+#### Scenario: An item closed on the account that answers
+- **WHEN** one account fails and the other no longer returns an item it returned before
+- **THEN** that item leaves the list
+
+#### Scenario: A source cannot say which accounts it has
+- **WHEN** a source fails without naming an account while another source answers
+- **THEN** all the failed source's items stay listed and the other source's items are what it has just answered
 
 ### Requirement: Item body and comments are Markdown
 
