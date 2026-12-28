@@ -58,6 +58,11 @@ const isImageDelete = (c) =>
 	c.method === 'DELETE' &&
 	decodeURIComponent(c.path).endsWith('/images/terminay-bot:local');
 
+/** Every build asked of the engine, including ones that failed. */
+const buildRequests = (api) =>
+	api.calls.filter((c) => c.method === 'POST' && c.path.endsWith('/build'))
+		.length;
+
 async function builds(root) {
 	try {
 		return (await readFile(path.join(root, 'builds.jsonl'), 'utf8'))
@@ -364,4 +369,63 @@ test('forgetting a completed build drops its record; a failed build is kept', as
 	assert.equal(tracker.forgetCompleted(), true);
 	assert.equal(tracker.snapshot, null);
 	assert.equal(new BotBuildTracker(record).snapshot, null, 'and stays dropped');
+});
+
+// @covers bot-environment: The bot image is built locally
+test('after a failed rebuild a start uses the current image, and the failure stays shown', async (t) => {
+	const { root, api, service } = await harness(t);
+	await service.check();
+	await writeFile(path.join(root, 'build-fail'), '');
+	const driver = await service.driver();
+	// No image to fall back on: a start builds, and fails with the build.
+	await assert.rejects(service.ensureImage(driver), /bot image build failed/);
+	await assert.rejects(service.ensureImage(driver), /bot image build failed/);
+	await rm(path.join(root, 'build-fail'));
+	await service.build();
+	const image = service.currentImageId;
+	await writeFile(path.join(root, 'build-fail'), '');
+	await assert.rejects(service.build({ clean: true }));
+	const attempts = buildRequests(api);
+
+	assert.equal(await service.ensureImage(driver), service.fingerprint);
+	assert.equal(service.currentImageId, image);
+	assert.equal(buildRequests(api), attempts, 'no further build');
+	const status = await service.status();
+	assert.equal(status.image.state, 'failed');
+	assert.match(status.image.error, /Image build failed/);
+});
+
+// @covers bot-environment: The bot image is built locally
+test('a start waiting on a rebuild that fails uses the current image', async (t) => {
+	const { root, api, service } = await harness(t);
+	await service.check();
+	await service.build();
+	const driver = await service.driver();
+	await writeFile(path.join(root, 'build-delay'), '300');
+	await writeFile(path.join(root, 'build-fail'), '');
+	const rebuild = assert.rejects(service.build({ clean: true }));
+	// Only once the engine is building does the start have to wait for it.
+	while (buildRequests(api) < 2) await new Promise((r) => setTimeout(r, 5));
+	assert.equal(await service.ensureImage(driver), service.fingerprint);
+	await rebuild;
+});
+
+// @covers bot-environment: The bot image is built locally
+test('after a failed build a kept image with another fingerprint is built again', async (t) => {
+	const { root, api, service } = await harness(t);
+	await service.check();
+	await api.put('image', 'terminay-bot:local', {
+		Id: 'sha256:old',
+		Config: { Labels: { 'terminay.fingerprint': 'old' } },
+	});
+	await writeFile(path.join(root, 'build-fail'), '');
+	await assert.rejects(service.build());
+	const attempts = buildRequests(api);
+	const driver = await service.driver();
+	await assert.rejects(service.ensureImage(driver), /bot image build failed/);
+	assert.equal(buildRequests(api), attempts + 1);
+	await rm(path.join(root, 'build-fail'));
+	assert.equal(await service.ensureImage(driver), service.fingerprint);
+	const { image } = await service.status();
+	assert.deepEqual([image.state, image.error], ['current', null]);
 });

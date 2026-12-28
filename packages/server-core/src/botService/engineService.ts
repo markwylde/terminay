@@ -509,9 +509,27 @@ export class BotEngineService extends EventEmitter {
 		return this.buildTask;
 	}
 	async ensureImage(driver: EngineDriver): Promise<string> {
+		await this.removeTask?.catch(() => undefined);
 		await this.refreshImage(driver);
-		if (this.image.state !== 'current') await this.build();
+		if (this.image.state !== 'current' && !this.keptImageUsable()) {
+			try {
+				await this.build();
+			} catch (error) {
+				await this.refreshImage(driver);
+				if (!this.keptImageUsable()) throw error;
+			}
+		}
 		return this.image.fingerprint!;
+	}
+	/** A failed build leaves the previous image. One with the current
+	 * fingerprint is what a build would make, so it serves as it is, while the
+	 * state stays `failed` to keep the failure shown. */
+	private keptImageUsable(): boolean {
+		return (
+			this.image.state === 'failed' &&
+			this.image.fingerprint !== null &&
+			this.image.fingerprint === this.plan?.fingerprint
+		);
 	}
 	operations(): OperationRegistries {
 		const authorize = (r: Parameters<typeof assertBotAuthority>[0]) =>
