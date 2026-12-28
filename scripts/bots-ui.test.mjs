@@ -2997,6 +2997,108 @@ test('Resume in the trigger editor keeps it open with the unsaved prompt', async
 	}
 });
 
+/** Configure › Triggers with one enabled trigger, `tr2`, the test can change. */
+const watchedTrigger = () =>
+	configure('triggers', {
+		extraTriggers: [
+			{
+				id: 'tr2',
+				botId: BIRD,
+				name: 'Watch pulls',
+				enabled: true,
+				prompt: 'Old prompt',
+				condition: { kind: 'cron', cron: '0 9 * * 1-5' },
+				evaluatedThrough: 0,
+				missedCount: 0,
+			},
+		],
+	});
+
+// @covers bot-triggers: A reopened trigger sheet is current
+test('a trigger reopened without unsaved edits shows the trigger as it is now', async () => {
+	const page = await watchedTrigger();
+	try {
+		const row = page.locator('[data-terminay-bot-trigger="tr2"]');
+		const editor = page.locator('[data-terminay-bot-trigger-editor]');
+		const enabled = editor.getByRole('switch', { name: 'Enabled' });
+		const prompt = editor.locator('textarea[name="prompt"]');
+		await row.click();
+		assert.equal(await enabled.getAttribute('aria-checked'), 'true');
+		await editor.getByRole('button', { name: 'Close editor' }).click();
+		// The bot rewrites its own prompt, and the user switches the trigger off.
+		await page.evaluate(() => {
+			window.__scenario.extraTriggers[0].prompt = 'Rewritten by the bot';
+		});
+		await row.getByRole('switch').click();
+		await row
+			.getByRole('switch', { name: 'Enable Watch pulls', exact: true })
+			.waitFor();
+		await row.click();
+		assert.equal(await enabled.getAttribute('aria-checked'), 'false');
+		assert.equal(await prompt.inputValue(), 'Rewritten by the bot');
+		await editor.locator('input[name="name"]').fill('Watch pull requests');
+		await editor.locator('[data-terminay-bot-trigger-save]').click();
+		await page.waitForFunction(() =>
+			window.__calls.some((c) => c.op === 'updateTrigger'),
+		);
+		const [, , draft] = (await calls(page, 'updateTrigger'))[0].args;
+		assert.equal(draft.enabled, false);
+		assert.equal(draft.prompt, 'Rewritten by the bot');
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers bot-triggers: A reopened trigger sheet is current
+test('a trigger reopened with unsaved edits keeps them', async () => {
+	const page = await watchedTrigger();
+	try {
+		const row = page.locator('[data-terminay-bot-trigger="tr2"]');
+		const editor = page.locator('[data-terminay-bot-trigger-editor]');
+		const prompt = editor.locator('textarea[name="prompt"]');
+		await row.click();
+		await prompt.fill('Half written');
+		await page.keyboard.press('Escape');
+		await editor.waitFor({ state: 'hidden' });
+		await page.evaluate(() => {
+			window.__scenario.extraTriggers[0].prompt = 'Rewritten by the bot';
+		});
+		await row.getByRole('switch').click();
+		await row
+			.getByRole('switch', { name: 'Enable Watch pulls', exact: true })
+			.waitFor();
+		await row.click();
+		assert.equal(await prompt.inputValue(), 'Half written');
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers bot-triggers: A reopened trigger sheet is current
+test('a trigger reopened after an edit was undone shows it as it is now', async () => {
+	const page = await watchedTrigger();
+	try {
+		const row = page.locator('[data-terminay-bot-trigger="tr2"]');
+		const editor = page.locator('[data-terminay-bot-trigger-editor]');
+		const prompt = editor.locator('textarea[name="prompt"]');
+		await row.click();
+		await prompt.fill('Half written');
+		await prompt.fill('Old prompt');
+		await editor.getByRole('button', { name: 'Close editor' }).click();
+		await page.evaluate(() => {
+			window.__scenario.extraTriggers[0].prompt = 'Rewritten by the bot';
+		});
+		await row.getByRole('switch').click();
+		await row
+			.getByRole('switch', { name: 'Enable Watch pulls', exact: true })
+			.waitFor();
+		await row.click();
+		assert.equal(await prompt.inputValue(), 'Rewritten by the bot');
+	} finally {
+		await page.close();
+	}
+});
+
 test('Sessions filters and reads diagnostics without conversation continuation', async () => {
 	const page = await configure('sessions', {
 		sessions: {

@@ -38,8 +38,10 @@ import {
 } from 'lucide-react';
 import {
 	type InputHTMLAttributes,
+	type MutableRefObject,
 	type ReactNode,
 	useEffect,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -193,6 +195,7 @@ export function BotTriggerEditor({
 	onSaved,
 	onResumed,
 	onShowSessions,
+	unsaved,
 }: Readonly<{
 	server: ServerBots;
 	bot: BotProfile;
@@ -205,14 +208,20 @@ export function BotTriggerEditor({
 	onResumed: () => void;
 	/** Open the bot's Sessions tab filtered to the saved trigger. */
 	onShowSessions?: (trigger: SessionsTrigger) => void;
+	/** Kept up to date with whether the form differs from what it loaded. */
+	unsaved: MutableRefObject<boolean>;
 }>) {
-	const [form, setForm] = useState<TriggerForm>(() =>
+	const [loaded] = useState<TriggerForm>(() =>
 		trigger
 			? formFromTrigger(trigger, Date.now())
 			: initialKind
 				? withKind(emptyTriggerForm(Date.now()), initialKind)
 				: emptyTriggerForm(Date.now()),
 	);
+	const [form, setForm] = useState(loaded);
+	useLayoutEffect(() => {
+		unsaved.current = JSON.stringify(form) !== JSON.stringify(loaded);
+	}, [form, loaded, unsaved]);
 	const [error, setError] = useState<string>();
 	const [busy, setBusy] = useState(false);
 	const [test, setTest] = useState<BotSourceTest>();

@@ -1099,7 +1099,14 @@ const client = {
 	createTrigger: record('createTrigger'),
 	updateTrigger: record('updateTrigger'),
 	deleteTrigger: record('deleteTrigger'),
-	enableTrigger: record('enableTrigger'),
+	// The server switches the trigger it lists.
+	enableTrigger: record('enableTrigger', (_botId, triggerId, enabled) => {
+		for (const trigger of (scenario.extraTriggers ?? []) as {
+			id: string;
+			enabled: boolean;
+		}[])
+			if (trigger.id === triggerId) trigger.enabled = enabled as boolean;
+	}),
 	runTrigger: record('runTrigger'),
 	dismissMissedTriggers: record('dismissMissedTriggers'),
 };
