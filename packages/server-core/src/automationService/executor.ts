@@ -410,6 +410,7 @@ export class AutomationExecutor implements AutomationRunController {
 		const identity = this.options.terminal.allocateIdentity(spaceId);
 		const sessionId = identity.sessionId;
 		let exited: Promise<Extract<TerminalEvent, { type: 'exit' }>>;
+		let recordingId: string | undefined;
 		try {
 			const resolved = await this.options.resolveLaunch({
 				identity,
@@ -431,7 +432,7 @@ export class AutomationExecutor implements AutomationRunController {
 			);
 			// Tag before spawn so the terminal's very first events are dropped.
 			this.markRunTerminal(sessionId);
-			const recordingId = this.startRecording(run, sessionId, launch);
+			recordingId = this.startRecording(run, sessionId, launch);
 			exited = new Promise((resolve) => this.exitWaiters.set(sessionId, resolve));
 			try {
 				await this.options.terminal.createResolvedSession(launch);
@@ -467,11 +468,8 @@ export class AutomationExecutor implements AutomationRunController {
 					},
 				},
 			);
-			if (!created.ok) {
-				this.exitWaiters.delete(sessionId);
-				await this.options.terminal.kill(sessionId).catch(() => undefined);
+			if (!created.ok)
 				throw new Error('the run terminal could not join the automation space');
-			}
 			// A command can exit before its panel exists; the workspace's own exit
 			// marker then found no session, so record the exit here.
 			const live = this.options.terminal.getSession(sessionId);
@@ -488,22 +486,45 @@ export class AutomationExecutor implements AutomationRunController {
 						},
 					),
 				);
-			await this.update(run, {
-				sessionId,
-				...(recordingId === undefined ? {} : { recordingId }),
-			});
 			if (run.stopRequested)
 				await this.options.terminal.kill(sessionId).catch(() => undefined);
+			// Armed before the write, so a slow or failing log never leaves the
+			// command without its limit.
 			run.timer = (this.options.setTimer ?? defaultSetTimer)(() => {
 				run.timedOut = true;
 				// The normal terminal close path; its exit ends the run.
 				void this.options.terminal.kill(sessionId).catch(() => undefined);
 			}, action.maxDurationSeconds * 1000);
+			await this.update(run, {
+				sessionId,
+				...(recordingId === undefined ? {} : { recordingId }),
+			});
 		} catch (error) {
-			this.exitWaiters.delete(sessionId);
-			this.unmarkRunTerminal(sessionId);
+			if (run.sessionId === undefined) {
+				this.exitWaiters.delete(sessionId);
+				this.unmarkRunTerminal(sessionId);
+			} else {
+				// No command outlives its failed run. Its terminal stays marked,
+				// and on show, until the process has actually exited.
+				const keep = automation.settings.keepTerminalAfterRun;
+				void exited!.then(() => this.releaseRunTerminal(sessionId, keep));
+				if (
+					keep &&
+					this.options.workspace.state.panels[panelIdFor(sessionId)] !== undefined
+				)
+					run.entry = {
+						...run.entry,
+						sessionId,
+						...(recordingId === undefined ? {} : { recordingId }),
+					};
+				await this.options.terminal.kill(sessionId).catch(() => undefined);
+			}
 			return this.complete(run, {
-				outcome: run.stopRequested ? 'stopped' : 'failed',
+				outcome: run.timedOut
+					? 'timedOut'
+					: run.stopRequested
+						? 'stopped'
+						: 'failed',
 				reason: failureReason(error, 'the run terminal could not be started'),
 			});
 		}
@@ -530,18 +551,7 @@ export class AutomationExecutor implements AutomationRunController {
 				: event.exitCode === 0
 					? 'succeeded'
 					: 'failed';
-		if (!keep) {
-			const panelId = panelIdFor(sessionId);
-			if (this.options.workspace.state.panels[panelId] !== undefined)
-				safely(() =>
-					this.options.workspaceOperations.applyHostCommand(
-						`auto-close:${sessionId}`.slice(0, 128),
-						{ type: 'panel.close', panelId },
-					),
-				);
-			this.unmarkRunTerminal(sessionId);
-		}
-		this.sweepRunTerminals();
+		this.releaseRunTerminal(sessionId, keep);
 		const { sessionId: _session, ...rest } = run.entry;
 		run.entry = keep ? run.entry : (rest as AutomationRunEntry);
 		await this.complete(run, {
@@ -558,6 +568,22 @@ export class AutomationExecutor implements AutomationRunController {
 						? { reason: `exited with code ${event.exitCode}` }
 						: {}),
 		});
+	}
+
+	/** Close an exited run terminal unless it is kept. */
+	private releaseRunTerminal(sessionId: string, keep: boolean): void {
+		if (!keep) {
+			const panelId = panelIdFor(sessionId);
+			if (this.options.workspace.state.panels[panelId] !== undefined)
+				safely(() =>
+					this.options.workspaceOperations.applyHostCommand(
+						`auto-close:${sessionId}`.slice(0, 128),
+						{ type: 'panel.close', panelId },
+					),
+				);
+			this.unmarkRunTerminal(sessionId);
+		}
+		this.sweepRunTerminals();
 	}
 
 	/** The run terminal's final presentation: the newest 200 rows rendered by

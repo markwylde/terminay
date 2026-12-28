@@ -146,7 +146,7 @@ async function harness(t, options = {}) {
       TERMINAY_AGENT_STATE: "stale-inherited",
     },
   });
-  const runLog = new AutomationRunLog(memoryBackend());
+  const runLog = new AutomationRunLog(options.backend ?? memoryBackend());
   await runLog.load();
   const audit = new AutomationAuditLog({ serverId: SERVER });
   const marks = [];
@@ -726,6 +726,118 @@ test("a failed finishing write does not leave a run counted in progress, so the 
   assert.equal(next.status, "running", "the next scheduled run is admitted");
   await h.executor.stop(next.runId);
   await finished(runLog, next.runId);
+});
+
+/** Whether `promise` settles within five seconds. */
+function settlesSoon(promise) {
+  let timer;
+  return Promise.race([
+    promise.then(() => true),
+    new Promise((resolve) => { timer = setTimeout(resolve, 5_000, false); }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+/** A run log store whose commits `failing` (counted from 1) report a full disk,
+ * or, with `hold`, never settles until released. */
+function faultyBackend({ failing, hold }) {
+  const stored = memoryBackend();
+  let commits = 0;
+  return {
+    load: stored.load,
+    async commit(state) {
+      commits += 1;
+      if (commits === hold?.commit) await hold.released;
+      if (failing?.includes(commits)) throw new Error("ENOSPC: no space left on device");
+      await stored.commit(state);
+    },
+  };
+}
+
+// @covers automations: Run command action
+for (const keepTerminalAfterRun of [false, true]) {
+  test(`a run whose log write fails after spawn is stopped (keep terminal: ${keepTerminalAfterRun})`, { skip: !posix, timeout: 20_000 }, async (t) => {
+    // Commit 1 records the run; commit 2 links its terminal.
+    const h = await harness(t, { backend: faultyBackend({ failing: [2] }) });
+    const automation = definition({
+      action: { kind: "runCommand", command: "sleep 600", maxDurationSeconds: 60 },
+      settings: { keepTerminalAfterRun, recordSession: false, cooldownSeconds: 0 },
+    });
+    const entry = await h.executor.start({ automation, startedBy: "trigger", firedAt: Date.now() });
+    assert.equal(entry.outcome, "failed");
+    assert.match(entry.reason, /ENOSPC/);
+    const sessionId = h.marks[0][1];
+    assert.ok(await settlesSoon(h.exitedSession(sessionId)), "the failed run's process is still running");
+    assert.equal(h.executor.isRunning(automation.id), false);
+    const panels = Object.values(h.workspace.state.panels).filter((panel) => panel.sessionId === sessionId);
+    assert.equal(panels.length, keepTerminalAfterRun ? 1 : 0);
+    assert.equal(entry.sessionId, keepTerminalAfterRun ? sessionId : undefined);
+    assert.equal(h.executor.isRunTerminal(sessionId), keepTerminalAfterRun);
+  });
+}
+
+// @covers automations: Run command action
+test("a run is stopped and closed when the disk stays full", { skip: !posix, timeout: 20_000 }, async (t) => {
+  // The finishing write fails too.
+  const h = await harness(t, { backend: faultyBackend({ failing: [2, 3] }) });
+  const automation = definition({ action: { kind: "runCommand", command: "sleep 600", maxDurationSeconds: 60 } });
+  await assert.rejects(h.executor.start({ automation, startedBy: "trigger", firedAt: Date.now() }), /ENOSPC/);
+  const sessionId = h.marks[0][1];
+  assert.ok(await settlesSoon(h.exitedSession(sessionId)), "the failed run's process is still running");
+  assert.equal(h.executor.isRunning(automation.id), false);
+  assert.equal(Object.values(h.workspace.state.panels).some((panel) => panel.sessionId === sessionId), false);
+  assert.equal(h.executor.isRunTerminal(sessionId), false);
+});
+
+// @covers automations: Run command action
+test("a run whose terminal gets no panel is stopped and keeps no session link", { skip: !posix, timeout: 20_000 }, async (t) => {
+  let workspaceOperations;
+  const h = await harness(t, {
+    workspaceOperations: {
+      ensureAutomationSpace: (home) => workspaceOperations.ensureAutomationSpace(home),
+      applyHostCommand: (id, command) =>
+        command.type === "terminal.createPanel" ? { ok: false } : workspaceOperations.applyHostCommand(id, command),
+    },
+  });
+  workspaceOperations = h.workspaceOperations;
+  const entry = await h.executor.start({
+    automation: definition({
+      action: { kind: "runCommand", command: "sleep 600", maxDurationSeconds: 60 },
+      settings: { keepTerminalAfterRun: true, recordSession: false, cooldownSeconds: 0 },
+    }),
+    startedBy: "user",
+    firedAt: Date.now(),
+  });
+  assert.equal(entry.outcome, "failed");
+  assert.equal(entry.sessionId, undefined);
+  assert.ok(await settlesSoon(h.exitedSession(h.marks[0][1])), "the failed run's process is still running");
+  assert.equal(h.executor.isRunTerminal(h.marks[0][1]), false);
+});
+
+// @covers automations: Run command action
+test("the max-duration limit applies while the run log write after spawn is still pending", { skip: !posix, timeout: 20_000 }, async (t) => {
+  let release;
+  const released = new Promise((resolve) => { release = resolve; });
+  let limit;
+  let armed;
+  const timerArmed = new Promise((resolve) => { armed = resolve; });
+  const h = await harness(t, {
+    backend: faultyBackend({ hold: { commit: 2, released } }),
+    setTimer: (callback) => { limit = callback; armed(); return 1; },
+    clearTimer: () => {},
+  });
+  t.after(() => release());
+  const started = h.executor.start({
+    automation: definition({ action: { kind: "runCommand", command: "sleep 600", maxDurationSeconds: 1 } }),
+    startedBy: "user",
+    firedAt: Date.now(),
+  });
+  assert.ok(await settlesSoon(timerArmed), "no max-duration timer is set while the log write is pending");
+  limit();
+  assert.ok(await settlesSoon(h.exitedSession(h.marks[0][1])), "the run outlived its limit");
+  release();
+  const done = await finished(h.runLog, (await started).runId);
+  assert.equal(done.outcome, "timedOut");
+  assert.equal(h.executor.isRunning("auto-1"), false);
 });
 
 test("the server-wide limit of 8 runs skips over-limit runs; scheduled runs never overlap", { skip: !posix }, async (t) => {
