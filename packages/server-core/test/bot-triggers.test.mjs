@@ -14,7 +14,10 @@ import { BotCleanupError } from '../dist/botService/agentProcess.js';
 import { EngineCommandError } from '../dist/botService/index.js';
 import { BOT_RUNTIME_TOOLS } from '../dist/botService/runtime.js';
 import { adapterCheckFailure } from '../dist/botService/runtimeBridge.js';
-import { SourceRunError } from '../dist/botService/sourceRunner.js';
+import {
+	containerSourceRunner,
+	SourceRunError,
+} from '../dist/botService/sourceRunner.js';
 import { BotError } from '../dist/botService/store.js';
 import {
 	AutomationRepository,
@@ -832,7 +835,7 @@ test('runtime refusals name the wrong arguments and the accepted ones', async (t
 	};
 	assert.equal(
 		await refusal('triggers_get', { id: 'x' }),
-		'Invalid arguments for triggers_get: unexpected "id"; missing "triggerId". Accepted: triggerId, cursor. Required: triggerId.',
+		'Invalid arguments for triggers_get: unexpected "id"; missing "triggerId". Accepted: triggerId, part, cursor. Required: triggerId.',
 	);
 	assert.match(
 		await refusal('chat_post', { text: 'hi' }),
@@ -3860,4 +3863,229 @@ test('a resource-blocked SSE stream is not retried however long it was connected
 	assert.equal(sse.health().state, 'blocked');
 	assert.equal(sse.health().nextRetry, null);
 	assert.deepEqual(sse.retries(), []);
+});
+
+// A trigger whose condition is far larger than one tool response (#1475).
+const largeDraft = (name, bytes) =>
+	draft(
+		{
+			kind: 'command',
+			command: 'x'.repeat(bytes),
+			intervalMs: 5 * MINUTE,
+			match: { kind: 'changed' },
+		},
+		{ name, enabled: false },
+	);
+async function runtimeCalls(r) {
+	const { sessionId } = await r.service.send(r.bot.id, 'Manage my triggers');
+	return (name, args = {}) => r.service.runtime.call(sessionId, name, args);
+}
+
+// @covers bot-message-log: Scoped trigger management
+test('a trigger with a large command hides no trigger from the list', async (t) => {
+	const r = await setup(t);
+	for (let i = 0; i < 5; i++)
+		r.triggers.create(r.bot.id, draft(undefined, { name: `Small ${i}` }));
+	r.triggers.create(r.bot.id, largeDraft('Large', 7000));
+	const call = await runtimeCalls(r);
+	const seen = [];
+	let cursor;
+	do {
+		const page = await call('triggers_list', { cursor });
+		assert.ok(!page.truncated || page.nextCursor, 'a cut page continues');
+		seen.push(...page.items.map((item) => item.name));
+		cursor = page.nextCursor;
+	} while (cursor);
+	assert.equal(seen.length, 6);
+});
+
+// @covers bot-message-log: Scoped trigger management
+test('a trigger with a large command can be read', async (t) => {
+	const r = await setup(t);
+	const { id } = r.triggers.create(r.bot.id, largeDraft('Large', 9000));
+	const call = await runtimeCalls(r);
+	const detail = await call('triggers_get', { triggerId: id });
+	assert.equal(detail.trigger.name, 'Large');
+});
+
+// @covers bot-message-log: Scoped trigger management
+test('creating and updating a trigger with a large command succeeds', async (t) => {
+	const r = await setup(t);
+	const call = await runtimeCalls(r);
+	const { trigger } = await call('triggers_create', {
+		draft: largeDraft('Large', 9000),
+	});
+	await call('triggers_update', {
+		triggerId: trigger.id,
+		revision: trigger.revision,
+		draft: largeDraft('Larger', 32768),
+	});
+	assert.equal(r.triggers.list(r.bot.id).triggers.length, 1);
+});
+
+const within = (answer) => {
+	assert.ok(Buffer.byteLength(JSON.stringify(answer)) <= 8192);
+	return answer;
+};
+async function readPart(call, triggerId, part) {
+	let read = '',
+		cursor;
+	do {
+		const slice = within(
+			await call('triggers_get', { triggerId, part, cursor }),
+		);
+		read += slice.text;
+		cursor = slice.nextCursor;
+	} while (cursor);
+	return read;
+}
+
+// @covers bot-message-log: Scoped trigger management
+test('cut condition, headers and gate are read in full by part', async (t) => {
+	const secrets = new Set();
+	const sources = containerSourceRunner({
+		vault: {
+			status: () => ({ entries: [...secrets].map((id) => ({ id })) }),
+			put: async (entry) => secrets.add(entry.id),
+			remove: async (id) => secrets.delete(id),
+		},
+	});
+	const r = await setup(t, { sources });
+	const call = await runtimeCalls(r);
+	const gate = `/home/bot/${'g'.repeat(4000)}`;
+	const condition = {
+		kind: 'http',
+		url: `https://feeds.example/${'u'.repeat(8000)}`,
+		headers: Object.fromEntries(
+			Array.from({ length: 32 }, (_, i) => [`X-${i}`, '"é\u0001'.repeat(900)]),
+		),
+		intervalMs: 5 * MINUTE,
+		match: { kind: 'contains', text: '\u0001'.repeat(4096) },
+	};
+	const { trigger } = within(
+		await call('triggers_create', {
+			draft: draft(condition, {
+				name: '\u0001'.repeat(256),
+				enabled: false,
+				gate,
+			}),
+		}),
+	);
+	assert.ok(Buffer.byteLength(JSON.stringify(trigger)) <= 4096);
+	assert.equal(trigger.name, '\u0001'.repeat(256));
+	assert.equal(trigger.id.length, 24);
+	assert.equal(trigger.gateBytes, Buffer.byteLength(gate));
+	assert.equal(trigger.condition.urlBytes, Buffer.byteLength(condition.url));
+	assert.equal(trigger.condition.headers, undefined);
+	assert.ok(trigger.condition.headersBytes > 1024);
+	within(await call('triggers_list'));
+	const stored = r.bots.trigger(r.bot.id, trigger.id);
+	assert.deepEqual(
+		JSON.parse(await readPart(call, trigger.id, 'condition')),
+		stored.condition,
+	);
+	assert.equal(await readPart(call, trigger.id, 'gate'), gate);
+	assert.equal(await readPart(call, trigger.id, 'prompt'), stored.prompt);
+	await assert.rejects(
+		call('triggers_get', { triggerId: trigger.id, part: 'name' }),
+		/part must be one of/,
+	);
+	const first = await call('triggers_get', {
+		triggerId: trigger.id,
+		part: 'condition',
+	});
+	const next = { triggerId: trigger.id, cursor: first.nextCursor };
+	await assert.rejects(call('triggers_get', next), /cursor|query/i);
+	await assert.rejects(
+		call('triggers_update', {
+			triggerId: trigger.id,
+			revision: trigger.revision,
+			draft: draft(trigger.condition, { enabled: false }),
+		}),
+		/urlBytes|headersBytes/,
+	);
+	// A change only past what the summary shows still ends the read.
+	r.triggers.update(
+		r.bot.id,
+		trigger.id,
+		draft(
+			{ ...stored.condition, url: `${condition.url.slice(0, -1)}v` },
+			{ enabled: false, gate },
+		),
+	);
+	await assert.rejects(
+		call('triggers_get', { ...next, part: 'condition' }),
+		/query|changed/i,
+	);
+	const plain = r.triggers.create(
+		r.bot.id,
+		draft(undefined, { name: 'Plain' }),
+	);
+	assert.equal(await readPart(call, plain.id, 'gate'), '');
+});
+
+// @covers bot-message-log: Scoped trigger management
+test('every write to a large trigger answers within the budget', async (t) => {
+	const r = await setup(t, {
+		sources: { protect: async (_b, _t, source) => source, run: async () => {} },
+	});
+	const call = await runtimeCalls(r);
+	let { trigger } = await call('triggers_create', {
+		draft: largeDraft('Large', 32768),
+	});
+	for (const [name, args] of [
+		['triggers_enable', { enabled: true }],
+		['triggers_reset', { confirmed: true }],
+		['triggers_retry', {}],
+		['triggers_run', {}],
+	]) {
+		const answer = within(
+			await call(name, {
+				triggerId: trigger.id,
+				revision: trigger.revision,
+				...args,
+			}),
+		);
+		trigger = answer.trigger;
+		assert.equal(trigger.condition.commandBytes, 32768);
+	}
+});
+
+// @covers bot-message-log: Bounded context and paginated tools
+test('a row too large for a page is named and paged past', async (t) => {
+	const r = await setup(t);
+	const rows = [3, 2, 1].map((order) => ({
+		id: `row${order}`,
+		order,
+		body: order === 1 ? 'small' : 'x'.repeat(9000),
+	}));
+	// An executions page only holds rows up to the log's sequence.
+	for (const { id } of rows)
+		r.service.messages.emitEvent(r.bot.id, 'test.row', id, 1);
+	for (const kind of ['inbox', 'executions']) {
+		const seen = [];
+		let cursor;
+		do {
+			const page = r.service.messages.pageRecords(
+				r.bot.id,
+				kind,
+				'',
+				rows,
+				cursor,
+				1,
+			);
+			assert.equal(page.items.length, 1);
+			seen.push(page.items[0]);
+			cursor = page.nextCursor;
+		} while (cursor);
+		assert.deepEqual(
+			seen.map((row) => [row.id, row.omitted ?? false]),
+			[
+				['row3', true],
+				['row2', true],
+				['row1', false],
+			],
+		);
+		assert.ok(seen[0].bytes > 9000);
+	}
 });

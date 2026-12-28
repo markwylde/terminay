@@ -1894,16 +1894,28 @@ export class BotMessageStore extends EventEmitter {
 				: records.slice(c.position);
 		const items: T[] = [];
 		let bytes = 0;
-		for (const item of rows) {
-			const size = Buffer.byteLength(JSON.stringify(item));
-			if (items.length >= count || bytes + size > PAGE_BYTES - 1536) break;
+		const budget = PAGE_BYTES - 1536;
+		for (const row of rows) {
+			let item = row,
+				size = Buffer.byteLength(JSON.stringify(row));
+			// A row no page can hold is named, so that paging moves past it.
+			if (size > budget) {
+				const { id } = row as { id: string };
+				item = { id, omitted: true, bytes: size } as T;
+				size = Buffer.byteLength(JSON.stringify(item));
+			}
+			if (items.length >= count || bytes + size > budget) break;
 			items.push(item);
 			bytes += size;
 		}
 		const more = items.length < rows.length;
+		// The row itself: an omitted one has no order to continue from.
+		const last = rows[items.length - 1] as
+			| { order: number; id: string }
+			| undefined;
 		const position =
 			kind === 'executions'
-				? ((items.at(-1) as { order: number } | undefined)?.order ?? 0)
+				? (last?.order ?? 0)
 				: c.position + items.length;
 		return {
 			items,
@@ -1913,7 +1925,7 @@ export class BotMessageStore extends EventEmitter {
 							...c,
 							position,
 							...(kind === 'executions'
-								? { afterId: (items.at(-1) as { id: string }).id }
+								? { afterId: last!.id }
 								: {}),
 						})
 					: null,
