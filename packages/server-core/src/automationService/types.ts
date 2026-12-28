@@ -304,7 +304,9 @@ export interface AutomationRunController {
 	 * no-overlap rule (ADR-0207): a schedule-triggered run SHALL be refused,
 	 * returned as a finished `skipped` entry with reason
 	 * `previousRunStillRunning`, while a run of the same automation is in
-	 * progress. The scheduler keeps no copy of that state and delegates here. */
+	 * progress, including an admitted start awaiting its initial history write.
+	 * A failed initial write releases that start so later occurrences can run.
+	 * The scheduler keeps no copy of that state and delegates here. */
 	start(request: AutomationRunStartRequest): Promise<AutomationRunEntry>;
 	/** Stops a run in progress. Resolves false when no such run is running. */
 	stop(runId: string): Promise<boolean>;

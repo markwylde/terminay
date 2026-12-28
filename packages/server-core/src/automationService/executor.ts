@@ -151,7 +151,7 @@ export interface AutomationExecutorOptions {
  * admitted until its run is counted in progress or its start ends without a
  * run. Released at most once. */
 interface RunSlot {
-	held: boolean;
+	readonly automationId: string;
 }
 
 interface ActiveRun {
@@ -175,7 +175,7 @@ interface ActiveRun {
 export class AutomationExecutor implements AutomationRunController {
 	private readonly running = new Map<string, ActiveRun>();
 	/** Admitted starts not yet counted in `running` (#743). */
-	private reservedSlots = 0;
+	private readonly reservedSlots = new Set<RunSlot>();
 	private readonly loopGuard = new Map<string, number>();
 	private readonly runTerminals = new Set<string>();
 	private readonly exitWaiters = new Map<
@@ -248,15 +248,20 @@ export class AutomationExecutor implements AutomationRunController {
 		return entry === undefined ? undefined : runId;
 	}
 
-	/** Whether any run of the automation is in progress. `fire()` uses this
+	/** Whether any run or admitted start of the automation is in progress.
+	 * Includes starts waiting for their initial history commit. `fire()` uses this
 	 * for the per-automation no-overlap rule the run controller owns
 	 * (ADR-0207). */
 	isRunning(automationId: string): boolean {
+		for (const slot of this.reservedSlots)
+			if (slot.automationId === automationId) return true;
 		for (const run of this.running.values())
 			if (run.automation.id === automationId) return true;
 		return false;
 	}
 
+	/** Active runs with a committed initial entry, addressable by `stop()`.
+	 * Admission also counts reserved starts awaiting that commit. */
 	get runningCount(): number {
 		return this.running.size;
 	}
@@ -316,7 +321,7 @@ export class AutomationExecutor implements AutomationRunController {
 				'previousRunStillRunning',
 				'the previous run was still running',
 			);
-		if (this.running.size + this.reservedSlots >= this.maxConcurrentRuns)
+		if (this.running.size + this.reservedSlots.size >= this.maxConcurrentRuns)
 			return this.skip(
 				request,
 				'concurrencyLimit',
@@ -329,7 +334,7 @@ export class AutomationExecutor implements AutomationRunController {
 		// Reserve in the same synchronous step as the check: triggers are
 		// dispatched without awaiting each other, so a burst of fires must not
 		// all pass it before any of them is counted.
-		const slot = this.reserveSlot();
+		const slot = this.reserveSlot(automation.id);
 		try {
 			switch (automation.action.kind) {
 				case 'runCommand':
@@ -965,15 +970,14 @@ export class AutomationExecutor implements AutomationRunController {
 		);
 	}
 
-	private reserveSlot(): RunSlot {
-		this.reservedSlots += 1;
-		return { held: true };
+	private reserveSlot(automationId: string): RunSlot {
+		const slot = { automationId };
+		this.reservedSlots.add(slot);
+		return slot;
 	}
 
 	private releaseSlot(slot: RunSlot | undefined): void {
-		if (slot === undefined || !slot.held) return;
-		slot.held = false;
-		this.reservedSlots -= 1;
+		if (slot !== undefined) this.reservedSlots.delete(slot);
 	}
 
 	private async update(
