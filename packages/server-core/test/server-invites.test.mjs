@@ -318,3 +318,28 @@ test('consent is withdrawn after a reset even when ending the invites cannot be 
 	assert.throws(() => { try { invites.endAll(); } finally { invites.withdrawAccess('undecided'); } }, /disk full/u);
 	assert.equal(invites.accessChoice, 'undecided');
 });
+
+// @covers account-sync: A paired administrator may confirm the first account remotely
+test('a first remote grant is durable, cannot replace local policy and never lifts a removal', () => {
+	const { invites, saved, state } = authority(EMPTY_SERVER_INVITE_STATE);
+	assert.equal(invites.canEnableRemotely, true);
+	assert.throws(() => invites.allowFirstAccount('bad proof'), TypeError);
+	state.fail = true;
+	assert.throws(() => invites.allowFirstAccount(proof), /disk full/u);
+	assert.equal(invites.accessChoice, 'undecided');
+	state.fail = false;
+	invites.allowFirstAccount(proof);
+	assert.equal(
+		new ServerInviteAuthority({ initial: saved.at(-1) }).accessFor(proof),
+		'allowed',
+	);
+	assert.throws(() => invites.allowFirstAccount(other), { code: 'forbidden' });
+	assert.equal(invites.accessFor(proof), 'allowed');
+	invites.withdrawAccess();
+	assert.throws(() => invites.allowFirstAccount(proof), { code: 'forbidden' });
+	assert.equal(invites.accessChoice, 'declined');
+	const held = new ServerInviteAuthority();
+	held.endAll();
+	assert.throws(() => held.allowFirstAccount(proof), { code: 'forbidden' });
+	assert.equal(held.endedByRevocation, true);
+});

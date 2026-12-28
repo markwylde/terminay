@@ -152,10 +152,27 @@ export class ServerInviteAuthority {
 			: 'other-account';
 	}
 
-	/** The owner allows one account. No request from a device reaches this. */
+	/** An explicit local decision may also change an existing policy. */
 	allow(proof: string): void {
 		if (!isAccountProof(proof)) throw new TypeError('Account proof is invalid.');
 		this.allowDigest(digest(proof));
+	}
+
+	/** Remote approval is a first decision only (ADR-0243). */
+	get canEnableRemotely(): boolean {
+		return (
+			this.state.access.choice === 'undecided' && !this.state.endedByRevocation
+		);
+	}
+
+	allowFirstAccount(proof: string): void {
+		// Recheck here, synchronously with persistence, even after a recent offer.
+		if (!this.canEnableRemotely)
+			throw new ServerInviteError(
+				'forbidden',
+				'Account access must be changed on the server.',
+			);
+		this.allow(proof);
 	}
 
 	/** An administrator allows one of the accounts that asked. */

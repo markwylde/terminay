@@ -365,3 +365,22 @@ test('an identity reset clears unanswered arrivals, saved or not', async () => {
 			await desktop.shutdown();
 		}
 });
+
+// @covers account-sync: A paired administrator may confirm the first account remotely
+test('a remote first approval updates the exposed Desktop without repeating on invite changes', () => {
+	const invites = new ServerInviteAuthority();
+	let approvals = 0;
+	const desktop = new TestExposure({
+		serverId: 'server-731',
+		hostKeyStore: hostKeyStore(),
+		resolveSessionOrigin: () => ORIGIN,
+		invites,
+		onAccountAllowed: () => {
+			approvals += 1;
+		},
+	});
+	invites.allowFirstAccount(PROOF);
+	assert.equal(desktop.accountConsent, 'allowed');
+	invites.start({ proof: PROOF });
+	assert.equal(approvals, 1);
+});

@@ -7,6 +7,7 @@
 import type { AccountKeys } from './accountRecords.js';
 
 export const ACCOUNT_ACCESS_VERSION = 1 as const;
+export const ACCOUNT_ACCESS_ENABLE_PATH = '/api/account-access/enable' as const;
 export const ACCOUNT_ACCESS_STATUS_PATH = '/api/account-access/status' as const;
 export const ACCOUNT_ACCESS_PROOF_LABEL =
 	'terminay account v1 server access' as const;
@@ -17,6 +18,8 @@ export type AccountAccess = 'allowed' | 'other-account' | 'manual-only';
 export type AccountAccessStatus = Readonly<{
 	version: typeof ACCOUNT_ACCESS_VERSION;
 	access: AccountAccess;
+	/** Only sent on an explicit capability query for an undecided server. */
+	canEnable?: true;
 }>;
 
 const SERVER_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
@@ -71,14 +74,24 @@ export function parseAccountAccessStatus(value: unknown): AccountAccessStatus {
 	if (
 		typeof input !== 'object' ||
 		input === null ||
-		Object.keys(input).length !== 2 ||
+		!Object.hasOwn(input, 'version') ||
+		!Object.hasOwn(input, 'access') ||
+		Object.keys(input).length !== (Object.hasOwn(input, 'canEnable') ? 3 : 2) ||
+		('canEnable' in input &&
+			(!Object.hasOwn(input, 'canEnable') ||
+				input.canEnable !== true ||
+				input.access !== 'manual-only')) ||
 		input.version !== ACCOUNT_ACCESS_VERSION ||
 		(input.access !== 'allowed' &&
 			input.access !== 'other-account' &&
 			input.access !== 'manual-only')
 	)
 		throw new TypeError('Account access status is invalid.');
-	return Object.freeze({ version: input.version, access: input.access });
+	return Object.freeze({
+		version: input.version,
+		access: input.access,
+		...(input.canEnable === true ? { canEnable: true as const } : {}),
+	});
 }
 
 function encode(bytes: Uint8Array): string {

@@ -132,13 +132,14 @@ async function setup(t) {
 			endpoints: () => endpoints,
 			servers: () => world.servers,
 			openBrowser: account.browser,
+			confirmRemoteAccess: async () => world.confirmed === true,
 			confirmKeyChange: async () => true,
 			confirmDeleteRecords: async () => true,
 			// No Desktop here hosts the server; its owner allows each account.
 			consent: { choice: () => undefined, allow: () => undefined, decline: () => undefined },
 			invites: async (server, request) => {
 				if (world.away) throw new Error('Desktop could not reach hosted signaling.');
-				if (request.action === 'access') invites.allow(request.accountProof);
+				if (request.action === 'access' && !world.manual) invites.allow(request.accountProof);
 				const { answer, serverId, hostPublicKey } = await requestDesktopInvite({
 					...dial,
 					origin: server.origin,
@@ -448,3 +449,27 @@ test('nothing written about sync names an invite, a chain, a key, a token or the
 	for (const secret of secrets)
 		assert.equal(everything.includes(secret), false, createHash('sha256').update(secret).digest('hex').slice(0, 8));
 });
+
+// @covers account-sync: A paired administrator may confirm the first account remotely
+test(
+	'Desktop confirms a first account over the paired peer and uploads a usable invite',
+	options,
+	async (t) => {
+		const { paired, invites, stored } = await setup(t);
+		const { sync, world } = await paired('First Desktop');
+		world.manual = true;
+		await sync.signIn();
+		await sync.addServer('remote:server-a');
+		assert.equal(invites.accessChoice, 'undecided');
+		assert.equal(await stored(), undefined);
+		world.confirmed = true;
+		await sync.addServer('remote:server-a');
+		const record = await stored();
+		assert.equal(invites.accessChoice, 'allowed');
+		assert.equal(
+			invites.holds(record.invite.chainId, record.invite.inviteId),
+			true,
+		);
+		assert.deepEqual(world.errors, []);
+	},
+);

@@ -32,7 +32,15 @@ test('the proof, its digest and its code are fixed for an account, server and ho
 });
 
 // @covers account-sync: Clients learn eligibility before they upload
-test('only the three answers parse, and nothing beside them', () => {
+test('only an undecided manual server can offer remote approval', () => {
+	const offered = { version: 1, access: 'manual-only', canEnable: true };
+	assert.deepEqual(parseAccountAccessStatus(offered), offered);
+	for (const bad of [
+		{ ...offered, access: 'allowed' },
+		{ ...offered, canEnable: 1 },
+		{ ...offered, extra: true },
+	])
+		assert.throws(() => parseAccountAccessStatus(bad), /invalid/u);
 	for (const { response } of fixture.exchanges.filter((exchange) => exchange.path === '/api/account-access/status'))
 		assert.deepEqual(parseAccountAccessStatus(response), response);
 	for (const bad of [null, {}, { version: 2, access: 'allowed' }, { version: 1, access: 'yes' }, { version: 1, access: 'allowed', subject: 's' }])

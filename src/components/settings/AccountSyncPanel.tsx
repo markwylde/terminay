@@ -354,6 +354,7 @@ const WANTED: Readonly<
 	>
 > = {
 	off: { action: 'Add', busyAction: 'Adding…' },
+	pending: { action: 'Check approval', busyAction: 'Checking…' },
 	ended: { action: 'Allow new devices', busyAction: 'Allowing…' },
 };
 

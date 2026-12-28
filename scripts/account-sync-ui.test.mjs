@@ -325,3 +325,21 @@ test('signing out of an ended sign-in or a changed key says it revokes nothing t
 	const changed = view({ status: 'key-changed', displayName: 'Sam' });
 	assert.match(changed, /sign out, which revokes no server access/u);
 });
+
+// @covers account-sync: A paired administrator may confirm the first account remotely
+test('a pending operator request offers to check approval', () => {
+	const markup = view({
+		servers: [
+			{
+				profileId: 'remote:b',
+				sync: 'pending',
+				detail: 'Waiting for approval on the server.',
+			},
+		],
+	});
+	assert.match(
+		markup,
+		/Waiting for approval.*aria-label="Check approval Build box"/u,
+	);
+	assert.doesNotMatch(markup, /aria-label="Add Build box"/u);
+});

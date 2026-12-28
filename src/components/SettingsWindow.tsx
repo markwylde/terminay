@@ -1126,7 +1126,7 @@ export function SettingsWindow({
 		byServerId,
 		primary,
 	} = useConnections();
-	// Only the user of this computer allows an account on its own server.
+	// Local policy overrides belong on this computer. Remote first approval lives in Sync.
 	const placedProfileId = (
 		byServerId.get(selectedServerPlaceId ?? '') ?? primary
 	)?.profileId;

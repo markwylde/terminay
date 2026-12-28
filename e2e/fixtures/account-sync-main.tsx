@@ -69,6 +69,19 @@ function fakeAccount(): AccountHost {
 		],
 	};
 	if (state.status === 'signed-in') state = { ...state, ...signedIn };
+	if (query.has('pending')) {
+		state = {
+			...state,
+			servers: [
+				{
+					profileId: 'remote:build',
+					sync: 'pending',
+					detail:
+						'Manual pairing only. Waiting for approval on the server. Enable account access in its Settings or run terminay-server account-access allow 0000-0000-0000-0000 (or terminay daemon account-access allow 0000-0000-0000-0000).',
+				},
+			],
+		};
+	}
 	const act = (name: string, next: Partial<TerminayHostAccountState>) => async () => {
 		hostActions.push(name);
 		become(next);
@@ -108,7 +121,10 @@ function fakeAccount(): AccountHost {
 		addServer: async (profileId) => {
 			hostActions.push(`add:${profileId}`);
 			// The first press fails, as with a server that is away.
-			if (hostActions.filter((action) => action.startsWith('add:')).length === 1)
+			if (
+				!query.has('pending') &&
+				hostActions.filter((action) => action.startsWith('add:')).length === 1
+			)
 				throw new Error('Build box is offline.');
 			become({
 				servers: state.servers.map((server) =>

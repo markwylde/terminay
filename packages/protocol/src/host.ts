@@ -120,6 +120,8 @@ export const TERMINAY_HOST_SYNC_STATES = [
 	'on',
 	/** Not in the account, and could be. */
 	'off',
+	/** Waiting for approval on the server. */
+	'pending',
 	/** In the account, but no new device may join until the user allows it,
 	 * because a device was removed from that server. */
 	'ended',

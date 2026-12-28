@@ -31,7 +31,10 @@ for (const size of [
 	{ name: 'window', width: 960, height: 800 },
 ])
 	test.describe(size.name, () => {
-		test.use({ viewport: { width: size.width, height: size.height } });
+		test.use({
+			viewport: { width: size.width, height: size.height },
+			hasTouch: size.name === 'phone',
+		});
 
 		// @covers account-sync: Approved connections are in the account while signed in
 		// @covers account-sync: An action that fails says so where it was asked for
@@ -82,6 +85,34 @@ for (const size of [
 			await expect(row(page, 'Build box').getByRole('alert')).toHaveCount(0);
 			await page.getByRole('button', { name: 'Sign out' }).click();
 			await expect(page.locator('[data-sync-state]')).toHaveCount(0);
+		});
+
+		// @covers account-sync: A paired administrator may confirm the first account remotely
+		test('a pending request can be checked after local approval', async ({
+			page,
+		}, testInfo) => {
+			await page.goto(fixtureUrl('?status=signed-in&pending'));
+			const server = row(page, 'Build box');
+			await expect(server).toContainText('Waiting for approval on the server');
+			const check = server.getByRole('button', {
+				name: 'Check approval Build box',
+			});
+			await expect(check).toBeVisible();
+			expect(
+				await page.evaluate(
+					() => document.documentElement.scrollWidth <= window.innerWidth,
+				),
+			).toBe(true);
+			await testInfo.attach(`pending-${size.name}`, {
+				body: await page.screenshot({
+					path: testInfo.outputPath(`pending-${size.name}.png`),
+					fullPage: true,
+				}),
+				contentType: 'image/png',
+			});
+			await check.click();
+			await expect(server).toHaveAttribute('data-sync-state', 'on');
+			expect(await hostActions(page)).toEqual(['add:remote:build']);
 		});
 
 		// @covers account-sync: Joining through sync is announced
