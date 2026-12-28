@@ -32,7 +32,7 @@ test('connected browser workspace owns an in-page auxiliary presenter and menu b
 	assert.match(webWorkspace, /<SettingsWindow/u);
 	assert.match(webWorkspace, /initialSectionId=\{route\.sectionId\}/u);
 	assert.match(webWorkspace, /remoteAccessStatusClient=\{remoteAccessStatusClient\}/u);
-	assert.match(webWorkspace, /settingsClient=\{serverSettingsClient\}/u);
+	assert.match(webWorkspace, /settingsClient=\{settingsWindowClient\}/u);
 	assert.match(webWorkspace, /<SharedEditTabRouteBody/u);
 	assert.match(webWorkspace, /<RecordingsWindow/u);
 	assert.match(webWorkspace, /client=\{recordingsClient\}/u);
