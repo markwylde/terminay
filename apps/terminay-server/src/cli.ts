@@ -1131,7 +1131,7 @@ async function createServerComposition(
 	const recordings = new ServerRecordingAdapter(recordingService, {
 		serverId: options.serverId,
 		resolveSessionProject: (sessionId) =>
-			workspace.state.terminalSessions[sessionId]?.projectId,
+			workspace.projectForTerminalSession(sessionId),
 		isSessionRunning: (sessionId) =>
 			workspace.state.terminalSessions[sessionId]?.status === 'running',
 	});

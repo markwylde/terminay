@@ -2091,6 +2091,11 @@ export class WorkspaceStore {
 		return ids;
 	}
 
+	/** The project that owns the session, including an ended session with a panel. */
+	projectForTerminalSession(sessionId: string): string | undefined {
+		return this.current.terminalSessions[sessionId]?.projectId;
+	}
+
 	/** The committed state. It is frozen and shared: read it, never change it. */
 	get state(): WorkspaceState {
 		return this.current;
