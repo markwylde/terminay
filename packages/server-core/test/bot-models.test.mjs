@@ -35,6 +35,51 @@ const owned = {
 };
 
 // @covers builtin-agents-extension: Built-in bot models come from the installed CLI
+test('offline catalogs share one helper per CLI and image, retry failures and never override device choices', async () => {
+	let image = 'a';
+	let runs = 0;
+	let output = codex;
+	const engine = {
+		inspect: async (kind) => (kind === 'image' ? { Id: image } : owned),
+		run: async (args) => {
+			runs++;
+			assert.ok(args.includes('terminay.purpose=model-catalog'));
+			return output;
+		},
+		exec: async () => JSON.stringify({ models: [{ slug: 'signed-in' }] }),
+	};
+	const read = (id) => nativeBotModels(engine, 'codex-cli', 'server', id);
+	const [first, second] = await Promise.all([read(), read()]);
+	assert.deepEqual(first, second);
+	assert.equal(first[0].id, 'future');
+	assert.equal((await read(botId))[0].id, 'signed-in');
+	assert.deepEqual(await read(), first);
+	assert.equal(runs, 1);
+	image = 'b';
+	output = 'invalid';
+	await assert.rejects(read());
+	output = '{"models":[]}';
+	assert.deepEqual(await read(), []);
+	output = '{"models":[{"slug":"new"}]}';
+	assert.equal((await read())[0].id, 'new');
+	assert.equal(runs, 4);
+	output = JSON.stringify({
+		type: 'control_response',
+		response: {
+			subtype: 'success',
+			request_id: 'models',
+			response: { models: [{ value: 'claude' }] },
+		},
+	});
+	assert.equal(
+		(await nativeBotModels(engine, 'claude-code-cli', 'server'))[0].id,
+		'claude',
+	);
+	assert.equal((await read())[0].id, 'new');
+	assert.equal(runs, 5);
+});
+
+// @covers builtin-agents-extension: Built-in bot models come from the installed CLI
 test('Codex uses the running device bot by ID, with selectable models in priority order', async () => {
 	const engine = {
 		inspect: async (kind, name) => {

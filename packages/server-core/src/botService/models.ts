@@ -67,6 +67,14 @@ export function parseBotModels(
 	return models;
 }
 
+// An offline catalog has no mounts, network, credentials or user settings.
+// Its only inputs are the immutable image and CLI. Keep one successful
+// read per CLI on this engine and share concurrent reads across Agent tabs.
+const bundled = new WeakMap<
+	EngineDriver,
+	Map<BotNativeDriver, { imageId: string; models: Promise<BotAgentModel[]> }>
+>();
+
 /** Ask only for metadata. No prompt, vault credentials, host process, or
  * project context. The inner timeout also ends an exec after socket loss. */
 export async function nativeBotModels(
@@ -132,33 +140,57 @@ export async function nativeBotModels(
 	// an empty home. Neither a stopped bot nor a previously saved login is used.
 	const image = await engine.inspect('image', BOT_IMAGE);
 	if (!image?.Id) return [];
-	const output = await engine.run(
-		[
-			'run',
-			'--rm',
-			'-i',
-			'--pull',
-			'never',
-			'--network',
-			'none',
-			'--label',
-			'terminay.role=helper',
-			'--user',
-			'bot',
-			'--env',
-			'HOME=/home/bot',
-			'--cap-drop',
-			'ALL',
-			'--entrypoint',
-			'timeout',
-			image.Id,
-			'-k',
-			'1',
-			'12',
-			...command,
-			...(codex ? ['--bundled'] : []),
-		],
-		options,
-	);
-	return parseBotModels(driver, output);
+	signal?.throwIfAborted();
+	let catalogs = bundled.get(engine);
+	if (!catalogs) {
+		catalogs = new Map();
+		bundled.set(engine, catalogs);
+	}
+	const cached = catalogs.get(driver);
+	if (cached?.imageId === image.Id) return cached.models;
+
+	const models = engine
+		.run(
+			[
+				'run',
+				'--rm',
+				'-i',
+				'--pull',
+				'never',
+				'--network',
+				'none',
+				'--label',
+				'terminay.role=helper',
+				'--label',
+				'terminay.purpose=model-catalog',
+				'--user',
+				'bot',
+				'--env',
+				'HOME=/home/bot',
+				'--cap-drop',
+				'ALL',
+				'--entrypoint',
+				'timeout',
+				image.Id,
+				'-k',
+				'1',
+				'12',
+				...command,
+				...(codex ? ['--bundled'] : []),
+			],
+			options,
+		)
+		.then((output) => parseBotModels(driver, output));
+	const entry = { imageId: image.Id, models };
+	catalogs.set(driver, entry);
+	let available = false;
+	try {
+		const choices = await models;
+		available = choices.length > 0;
+		return choices;
+	} finally {
+		// Failures must allow Try again. A slow read for a replaced image
+		// must never evict the replacement's catalog.
+		if (!available && catalogs.get(driver) === entry) catalogs.delete(driver);
+	}
 }

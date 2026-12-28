@@ -3277,7 +3277,7 @@ test.describe('Home: Bots', () => {
 			).toContainText('Done', { timeout: 30_000 });
 			await settings(tab);
 		}
-		const helperCount = async () =>
+		const helperCount = async (catalogsOnly = false) =>
 			(await readFile(path.join(fakeRoot(tempDir), 'calls.jsonl'), 'utf8'))
 				.trim()
 				.split('\n')
@@ -3287,8 +3287,13 @@ test.describe('Home: Bots', () => {
 						call.args?.[0] === 'container' &&
 						call.args?.[1] === 'create' &&
 						String(call.args?.[3]).startsWith('helper-') &&
-						call.args.includes('terminay.role=helper'),
+						call.args.includes('terminay.role=helper') &&
+						(!catalogsOnly || call.args.includes('terminay.purpose=model-catalog')),
 				).length;
+		// The two Agent tabs share one offline Claude CLI catalog. A shared
+		// app may already have it from an earlier test on the same image.
+		const catalogs = await helperCount(true);
+		expect(catalogs).toBeLessThanOrEqual(1);
 		for (let pass = 0; pass < 3; pass++) {
 			const dashboard = await openBots(mainWindow);
 			await expect(dashboard.locator('[data-terminay-bot-card]')).toHaveCount(
@@ -3299,16 +3304,16 @@ test.describe('Home: Bots', () => {
 				2,
 			);
 		}
-		expect(await helperCount()).toBe(0);
+		expect(await helperCount()).toBe(catalogs);
 		const tab = await openBotChat(mainWindow, 'Loop One');
 		await settings(tab);
 		await tab.locator('[data-terminay-bot-config-tab="environment"]').click();
 		await expect(
 			tab.locator('[data-terminay-bot-env-state="running"]'),
 		).toBeVisible();
-		await expect.poll(helperCount).toBe(1);
+		await expect.poll(() => helperCount()).toBe(catalogs + 1);
 		await tab.locator('[data-terminay-bot-env-refresh]').click();
-		await expect.poll(helperCount).toBe(2);
+		await expect.poll(() => helperCount()).toBe(catalogs + 2);
 		await expect
 			.poll(
 				async () =>
@@ -3319,12 +3324,12 @@ test.describe('Home: Bots', () => {
 								line.includes('terminay.role') && line.includes('destroy'),
 						).length,
 			)
-			.toBe(2);
+			.toBe(catalogs + 2);
 		await openBots(mainWindow);
 		// Observe longer than several renderer debounce windows: the old loop
 		// repeatedly created helpers throughout this idle period.
 		await mainWindow.waitForTimeout(1000);
-		expect(await helperCount()).toBe(2);
+		expect(await helperCount()).toBe(catalogs + 2);
 		const dashboard = await openBots(mainWindow);
 		await searchBots(dashboard, 'Two');
 		await expect(dashboard.locator('[data-terminay-bot-card]')).toHaveCount(1);
