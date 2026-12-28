@@ -24,6 +24,10 @@ While exposure is on, a server SHALL restore a lost or unusable pairing-room or 
 - **WHEN** signaling is lost while peers are connected
 - **THEN** those peers stay connected while the server restores the registration
 
+#### Scenario: Server identity reset during an outage
+- **WHEN** an exposed server's identity is reset while signaling cannot be reached
+- **THEN** exposure stays on and the server keeps registering under its new identity
+
 #### Scenario: Exposure stopped during an outage
 
 - **WHEN** exposure is stopped while a retry is pending
