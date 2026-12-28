@@ -220,3 +220,87 @@ test('a failed first load, or a failure after a new query, has nothing to keep',
 	assert.deepEqual(states.at(-1)?.items, [], 'another query never shows the last query’s items');
 	assert.equal(states.at(-1)?.staleSince, undefined);
 });
+
+// @covers pull-requests-and-issues: A failed refresh keeps the loaded pull requests and issues
+test('one failed account of a source keeps only its own items', async () => {
+	const item = (origin: string, number: number) => {
+		const entry = page([number]).items[0]!;
+		return { ...entry, item: { ...entry.item, reference: { ...entry.item.reference, origin } } };
+	};
+	const outcome = (origin: string, state: 'ok' | 'failed') => ({ sourceId: 's', origin, state });
+	const { controller, calls } = harness();
+	const shown = () => controller.current.items.map(({ item }) => `${item.reference.origin}#${item.reference.number}`);
+	controller.setRequest({ scope: 'all' });
+	controller.setVisible(true);
+	calls[0]?.answer.resolve({
+		items: [item('https://a', 1), item('https://b', 2)],
+		sources: [outcome('https://a', 'ok'), outcome('https://b', 'ok')],
+	});
+	await flush();
+
+	controller.refresh();
+	calls[1]?.answer.resolve({
+		items: [item('https://a', 1)],
+		sources: [outcome('https://a', 'ok'), outcome('https://b', 'failed')],
+	});
+	await flush();
+	assert.deepEqual(shown(), ['https://a#1', 'https://b#2']);
+
+	// The healthy account's item was closed: it goes.
+	controller.refresh();
+	calls[2]?.answer.resolve({
+		items: [],
+		sources: [outcome('https://a', 'ok'), outcome('https://b', 'failed')],
+	});
+	await flush();
+	assert.deepEqual(shown(), ['https://b#2']);
+
+	// The source could not say which accounts it has: all of it stays.
+	controller.refresh();
+	calls[3]?.answer.resolve({
+		items: [item('https://a', 3), item('https://b', 2)],
+		sources: [outcome('https://a', 'ok'), outcome('https://b', 'ok')],
+	});
+	await flush();
+	controller.refresh();
+	calls[4]?.answer.resolve({ items: [], sources: [outcome('', 'failed')] });
+	await flush();
+	assert.deepEqual(shown(), ['https://a#3', 'https://b#2']);
+
+	// Another source's items are not kept along with them.
+	const other = { ...item('https://c', 4), sourceId: 't' };
+	controller.refresh();
+	calls[5]?.answer.resolve({ items: [other], sources: [outcome('', 'failed')] });
+	await flush();
+	controller.refresh();
+	calls[6]?.answer.resolve({ items: [], sources: [outcome('', 'failed'), { sourceId: 't', state: 'ok' }] });
+	await flush();
+	assert.deepEqual(shown(), ['https://a#3', 'https://b#2']);
+});
+
+// @covers pull-requests-and-issues: A failed refresh keeps the loaded pull requests and issues
+test('an account that answers part of a page and then fails lists each item once', async () => {
+	const { controller, calls } = harness();
+	controller.setRequest({ scope: 'all' });
+	controller.setVisible(true);
+	calls[0]?.answer.resolve(page([1, 2]));
+	await flush();
+	controller.refresh();
+	calls[1]?.answer.resolve({ ...page([1]), sources: [{ sourceId: 's', origin: 'https://x', state: 'failed' }] });
+	await flush();
+	assert.deepEqual(controller.current.items.map((entry) => entry.item.reference.number), [1, 2]);
+});
+
+// @covers pull-requests-and-issues: A failed refresh keeps the loaded pull requests and issues
+test('kept items are never reported as having no account', async () => {
+	const { controller, calls } = harness();
+	controller.setRequest({ scope: 'all' });
+	controller.setVisible(true);
+	calls[0]?.answer.resolve(page([1]));
+	await flush();
+	controller.refresh();
+	calls[1]?.answer.resolve({ items: [], sources: [{ sourceId: 's', origin: '', state: 'failed' }], noAccounts: true });
+	await flush();
+	assert.equal(controller.current.items.length, 1);
+	assert.equal(controller.current.noAccounts, false);
+});
