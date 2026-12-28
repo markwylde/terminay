@@ -337,6 +337,9 @@ test('a task checkbox autosave does not conflict with the next document edit', a
 	await mainWindow.getByRole('treeitem', { name: /^Agents$/i }).click();
 	const editor = mainWindow.locator('.documentation-editor');
 	const taskCheckbox = editor.getByRole('checkbox').first();
+	// The editor's first render can outlast one action timeout while every
+	// worker in the shard is still starting.
+	await expect(taskCheckbox).toBeVisible({ timeout: 15_000 });
 	await taskCheckbox.click({ position: { x: 8, y: 8 } });
 	await expect(taskCheckbox).toHaveAttribute('aria-checked', 'true');
 	await expect
