@@ -290,6 +290,20 @@ test('a failed or timed-out remember execution is not a recent failure', (t) => 
 	const context = JSON.parse(r.runtime.briefing(reply.id).split('\n').at(-1));
 	assert.deepEqual(context.recentFailures.map((f) => f.id), [failed.id]);
 });
+// @covers bot-message-log: Briefings report recent failures
+test('newer failed remember passes do not crowd real failures out of the briefing', (t) => {
+	const r = setup(t);
+	const now = Date.now();
+	const failures = Array.from({ length: 6 }, (_, i) => {
+		const failed = r.create(bot, `Earlier work ${i}`);
+		r.sessions.patch(failed.id, { state: 'failed', open: false, endedAt: now - 3_600_000 + i * 1000, reason: 'boom' });
+		return failed.id;
+	});
+	for (let i = 0; i < 6; i++) rememberRecord(r, i % 2 ? 'failed' : 'timed-out', now - 600_000 + i);
+	const reply = r.create();
+	const context = JSON.parse(r.runtime.briefing(reply.id).split('\n').at(-1));
+	assert.deepEqual(context.recentFailures.map((f) => f.id), failures.slice(1).reverse());
+});
 // @covers bot-message-log: The briefing says the user only sees chat
 test('the briefing says plainly that the user only sees chat', t => {
 	const r = setup(t);
