@@ -25,7 +25,7 @@ import {
 import { BOT_IMAGE } from './image.js';
 import { BotLogTail } from './log.js';
 import { EngineCommandError } from './process.js';
-import { BotImageBuildError, type BotStore } from './store.js';
+import { BotError, BotImageBuildError, type BotStore } from './store.js';
 import type { BotTokenLease } from './tokens.js';
 
 export interface BotConfigFile {
@@ -287,6 +287,52 @@ export class BotEnvironmentService extends EventEmitter {
 		if (deleteHome && (await this.owned(driver, 'volume', `${name}-home`, id)))
 			await driver.run(['volume', 'rm', `${name}-home`]);
 	}
+	private async ensureHome(driver: EngineDriver, id: string): Promise<void> {
+		const volume = `${nameFor(id)}-home`;
+		if (!(await this.owned(driver, 'volume', volume, id)))
+			await driver.run(['volume', 'create', ...this.labels(id), volume]);
+	}
+	/** Hold both lifecycle queues in stable order for the copy. A new
+	 * destination needs only a volume, not a running machine. */
+	withLoginHomes(
+		source: string,
+		destination: string,
+		copy: (driver: EngineDriver, imageId: string) => Promise<void>,
+	): Promise<void> {
+		if (source === destination)
+			throw new BotError('validation', 'Choose another bot.');
+		const [first, second] =
+			source < destination ? [source, destination] : [destination, source];
+		return this.enqueue(first, () =>
+			this.enqueue(second, async () => {
+				const driver = await this.hooks.engine();
+				if (
+					!(await this.owned(
+						driver,
+						'volume',
+						`${nameFor(source)}-home`,
+						source,
+					))
+				)
+					throw new BotError(
+						'unavailable',
+						'The other bot has no saved home. Sign in here instead.',
+					);
+				await this.hooks.ensureImage(driver, () =>
+					this.emit('changed', { botId: destination }),
+				);
+				// Keep the helper on the verified image even if the tag changes.
+				const imageId = this.hooks.currentImageId?.();
+				if (!imageId)
+					throw new BotError(
+						'unavailable',
+						'Check the bot image and try again.',
+					);
+				await this.ensureHome(driver, destination);
+				await copy(driver, imageId);
+			}),
+		);
+	}
 	private async create(
 		driver: EngineDriver,
 		bot: BotEnvironmentDefinition,
@@ -294,13 +340,7 @@ export class BotEnvironmentService extends EventEmitter {
 		appArmor: BotAppArmorDecision,
 	): Promise<void> {
 		const name = nameFor(bot.id);
-		if (!(await this.owned(driver, 'volume', `${name}-home`, bot.id)))
-			await driver.run([
-				'volume',
-				'create',
-				...this.labels(bot.id),
-				`${name}-home`,
-			]);
+		await this.ensureHome(driver, bot.id);
 		if (!(await this.owned(driver, 'network', name, bot.id)))
 			await driver.run(['network', 'create', ...this.labels(bot.id), name]);
 		const limits = botResourceLimits(bot.limits ?? defaults);

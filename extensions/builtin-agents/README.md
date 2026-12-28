@@ -186,10 +186,15 @@ inspects the real npm tarball and activates it against a real process.
 
 Bots use pinned native CLIs installed only when the server builds its local image:
 
-- `@openai/codex@0.165.0`
-- `@anthropic-ai/claude-code@2.1.312`
+- `@openai/codex@0.180.0`
+- `@anthropic-ai/claude-code@2.1.358`
 
-The API 3.6 `native-cli-v1` contribution names a supported driver and exact runtime version. Terminay owns command assembly, model flags, event translation and process lifecycle. Default leaves model selection to the CLI. Codex runs Autonomous only; Claude supports both Autonomous and native host-controlled Ask me. These registrations are independent of observation, harness switches, terminal launchers and chat providers.
+The API 3.12 `native-cli-v1` contribution names a supported driver and exact runtime version. Terminay owns command assembly, model flags, event translation and process lifecycle. Default leaves model selection to the CLI. Codex runs Autonomous only; Claude supports both Autonomous and native host-controlled Ask me. These registrations are independent of observation, harness switches, terminal launchers and chat providers.
+
+The host gets the Model choices from the installed CLIs. Codex reports its
+catalog through `codex debug models`. Claude Code reports choices during
+stream initialization. Stopped bots use the local image's offline catalog.
+After changing the pins, update the bot image to get the new CLIs.
 
 Every bot signs in with its own credential; nothing is shared with the server
 account's logins. Codex declares native API-key authentication,
@@ -206,7 +211,9 @@ keeps its login in `/home/bot/.claude/.credentials.json` with mode `0600` on the
 bot's persistent home volume. Claude owns refresh and locking across the bot's
 executions. An idle inference process is not retained for this purpose, and an
 expired or revoked login can require signing in again. The bot and its tools can
-read its saved login. Each bot signs in independently; no host login is copied.
+read its saved login. A user can copy a ChatGPT login once from another built-in Codex bot on this
+server. The bots keep separate files. Token rotation can require signing in
+again. No server account login is copied.
 The selected credential method governs each new execution, even when another
 credential remains saved.
 

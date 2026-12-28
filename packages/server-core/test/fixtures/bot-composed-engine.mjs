@@ -156,6 +156,39 @@ if (kind === 'info' && fs.existsSync(path.join(root, 'engine-down'))) {
 	}
 } else if (action === 'rm') {
 	fs.rmSync(file(kind, args.at(-1)), { force: true });
+} else if (
+	args.includes('timeout') &&
+	args.includes('models') &&
+	args.includes('codex')
+) {
+	out({
+		models: [
+			{ slug: 'future-gpt', display_name: 'Next GPT', visibility: 'list' },
+		],
+	});
+} else if (
+	args.includes('timeout') &&
+	args.includes('claude') &&
+	args.includes('--print')
+) {
+	for await (const line of readline.createInterface({ input: process.stdin })) {
+		const request = JSON.parse(line);
+		if (request.request.subtype === 'initialize')
+			out({
+				type: 'control_response',
+				response: {
+					subtype: 'success',
+					request_id: request.request_id,
+					response: {
+						models: [
+							{ value: 'future-claude', displayName: 'Next Claude' },
+							{ value: 'haiku', displayName: 'Haiku' },
+						],
+					},
+				},
+			});
+		break;
+	}
 } else if (kind === 'run' && args.includes('stat')) {
 	process.stdout.write('999\n');
 } else if (kind === 'run' && args.includes('terminay-files')) {

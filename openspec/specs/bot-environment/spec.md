@@ -510,7 +510,7 @@ A change of sign-in SHALL apply to sessions that start after it. A session SHALL
 When the user presses Sign in under an agent's device sign-in, the server SHALL start the bot's container if it is stopped, and SHALL run the declared sign-in command in it as `bot`, with `HOME=/home/bot` and in `/home/bot`. The command SHALL run in a terminal shown in the Sign-in card, so the user sees its browser URL and either approves its device code in their browser or pastes the browser-returned authorization code into the terminal.
 
 - **Config.** Before running the command, and before each session while the bot's sign-in is `device`, the host SHALL write the device sign-in's own bot config files in place of the agent's files of the same path.
-- **The login stays in the bot.** The login the command saves SHALL stay in the bot's home volume. Terminay SHALL NEVER read, copy, or display it, and SHALL NOT pass it to any other bot.
+- **The login stays in the bot.** The login the command saves SHALL stay in the bot's home volume. The server and client SHALL NOT read or display the login. Only an explicit ChatGPT sign-in copy as specified below may transfer it to another bot.
 - **Outcome.** When the command exits successfully, the bot's sign-in SHALL become `device`. When it fails, or the user closes the terminal first, the bot's sign-in SHALL be unchanged.
 - **Login check.** An agent's device sign-in MAY declare a status command that reports, offline, whether a login is in the bot's home. Before each session while the bot's sign-in is `device`, the server SHALL run it in the bot's container as `bot`, with `HOME=/home/bot`, and SHALL receive only its exit status. When it exits non-zero, the bot SHALL become Not signed in, and the session SHALL be refused with a reason that names Configure › Agent › Sign-in before the agent starts. When the check cannot run, the bot's sign-in SHALL be unchanged.
 - **Sign out.** Signing out SHALL run the declared sign-out command in the bot's container as `bot`, and SHALL set the bot to Not signed in only after successful sign-out.
@@ -932,9 +932,9 @@ The Memories tab and Files SHALL keep reading `memories` itself. Files SHALL kee
 
 ### Requirement: Sign-in shows only the chosen way
 
-The Sign-in setting SHALL be one card. Its choice SHALL list every way the agent declares, each saying whether it is ready on this bot: a token Saved or Not set, a device sign-in Signed in or Not signed in. Under the choice, the card SHALL show only the controls of the way that is chosen: for a device sign-in, its state, Sign in (Sign in again when it is the bot's sign-in), and Sign out only while it is the bot's sign-in; for a token, its state and either its value field with Save, while no value is saved or one is being replaced, or Replace and Delete once a value is saved, with its copy menu beside Save or Replace; for Custom Provider, the controls Custom Provider sign-in describes. The controls of the ways not chosen SHALL NOT be shown. While the bot is not signed in and no way is chosen, the card SHALL show only the choice.
+The Sign-in setting SHALL be one card. Its choice SHALL list every way the agent declares, each saying whether it is ready on this bot: a token Saved or Not set, a device sign-in Signed in or Not signed in. Under the choice, the card SHALL show only the controls of the way that is chosen: for a device sign-in, its state, Sign in (Sign in again when it is the bot's sign-in), and Sign out only while it is the bot's sign-in, and the copy menu when a ChatGPT sign-in can be copied; for a token, its state and either its value field with Save, while no value is saved or one is being replaced, or Replace and Delete once a value is saved, with its copy menu beside Save or Replace; for Custom Provider, the controls Custom Provider sign-in describes. The controls of the ways not chosen SHALL NOT be shown. While the bot is not signed in and no way is chosen, the card SHALL show only the choice.
 
-Choosing a token or a Custom Provider that is saved for this bot SHALL make it the bot's sign-in at once. Choosing any other way SHALL show its controls without changing the bot's sign-in: a token SHALL become the bot's sign-in when its value is saved or copied there, and a device sign-in when it completes. While the way shown is not the bot's sign-in, the card SHALL name the way the bot still signs in with.
+Choosing a token or a Custom Provider that is saved for this bot SHALL make it the bot's sign-in at once. Choosing any other way SHALL show its controls without changing the bot's sign-in: a token SHALL become the bot's sign-in when its value is saved or copied there, and a device sign-in when it completes or its copy succeeds. While the way shown is not the bot's sign-in, the card SHALL name the way the bot still signs in with.
 
 #### Scenario: Only the chosen way is shown
 
@@ -1145,3 +1145,23 @@ A Custom Provider has no Default model. Until a model is chosen, the bot's sessi
 
 - **WHEN** a user replaces the key of the same Base URL
 - **THEN** the chosen model stays
+
+### Requirement: Copy a ChatGPT sign-in between Codex bots
+
+Under Sign in with ChatGPT, **Copy from another bot** SHALL offer only other built-in Codex bots signed in with ChatGPT on this server. The user SHALL confirm the source and destination. The server SHALL recheck both bots and home ownership. An offline helper SHALL install only a valid ChatGPT login as a private file. Login bytes SHALL stay out of client and server messages, logs and the vault. Only success SHALL select this sign-in.
+
+#### Scenario: Confirm account access
+
+- **WHEN** the user chooses a source bot
+- **THEN** the confirmation names both bots and warns that refresh or revocation may require signing in again
+
+#### Scenario: Copy a saved login
+
+- **WHEN** the user confirms copying from another Codex bot that has signed in with ChatGPT
+- **THEN** the destination uses the copied login for new sessions without another device flow and each home has its own file
+- **AND** the source is unchanged and neither bot can access the other home
+
+#### Scenario: Invalid source
+
+- **WHEN** the source has signed out, has no readable ChatGPT login, belongs to another server or uses a different agent
+- **THEN** the copy is refused and the destination keeps its sign-in

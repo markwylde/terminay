@@ -69,6 +69,7 @@ import {
 	BotMentionHandOvers,
 	type MentionEntry,
 } from './mentions.js';
+import { nativeBotModels } from './models.js';
 
 /** Why a Custom Provider bot without a model starts nothing. */
 const BOT_NO_MODEL =
@@ -906,6 +907,9 @@ export class BotService extends EventEmitter {
 								}
 							: null,
 						models: {
+							...(entry.contribution.modelSource
+								? { source: entry.contribution.modelSource }
+								: {}),
 							available: models.available,
 							value: models.available ? models.value : [],
 						},
@@ -924,6 +928,50 @@ export class BotService extends EventEmitter {
 					};
 				}),
 		);
+	}
+	/** The extension's activation cache contains only its own choices. CLI
+	 * discovery is scoped to the bot and never populates the shared list. */
+	private async listedModels(
+		agent: BotAgentContribution,
+		botId?: string,
+		signal?: AbortSignal,
+	): Promise<BotAgentResult<BotAgentModel[]>> {
+		const listed = await this.hooks.agents.botAgentModels(agent.id);
+		if (!listed.available || agent.modelSource !== 'native-cli') return listed;
+		try {
+			const bot = botId ? this.bots.get(botId) : undefined;
+			const models = await nativeBotModels(
+				await this.hooks.driver(),
+				agent.nativeDriver,
+				this.hooks.serverId ?? 'server',
+				bot?.agentId === agent.id && bot.signIn.kind === 'device'
+					? bot.id
+					: undefined,
+				signal,
+			);
+			if (models.length) return { available: true, value: models };
+		} catch {
+			signal?.throwIfAborted();
+		}
+		return { available: false, reason: 'unavailable' };
+	}
+	async models(botId: string, signal: AbortSignal) {
+		const bot = this.bots.get(botId);
+		if (bot.signIn.kind === 'custom')
+			throw new BotError(
+				'validation',
+				'Choose a Custom Provider model under Sign-in.',
+			);
+		const result = await this.listedModels(
+			this.agent(bot.agentId),
+			botId,
+			signal,
+		);
+		return {
+			agentId: bot.agentId,
+			available: result.available,
+			value: result.available ? result.value : [],
+		};
 	}
 	private agent(id: string): BotAgentContribution {
 		const found = this.hooks.agents
@@ -950,12 +998,13 @@ export class BotService extends EventEmitter {
 			);
 		// Listed before the bot is read: what is read below is written back, and a
 		// sign-in may complete while an extension lists its models.
-		const kind =
-			draft.signIn?.kind ??
-			(draft.id ? this.bots.get(draft.id).signIn.kind : 'none');
+		const current = draft.id ? this.bots.get(draft.id) : undefined;
+		const kind = draft.signIn?.kind ?? current?.signIn.kind;
+		const keepsModel = (bot?: BotProfile) =>
+			bot?.agentId === agent.id && bot.modelId === draft.modelId;
 		const listed =
-			draft.modelId && kind !== 'custom'
-				? await this.hooks.agents.botAgentModels(agent.id)
+			draft.modelId && kind !== 'custom' && !keepsModel(current)
+				? await this.listedModels(agent, draft.id)
 				: undefined;
 		const previous = draft.id ? this.bots.get(draft.id) : undefined;
 		// Another harness takes another address layout, so its provider goes.
@@ -995,7 +1044,7 @@ export class BotService extends EventEmitter {
 			if (signIn.kind === 'custom') {
 				if (!isBotCustomModelId(draft.modelId))
 					throw new BotError('validation', 'that is not a model ID');
-			} else {
+			} else if (!keepsModel(previous)) {
 				if (
 					!listed?.available ||
 					!listed.value.some((m) => m.id === draft.modelId)
@@ -1590,13 +1639,14 @@ export class BotService extends EventEmitter {
 	/** The agent's declared background model when its runtime still lists
 	 * it, otherwise the bot's own model, including when discovery fails. */
 	private async rememberModel(
+		botId: string,
 		agent: BotAgentContribution,
 		own: string | null,
 	): Promise<string | null> {
 		const wanted = agent.backgroundModel;
 		if (!wanted) return own;
 		try {
-			const models = await this.hooks.agents.botAgentModels(agent.id);
+			const models = await this.listedModels(agent, botId);
 			if (models.available && models.value.some((m) => m.id === wanted))
 				return wanted;
 		} catch {}
@@ -2849,7 +2899,11 @@ export class BotService extends EventEmitter {
 					? // A provider lists its own models, not the agent's.
 						record.snapshot.signIn.kind === 'custom'
 						? record.snapshot.modelId
-						: await this.rememberModel(agent, record.snapshot.modelId)
+						: await this.rememberModel(
+								record.botId,
+								agent,
+								record.snapshot.modelId,
+							)
 					: undefined;
 				// A bound that fired while the model list was read stopped the
 				// start; launching now would run the pass with no time bound.

@@ -8734,6 +8734,59 @@ fetch('https://terminay-external.invalid/data').then(
 		});
 	});
 
+	// @covers builtin-agents-extension: Built-in bot models come from the installed CLI
+	// @covers bot-environment: Copy a ChatGPT sign-in between Codex bots
+	// @covers bot-environment: Sign-in shows only the chosen way
+	test('native bot models follow the CLI and a ChatGPT login can be copied to another Codex bot', async ({
+		appHarness,
+		mainWindow,
+		tempDir,
+	}) => {
+		await setEngineDown(tempDir, false);
+		await engineReady(mainWindow);
+		const source = await createBot(mainWindow, 'Sandpiper', 'none');
+		await pick(source, 'Model', 'future-claude');
+		const model = source.getByRole('combobox', { name: 'Model', exact: true });
+		await expect(model).toContainText('Next Claude');
+		await pick(source, 'Agent', CODEX);
+		await pick(source, 'Model', 'future-gpt');
+		await expect(model).toContainText('Next GPT');
+		await pick(source, 'Signs in with', 'device');
+		await source.locator('[data-terminay-bot-device-start]').click();
+		await expect(
+			source.locator('[data-terminay-bot-device="signed-in"]'),
+		).toBeVisible({ timeout: 30_000 });
+		await source
+			.locator('[data-terminay-bot-device-terminal]')
+			.getByText('Close')
+			.click();
+		await expect(model).toContainText('Next GPT');
+
+		const destination = await createBot(mainWindow, 'Pipit', 'none');
+		await pick(destination, 'Agent', CODEX);
+		await pick(destination, 'Signs in with', 'device');
+		await destination
+			.getByRole('button', { name: 'Copy from another bot' })
+			.click();
+		await mainWindow.getByRole('menuitem', { name: 'Sandpiper' }).click();
+		const dialogs = await appHarness.dialogs(mainWindow);
+		await expect
+			.poll(async () => (await dialogs.getCalls()).at(-1))
+			.toMatchObject({
+				kind: 'confirm',
+				message: expect.stringMatching(
+					/Copy the ChatGPT login from Sandpiper to Pipit/u,
+				),
+				response: true,
+			});
+		await expect(
+			destination.locator('[data-terminay-bot-device="signed-in"]'),
+		).toBeVisible({ timeout: 30_000 });
+		await expect(
+			destination.locator('[data-terminay-bot-device-terminal]'),
+		).toHaveCount(0);
+	});
+
 	// @covers bot-environment: Device sign-in runs in the bot's own container
 	test('a Codex bot signs in with ChatGPT in its own container, and signs out', async ({
 		mainWindow,

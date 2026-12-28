@@ -10,6 +10,8 @@ export interface BotAgentContribution {
 	runtimeProtocol: 'native-cli-v1';
 	nativeDriver: 'codex-cli' | 'claude-code-cli';
 	runtimeVersion: string;
+	/** Delegate model discovery to the host's native driver. */
+	modelSource?: 'native-cli';
 	deviceSignIn?: BotAgentDeviceSignIn;
 	credentialSecrets?: {
 		environmentVariable: string;
@@ -204,6 +206,7 @@ export function validateBotAgentContribution(
 			'runtimeProtocol',
 			'nativeDriver',
 			'runtimeVersion',
+			'modelSource',
 			'deviceSignIn',
 			'credentialSecrets',
 			'autonomousOnly',
@@ -283,6 +286,11 @@ export function validateBotAgentContribution(
 			/^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$/.test(String(value.runtimeVersion)),
 		'$.runtimeVersion',
 		'Expected an exact native CLI version',
+	);
+	check(
+		value.modelSource === undefined || value.modelSource === 'native-cli',
+		'$.modelSource',
+		'Expected native-cli model discovery',
 	);
 	const device = value.deviceSignIn;
 	if (device !== undefined) {

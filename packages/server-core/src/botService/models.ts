@@ -1,0 +1,164 @@
+import {
+	BOT_MODEL_ID_PATTERN,
+	type BotAgentModel,
+	EXTENSION_LIMITS,
+} from '@terminay/extension-api';
+import { parseCodexModels } from '../aiService/cliProvider.js';
+import { type EngineDriver, ownedResource } from './engine.js';
+import { BOT_IMAGE } from './image.js';
+import type { BotNativeDriver } from './native.js';
+
+const initialize = {
+	type: 'control_request',
+	request_id: 'models',
+	request: { subtype: 'initialize' },
+};
+
+function claudeModels(output: string): { id: unknown; label: unknown }[] {
+	for (const line of output.split('\n')) {
+		if (!line.trim()) continue;
+		const frame = JSON.parse(line);
+		const result = frame?.response;
+		if (
+			frame?.type === 'control_response' &&
+			result?.request_id === initialize.request_id &&
+			result.subtype === 'success' &&
+			Array.isArray(result.response?.models)
+		)
+			return result.response.models.map((m: Record<string, unknown>) => ({
+				id: m?.value,
+				label: m?.displayName,
+			}));
+	}
+	return [];
+}
+
+/** Only compact choices may leave the driver. In particular, the raw Codex
+ * catalog includes long model instructions and Claude's reply includes account
+ * metadata. Never return either envelope or its parse errors. */
+export function parseBotModels(
+	driver: BotNativeDriver,
+	output: string,
+): BotAgentModel[] {
+	const choices =
+		driver === 'codex-cli' ? parseCodexModels(output) : claudeModels(output);
+	const seen = new Set(['default']);
+	const models: BotAgentModel[] = [];
+	for (const { id, label } of choices) {
+		if (
+			typeof id !== 'string' ||
+			id.length > EXTENSION_LIMITS.agentModelLength ||
+			!BOT_MODEL_ID_PATTERN.test(id) ||
+			seen.has(id)
+		)
+			continue;
+		const displayName =
+			typeof label === 'string' &&
+			label.trim() &&
+			label.length <= EXTENSION_LIMITS.displayNameLength &&
+			!/\p{Cc}/u.test(label)
+				? label.trim()
+				: id;
+		if (displayName.length > EXTENSION_LIMITS.displayNameLength) continue;
+		seen.add(id);
+		models.push({ id, displayName });
+		if (models.length === EXTENSION_LIMITS.botModels) break;
+	}
+	return models;
+}
+
+/** Ask only for metadata. No prompt, vault credentials, host process, or
+ * project context. The inner timeout also ends an exec after socket loss. */
+export async function nativeBotModels(
+	engine: EngineDriver,
+	driver: BotNativeDriver,
+	serverId: string,
+	deviceBotId?: string,
+	signal?: AbortSignal,
+): Promise<BotAgentModel[]> {
+	signal?.throwIfAborted();
+	const codex = driver === 'codex-cli';
+	const command = codex
+		? ['codex', 'debug', 'models']
+		: [
+				'claude',
+				'--print',
+				'--input-format',
+				'stream-json',
+				'--output-format',
+				'stream-json',
+				'--verbose',
+				'--no-session-persistence',
+				'--setting-sources',
+				'',
+				'--strict-mcp-config',
+				'--tools',
+				'',
+			];
+	const options = {
+		deadlineMs: 15_000,
+		maxBytes: 8 * 1024 * 1024,
+		...(signal ? { signal } : {}),
+		...(codex ? {} : { input: `${JSON.stringify(initialize)}\n` }),
+	};
+	if (deviceBotId) {
+		const name = `terminay-bot-${deviceBotId}`;
+		const container = await engine.inspect('container', name);
+		if (container && !ownedResource(container, serverId, deviceBotId))
+			return [];
+		if (container?.State?.Running && container.Id) {
+			const output = await engine.exec(
+				container.Id,
+				// The login may have been copied since this bot last ran with
+				// an API key. Use the device store even before its next session.
+				[
+					'timeout',
+					'-k',
+					'1',
+					'12',
+					...command,
+					...(codex ? ['-c', 'cli_auth_credentials_store="file"'] : []),
+				],
+				{
+					...options,
+					user: 'bot',
+					env: { HOME: '/home/bot' },
+				},
+			);
+			return parseBotModels(driver, output);
+		}
+	}
+	// No active device login: read the installed image's offline catalog in
+	// an empty home. Neither a stopped bot nor a previously saved login is used.
+	const image = await engine.inspect('image', BOT_IMAGE);
+	if (!image?.Id) return [];
+	const output = await engine.run(
+		[
+			'run',
+			'--rm',
+			'-i',
+			'--pull',
+			'never',
+			'--network',
+			'none',
+			'--label',
+			'terminay.role=helper',
+			'--user',
+			'bot',
+			'--env',
+			'HOME=/home/bot',
+			'--cap-drop',
+			'ALL',
+			'--entrypoint',
+			'timeout',
+			image.Id,
+			'-k',
+			'1',
+			'12',
+			...command,
+			...(codex ? ['--bundled'] : []),
+		],
+		options,
+	);
+	return parseBotModels(driver, output);
+}

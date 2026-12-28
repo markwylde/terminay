@@ -61,6 +61,7 @@ export type BotAgentOption = Readonly<{
 	signInMethods: readonly ('device' | 'token')[];
 	models: readonly Readonly<{ id: string; displayName: string }>[];
 	modelsAvailable: boolean;
+	nativeModels?: boolean;
 	status: Readonly<{
 		state: BotAgentState;
 		detail?: string;
@@ -216,6 +217,7 @@ function parseAgents(value: unknown): BotAgentOption[] {
 					)
 				: [],
 			modelsAvailable: models?.available === true,
+			nativeModels: models?.source === 'native-cli',
 			models: list.flatMap((m) =>
 				typeof m === 'object' &&
 				m !== null &&

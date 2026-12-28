@@ -11,12 +11,13 @@ import type {
 	QueryRequest,
 	RequestContext,
 } from '../types.js';
+import { canCopyChatGpt } from './codexLogin.js';
 import { customKeyVariable, listCustomModels } from './customProvider.js';
+import { BotError } from './store.js';
 import {
 	assertBotStreamAuthority,
 	type BotStreamAuthority,
 } from './streamAuthority.js';
-import { BotError } from './store.js';
 import type { BotTokenService } from './tokens.js';
 export interface BotCredentialProtocolHooks {
 	readonly authority: (context: RequestContext) => BotStreamAuthority;
@@ -34,6 +35,12 @@ export interface BotCredentialProtocolHooks {
 	readonly changed?: (botId: string) => void;
 	/** Whether the bot's own home holds a device sign-in. */
 	readonly deviceSignedIn: (botId: string) => boolean;
+	readonly deviceCopy: (
+		source: string,
+		botId: string,
+		recheck: () => void,
+		signal: AbortSignal,
+	) => Promise<void>;
 	/** Run the agent's sign-out in the container and forget the device sign-in. */
 	readonly deviceSignOut: (botId: string) => Promise<void>;
 }
@@ -70,11 +77,19 @@ export function createBotCredentialOperations(
 		if (!found) throw new Error('undeclared bot credential');
 		return found;
 	};
+	// Eligibility is metadata only. A device login is never a vault token.
+	const deviceSources = (botId: string) =>
+		canCopyChatGpt(hooks.agent(botId))
+			? hooks
+					.peers(botId)
+					.filter((peer) => peer !== botId && hooks.deviceSignedIn(peer))
+			: [];
 	const custom = hooks.customProvider;
 	/** The saved address whose key is in the vault, or null. */
 	const saved = (botId: string): string | null => {
 		const url = custom.url(botId);
-		return url !== null && hooks.tokens.configured(botId, customKeyVariable(url))
+		return url !== null &&
+			hooks.tokens.configured(botId, customKeyVariable(url))
 			? url
 			: null;
 	};
@@ -110,6 +125,9 @@ export function createBotCredentialOperations(
 								label: agent.deviceSignIn.label,
 								help: agent.deviceSignIn.help,
 								signedIn: hooks.deviceSignedIn(p.botId as string),
+								...(canCopyChatGpt(agent)
+									? { copySources: deviceSources(p.botId as string) }
+									: {}),
 							}
 						: null,
 					custom: {
@@ -245,7 +263,7 @@ export function createBotCredentialOperations(
 				if (!hooks.tokens.configured(source, s.environmentVariable))
 					throw new BotError(
 						'validation',
-						`That bot has no saved ${s.label} to copy. A bot that uses a device sign-in keeps its login to itself.`,
+						`That bot has no saved ${s.label} to copy.`,
 					);
 				await hooks.tokens.copy(
 					source,
@@ -263,6 +281,33 @@ export function createBotCredentialOperations(
 					s.environmentVariable,
 				);
 				hooks.changed?.(botEnvironmentId(p.botId));
+				return { result: null };
+			},
+			[op.deviceCopy]: async (request) => {
+				const p = payload(request);
+				const botId = botEnvironmentId(p.botId);
+				const source = botEnvironmentId(p.sourceBotId);
+				const authority = hooks.authority(request.context);
+				const check = () => {
+					assertBotStreamAuthority(authority);
+					request.context.signal.throwIfAborted();
+					if (
+						p.confirmed !== true ||
+						!deviceSources(botId).includes(source) ||
+						!canCopyChatGpt(hooks.agent(source))
+					)
+						throw new BotError(
+							'validation',
+							'Choose another Codex bot signed in with ChatGPT and confirm the copy.',
+						);
+				};
+				check();
+				await hooks.deviceCopy(
+					source,
+					botId,
+					check,
+					AbortSignal.any([authority.signal, request.context.signal]),
+				);
 				return { result: null };
 			},
 			[op.deviceSignOut]: async (request) => {

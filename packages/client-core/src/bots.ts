@@ -45,6 +45,20 @@ function record(value: unknown): Record<string, unknown> {
 		throw new TypeError('invalid bot response');
 	return value as Record<string, unknown>;
 }
+function validModels(
+	models: Record<string, unknown>,
+): models is BotAgent['models'] {
+	return (
+		typeof models.available === 'boolean' &&
+		Array.isArray(models.value) &&
+		models.value.length <= 64 &&
+		models.value.every(
+			(model) =>
+				typeof record(model).id === 'string' &&
+				typeof record(model).displayName === 'string',
+		)
+	);
+}
 function profile(value: unknown): BotProfile {
 	const r = record(value);
 	if (
@@ -441,6 +455,16 @@ export class BotsClient {
 			options,
 		);
 	}
+	async models(
+		botId: string,
+		options: QueryOptions = {},
+	): Promise<BotAgent['models'] & { agentId: string }> {
+		const r = record(await this.read(op.models, { botId }, options));
+		const { agentId } = r;
+		if (typeof agentId !== 'string' || !validModels(r))
+			throw new TypeError('invalid bot models');
+		return { agentId, available: r.available, value: r.value };
+	}
 	async agents(options: QueryOptions = {}): Promise<BotAgent[]> {
 		const value = await this.read(op.agents, {}, options);
 		if (!Array.isArray(value) || value.length > 256)
@@ -478,14 +502,7 @@ export class BotsClient {
 							'enable-extension',
 							'install-extension',
 						].includes(String(record(status.action).kind)))) ||
-				typeof models.available !== 'boolean' ||
-				!Array.isArray(models.value) ||
-				models.value.length > 64 ||
-				models.value.some(
-					(model) =>
-						typeof record(model).id !== 'string' ||
-						typeof record(model).displayName !== 'string',
-				) ||
+				!validModels(models) ||
 				!rememberAvailability(r.remember)
 			)
 				throw new TypeError('invalid bot agent');

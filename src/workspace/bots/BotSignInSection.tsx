@@ -60,6 +60,7 @@ export type SignInDevice = Readonly<{
 	label: string;
 	help: string;
 	signedIn: boolean;
+	copySources: readonly string[];
 }>;
 
 export type SignInCustom = Readonly<{
@@ -116,6 +117,11 @@ export function parseSignInOptions(value: unknown): SignInOptions | undefined {
 						label: d.label,
 						help: typeof d.help === 'string' ? d.help : '',
 						signedIn: d.signedIn === true,
+						copySources: Array.isArray(d.copySources)
+							? d.copySources.filter(
+									(id): id is string => typeof id === 'string',
+								)
+							: [],
 					}
 				: null,
 		tokens: Array.isArray(r.tokens)
@@ -216,7 +222,14 @@ export function BotSignInSection({
 			.catch((cause: unknown) => setError(refusalText(cause)));
 	}, [credentials, bot.id]);
 
-	useEffect(load, [load, bot.agentId, bot.updatedAt]);
+	const otherBots = server.bots.filter(
+		(b) => b.id !== bot.id && b.agentId === bot.agentId,
+	);
+	const signedInPeers = otherBots
+		.filter((b) => b.signIn.kind === 'device')
+		.map((b) => b.id)
+		.join(',');
+	useEffect(load, [load, bot.agentId, bot.updatedAt, signedInPeers]);
 
 	useEffect(() => {
 		const refresh = () => {
@@ -241,9 +254,6 @@ export function BotSignInSection({
 			.finally(() => setBusy(false));
 	};
 
-	const otherBots = server.bots.filter(
-		(b) => b.id !== bot.id && b.agentId === bot.agentId,
-	);
 	const device = options?.device ?? null;
 	const tokens = options?.tokens ?? [];
 	const name = agent?.displayName ?? bot.agentId;
@@ -367,6 +377,15 @@ export function BotSignInSection({
 								load();
 							}}
 							onEnded={load}
+							copySources={otherBots.filter((other) =>
+								device.copySources.includes(other.id),
+							)}
+							onCopy={(sourceId) =>
+								act(async () => {
+									await credentials.deviceCopy(sourceId, bot.id);
+									server.refreshBot(bot.id);
+								})
+							}
 							onSignOut={() => act(() => credentials.deviceSignOut(bot.id))}
 						/>
 					) : null}
@@ -464,6 +483,8 @@ function DeviceControls({
 	onStart,
 	onClose,
 	onEnded,
+	copySources,
+	onCopy,
 	onSignOut,
 }: Readonly<{
 	server: ServerBots;
@@ -476,45 +497,64 @@ function DeviceControls({
 	onStart: () => void;
 	onClose: () => void;
 	onEnded: () => void;
+	copySources: readonly BotProfile[];
+	onCopy: (sourceId: string) => void;
 	onSignOut: () => void;
 }>) {
+	const confirm = useConfirm();
+	const signedIn = inUse && device.signedIn;
+	const canCopy = copySources.length > 0;
+	const actions = signingIn ? undefined : (
+		<>
+			<Button
+				off={busy}
+				onClick={onStart}
+				data-terminay-bot-device-start="true"
+			>
+				{signedIn ? 'Sign in again' : 'Sign in'}
+			</Button>
+			{canCopy && !busy ? (
+				<MenuButton
+					label="Copy from another bot"
+					items={copySources.map((other) => ({
+						id: other.id,
+						label: other.name,
+						onSelect: () =>
+							void confirm({
+								title: `Copy the ChatGPT login from ${other.name} to ${bot.name}?`,
+								body: `This replaces any ChatGPT login on ${bot.name}. Both bots and their tools can use this account. If Codex refreshes or revokes the login, you may need to sign in again on either bot.`,
+								verb: 'Copy login',
+							}).then((yes) => {
+								if (yes) onCopy(other.id);
+							}),
+					}))}
+					data={{ 'data-terminay-bot-device-copy': 'true' }}
+				/>
+			) : null}
+			{signedIn ? (
+				<Button
+					kind="danger"
+					off={busy}
+					onClick={onSignOut}
+					data-terminay-bot-device-signout="true"
+				>
+					Sign out
+				</Button>
+			) : null}
+		</>
+	);
 	return (
 		<div
 			className="bots-signin__way"
-			data-terminay-bot-device={
-				inUse && device.signedIn ? 'signed-in' : 'signed-out'
-			}
+			data-terminay-bot-device={signedIn ? 'signed-in' : 'signed-out'}
 		>
 			<Row
-				title={
-					inUse && device.signedIn ? 'Signed in on this bot' : 'Not signed in'
-				}
+				title={signedIn ? 'Signed in on this bot' : 'Not signed in'}
 				detail={device.help || undefined}
 				wrap
-				action={
-					signingIn ? undefined : (
-						<>
-							<Button
-								off={busy}
-								onClick={onStart}
-								data-terminay-bot-device-start="true"
-							>
-								{inUse && device.signedIn ? 'Sign in again' : 'Sign in'}
-							</Button>
-							{inUse && device.signedIn ? (
-								<Button
-									kind="danger"
-									off={busy}
-									onClick={onSignOut}
-									data-terminay-bot-device-signout="true"
-								>
-									Sign out
-								</Button>
-							) : null}
-						</>
-					)
-				}
+				action={canCopy ? undefined : actions}
 			/>
+			{canCopy && actions ? <Actions>{actions}</Actions> : null}
 			{signingIn ? (
 				<CardPart
 					className="bots-signin__term"

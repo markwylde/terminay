@@ -22,8 +22,8 @@ const chatManifest = Object.freeze({
   contributes: { agentChatProviders: [{ id: providerId, displayName: "Echo" }] },
 });
 
-test("the API version is 3.11.0", () => {
-  assert.equal(EXTENSION_API_VERSION, "3.11.0");
+test("the API version is 3.12.0", () => {
+  assert.equal(EXTENSION_API_VERSION, "3.12.0");
 });
 
 test("a chat-provider-only package passes contribution validation", () => {

@@ -65,7 +65,7 @@ const runtime = (overrides = {}) => ({
 
 // @covers extension-platform: Bot agent contribution
 test('API 3.5 accepts a bot-only manifest, with or without a device sign-in', () => {
-	assert.equal(EXTENSION_API_VERSION, '3.11.0');
+	assert.equal(EXTENSION_API_VERSION, '3.12.0');
 	assert.deepEqual(validateExtensionManifest(manifest), {
 		ok: true,
 		value: manifest,
@@ -76,6 +76,22 @@ test('API 3.5 accepts a bot-only manifest, with or without a device sign-in', ()
 		validateBotAgentContribution(agent, validManifestFixture.id).ok,
 		true,
 	);
+});
+
+// @covers extension-platform: Bot agent registration and runtime
+test('native model discovery accepts only the driver-owned source', () => {
+	for (const modelSource of [
+		'native-cli',
+		'codex debug models',
+		{ command: 'claude' },
+	])
+		assert.equal(
+			validateBotAgentContribution(
+				{ ...contribution, modelSource },
+				validManifestFixture.id,
+			).ok,
+			modelSource === 'native-cli',
+		);
 });
 
 const badDeclarations = [
