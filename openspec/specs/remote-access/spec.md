@@ -1549,7 +1549,7 @@ A standalone server's local listener SHALL accept the pairing token of the room 
 
 ### Requirement: Desktop exposure operations run one at a time
 
-Desktop SHALL run exposing, stopping exposure, rotating, creating a pairing link, resetting identity and shutting exposure down one at a time, in the order they are requested. Each SHALL act on the state the one before it left, except that whether a toggle exposes or stops is decided when it is requested: the opposite of the last request still pending, otherwise of the current state. A failed operation SHALL NOT stop later ones from running. Every signaling host Desktop starts SHALL be closed by a later stop or shutdown. Once shutdown is requested, Desktop SHALL NOT start a signaling host.
+Desktop SHALL run exposure operations one at a time, in the order requested, and a failed one SHALL NOT stop later ones. Stop, shutdown and an identity reset's revocations SHALL take effect when requested, without waiting. A toggle SHALL expose or stop according to the state when it is requested, counting a pending toggle as done. A stop or shutdown SHALL close every signaling host Desktop started, and after shutdown is requested none SHALL start.
 
 #### Scenario: Stop requested while exposure is starting
 
@@ -1581,6 +1581,16 @@ Desktop SHALL run exposing, stopping exposure, rotating, creating a pairing link
 
 - **WHEN** a rotate fails
 - **THEN** the operations requested after it still run
+
+#### Scenario: Stop while an earlier operation is stalled
+
+- **WHEN** exposure is stopped or shut down while a pairing link request is waiting on signaling
+- **THEN** the signaling host is closed without waiting for that request
+
+#### Scenario: Identity reset while an earlier operation is running
+
+- **WHEN** identity is reset while another operation is still running
+- **THEN** every paired device is revoked when the reset is requested
 
 #### Scenario: Shutdown while exposure is starting
 

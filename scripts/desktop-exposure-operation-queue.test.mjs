@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -51,21 +52,32 @@ await build({
 });
 const { DesktopServerOwnedExposure } = await import(pathToFileURL(outfile).href);
 
+test.after(() => {
+	delete globalThis.__terminayHostedPairingHost;
+});
+
 /** Every registration waits until the test finishes it. */
 function createDesktop() {
 	const hosts = [];
 	globalThis.__terminayHostedPairingHost = () =>
 		new Promise((resolve, reject) => {
-			const host = { state: 'registering', minted: 0 };
+			const host = { state: 'registering', minted: 0, stall: false };
+			let release = () => {};
 			host.succeed = () => {
 				host.state = 'open';
 				resolve({
 					close: async () => {
 						host.state = 'closed';
+						release();
 					},
 					closeDevice: async () => 0,
 					mintPairing: async () => {
 						host.minted += 1;
+						// Unanswered until the host is closed.
+						if (host.stall)
+							await new Promise((_, rejectMint) => {
+								release = () => rejectMint(new Error('Hosted signaling closed.'));
+							});
 					},
 				});
 			};
@@ -209,9 +221,58 @@ test('shutdown while exposure is starting closes the host and starts no other', 
 	const { desktop, hosts } = createDesktop();
 	const start = desktop.toggle();
 	await registering(hosts, 1);
-	await finish(hosts, [start, desktop.toggle(), desktop.toggle(), desktop.shutdown()]);
+	let shutDown = false;
+	const calls = [start, desktop.toggle(), desktop.toggle()];
+	calls.push(desktop.shutdown().then(() => {
+		shutDown = true;
+	}));
+	for (let i = 0; i < 5; i += 1) await tick();
+	assert.equal(shutDown, false, 'shutdown waits for the host it has to close');
+	await finish(hosts, calls);
 	assert.deepEqual(states(hosts), ['closed']);
 	await finish(hosts, [desktop.toggle()]);
 	assert.deepEqual(states(hosts), ['closed']);
 	assert.equal(desktop.getStatus().isRunning, false);
+});
+
+for (const [name, end] of [
+	['a stop', (desktop) => desktop.toggle()],
+	['shutdown', (desktop) => desktop.shutdown()],
+]) {
+	test(`${name} does not wait for a stalled pairing link`, async () => {
+		const { desktop, hosts } = createDesktop();
+		await finish(hosts, [desktop.toggle()]);
+		hosts[0].stall = true;
+		const link = desktop.createPairingLink();
+		await tick();
+		const ended = end(desktop);
+		if (name === 'a stop')
+			assert.equal(desktop.getStatus().isRunning, false, 'stopped at once');
+		assert.deepEqual(states(hosts), ['closed']);
+		await finish(hosts, [link, ended]);
+		assert.equal(desktop.getStatus().isRunning, false);
+		await desktop.shutdown();
+	});
+}
+
+test('an identity reset revokes devices without waiting its turn', async () => {
+	const { desktop, hosts } = createDesktop();
+	await finish(hosts, [desktop.toggle()]);
+	desktop.exposure.devices.enroll({
+		deviceId: 'lost-phone',
+		deviceName: 'Lost phone',
+		publicKeyPem: generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({
+			format: 'pem',
+			type: 'spki',
+		}),
+	});
+	hosts[0].stall = true;
+	const link = desktop.createPairingLink();
+	await tick();
+	const reset = desktop.resetIdentity();
+	await tick();
+	assert.notEqual(desktop.exposure.devices.get('lost-phone').revokedAt, null);
+	const stop = desktop.toggle();
+	await finish(hosts, [link, reset, stop]);
+	await desktop.shutdown();
 });
