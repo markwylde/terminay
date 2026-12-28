@@ -248,6 +248,7 @@ export function ForgeCompactPage(
 		);
 	};
 
+	const failure = failedSourcesText(props.sources ?? [], props.displayNames);
 	let body: ReactNode;
 	if (props.error !== undefined && items.length === 0) {
 		body = (
@@ -272,6 +273,15 @@ export function ForgeCompactPage(
 		);
 	} else if (!props.settled && props.loading && items.length === 0) {
 		body = <CompactEmpty title={`Loading ${noun}…`} />;
+	} else if (items.length === 0 && failure !== undefined) {
+		body = (
+			<CompactEmpty
+				title={`Could not load ${noun}`}
+				action={{ label: 'Retry', onActivate: props.onRefresh }}
+			>
+				{failure}
+			</CompactEmpty>
+		);
 	} else if (items.length === 0 && chosenAccount !== undefined) {
 		body = (
 			<CompactEmpty
@@ -316,11 +326,11 @@ export function ForgeCompactPage(
 						what: noun,
 						loadedAt: props.staleSince,
 						now,
-						reason: failedSourcesText(props.sources ?? [], props.displayNames) ?? props.error,
+						reason: failure ?? props.error,
 					});
 		body = (
 			<div aria-busy={props.loading}>
-				{stale === undefined ? null : (
+				{stale !== undefined ? (
 					<Banner
 						role="status"
 						data={{ 'data-forge-stale': 'true' }}
@@ -328,7 +338,15 @@ export function ForgeCompactPage(
 						detail={stale.detail}
 						action={{ label: 'Retry', onPress: props.onRefresh }}
 					/>
-				)}
+				) : failure !== undefined ? (
+					<Banner
+						role="alert"
+						data={{ 'data-forge-failure': 'true' }}
+						title={failure}
+						detail={`The ${noun} from the other sources are below.`}
+						action={{ label: 'Retry', onPress: props.onRefresh }}
+					/>
+				) : null}
 				{groups.map((group) =>
 					group.items.length === 0 ? null : (
 						<section

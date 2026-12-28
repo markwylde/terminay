@@ -506,7 +506,7 @@ export function failedSourcesText(
 	return failed
 		.map(
 			(source) =>
-				`${forgeName(source.sourceId, displayNames)}${source.origin === undefined ? '' : ` (${source.origin})`} could not be reached${source.error === undefined ? '' : `: ${source.error}`}`,
+				`${forgeName(source.sourceId, displayNames)}${source.origin ? ` (${source.origin})` : ''} could not be reached${source.error === undefined ? '' : `: ${source.error}`}`,
 		)
 		.join(' · ');
 }

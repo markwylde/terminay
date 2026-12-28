@@ -470,3 +470,76 @@ test('an item closed while the matches are being read does not hide another', as
 	const listed = new Set(pages.flat());
 	assert.ok(open.every((item) => listed.has(item.number)), 'every item still open is listed');
 });
+
+// @covers forge-sources: Forge accounts
+test('an origin that cannot be reached keeps its account, so its list fails instead of vanishing (#1469)', async () => {
+	const config = `logins:\n  - url: ${A}\n    token: ta\n    user: me\n  - url: ${B}\n    token: tb\n`;
+	const broken = () => {
+		throw new Error('connect ECONNREFUSED');
+	};
+	for (const [answer, reason] of [[broken, /ECONNREFUSED/], [() => ({ status: 500 }), /answered 500/]]) {
+		const { fetch } = fakeFetch([[/./u, answer]]);
+		const source = createGiteaForgeSource({ fetch, probe, tea: tea(config), credentials: credentials() });
+		const accounts = await source.accounts(signal);
+		assert.deepEqual(
+			accounts.map((account) => [account.origin, account.login, account.state, account.owners]),
+			[
+				[A, 'me', 'ready', []],
+				[B, 'unknown', 'ready', []],
+			],
+		);
+		await assert.rejects(source.query({ kind: 'issue', scope: 'assigned', state: 'open', origin: A, pageSize: 10 }, signal), reason);
+	}
+});
+
+// @covers forge-sources: Forge accounts
+test('an origin that stops answering keeps its last known login and owners (#1469)', async () => {
+	const config = `logins:\n  - url: ${A}\n    token: ta\n`;
+	let up = true;
+	const { fetch } = fakeFetch([
+		['/user', () => (up ? { login: 'me' } : { status: 502 })],
+		['/user/orgs?limit=50', () => (up ? [{ username: 'acme' }] : { status: 502 })],
+	]);
+	const source = createGiteaForgeSource({ fetch, probe, tea: tea(config), credentials: credentials() });
+	const before = await source.accounts(signal);
+	up = false;
+	assert.deepEqual(await source.accounts(signal), before);
+});
+
+// @covers forge-sources: Forge accounts
+test('a server that never answers does not hold back the other accounts (#1469)', { timeout: 5_000 }, async () => {
+	const config = `logins:\n  - url: ${A}\n    token: ta\n    user: me\n  - url: ${B}\n    token: tb\n`;
+	const answering = fakeFetch([['/user', { login: 'you' }], ['/user/orgs?limit=50', []]]).fetch;
+	const fetch = (url, init) =>
+		url.startsWith(B) ? answering(url, init) : new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
+	const source = createGiteaForgeSource({ fetch, probe, tea: tea(config), credentials: credentials(), accountTimeoutMs: 20 });
+	const alive = setTimeout(() => {}, 4_000);
+	try {
+		assert.deepEqual((await source.accounts(signal)).map((account) => [account.origin, account.login]), [[A, 'me'], [B, 'you']]);
+	} finally {
+		clearTimeout(alive);
+	}
+});
+
+// @covers forge-sources: Forge accounts
+test('a rejected login is not carried over to the next credential of an unreachable origin (#1469)', async () => {
+	const config = `logins:\n  - url: ${A}\n    token: old\n    user: tea-user\n`;
+	let answer = { login: 'alice' };
+	const { fetch } = fakeFetch([['/user', () => answer], ['/user/orgs?limit=50', []], [/^\/repos\/issues\/search/u, { status: 401 }]]);
+	const source = createGiteaForgeSource({ fetch, probe, tea: tea(config), credentials: credentials({ [A]: 'new' }) });
+	await source.accounts(signal);
+	await assert.rejects(source.query({ kind: 'issue', scope: 'assigned', state: 'open', origin: A, pageSize: 10 }, signal), /refused/);
+	answer = { status: 500 };
+	assert.deepEqual(
+		(await source.accounts(signal)).map((account) => [account.login, account.credentialSource, account.owners]),
+		[['unknown', 'sign-in', []]],
+	);
+});
+
+// @covers forge-sources: Forge accounts
+test('a tea user name the host would refuse does not cost the account list (#1469)', async () => {
+	const config = `logins:\n  - url: ${A}\n    token: ta\n    user: Ada Lovelace\n`;
+	const { fetch } = fakeFetch([['/user', { status: 500 }]]);
+	const source = createGiteaForgeSource({ fetch, probe, tea: tea(config), credentials: credentials() });
+	assert.deepEqual((await source.accounts(signal)).map((account) => account.login), ['unknown']);
+});

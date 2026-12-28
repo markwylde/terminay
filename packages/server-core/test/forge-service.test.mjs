@@ -901,3 +901,16 @@ test("adding an origin whose claims fail says it could not be reached and stores
   );
   assert.deepEqual(stored, []);
 });
+
+// @covers forge-sources: Forge accounts
+test("a source whose accounts cannot be listed is named failed, not reported as no account (#1469)", async () => {
+  const hosts = fakeHosts({ accounts: {} });
+  hosts.forgeSourceAccounts = async (sourceId) => {
+    if (sourceId === "gitea/forge") throw new Error("the extension did not answer");
+    return [];
+  };
+  const service = new ForgeService({ hosts, projects: fakeProjects() });
+  const result = await service.list(unbound, home());
+  assert.equal(result.noAccounts, false);
+  assert.deepEqual(result.sources.map((source) => [source.sourceId, source.state]), [["gitea/forge", "failed"]]);
+});
