@@ -2154,8 +2154,23 @@ export function createServerCoreComposition(
 	);
 	const recordingOperations = options.recordings?.operations();
 	let unsubscribeRecordingInputSettings: (() => void) | undefined;
+	let unsubscribeRecordingLifecycle: (() => void) | undefined;
 	if (options.recordings !== undefined) {
 		const recordingService = options.recordings.service;
+		if (workspaceOperations !== undefined) {
+			const workspace = workspaceOperations.workspace;
+			const readRecordingState = (sessionId: string) =>
+				recordingService.getState(sessionId);
+			workspace.setRecordingStateReader(readRecordingState);
+			unsubscribeRecordingLifecycle = recordingService.subscribeLifecycle(
+				workspaceOperations.publishRecordingState,
+			);
+			for (const sessionId of Object.keys(workspace.state.terminalSessions)) {
+				const state = readRecordingState(sessionId);
+				if (state.status !== 'idle')
+					workspaceOperations.publishRecordingState(state);
+			}
+		}
 		recordingService.setDimensionResolver?.(
 			(sessionId) => terminal.getSession(sessionId)?.dimensions,
 		);
@@ -2761,6 +2776,10 @@ export function createServerCoreComposition(
 			await attempt(() => terminalTitles?.dispose());
 			await attempt(() => presentationCheckpoints?.close());
 			await attempt(() => options.recordings?.service.shutdown());
+			await attempt(() => unsubscribeRecordingLifecycle?.());
+			await attempt(() =>
+				workspaceOperations?.workspace.setRecordingStateReader(undefined),
+			);
 			await attempt(() => options.serviceLifecycle?.stop?.());
 			await attempt(() => unsubscribeGitEvents?.());
 			await attempt(() => unsubscribeForgeEvents?.());

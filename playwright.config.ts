@@ -35,7 +35,7 @@ const browserOnlySpecs = [
   'project-start-chooser.spec.ts',
   'shared-column-widths.spec.ts',
 ]
-const mixedWorkspaceSpecs = ['compact-rail-drawer.spec.ts', 'linked-folders.spec.ts', 'macros.spec.ts']
+const mixedWorkspaceSpecs = ['compact-rail-drawer.spec.ts', 'linked-folders.spec.ts', 'macros.spec.ts', 'recordings.spec.ts']
 const browserWorkspaces = [...browserOnlySpecs, ...mixedWorkspaceSpecs]
 const browserWorkspaceSelection = new RegExp(
   [BROWSER_WORKSPACE.source, ...browserOnlySpecs.map((spec) => spec.replaceAll('.', '\\.'))].join('|'),

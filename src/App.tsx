@@ -313,7 +313,6 @@ import type {
 	FileSearchResult,
 	QuickPushAction,
 	TerminalRecordingStartMetadata,
-	TerminalRecordingState,
 	WorktreePanelStatus,
 } from './types/terminay';
 import {
@@ -546,6 +545,7 @@ import {
 	exportTerminalPresentationForMove,
 	type MovedProject,
 	type MovedTerminalTab,
+	terminalRecordingParameters,
 } from './workspace/terminalTransferOrchestration';
 import {
 	terminalTitleDraft,
@@ -890,11 +890,9 @@ type ProjectWorkspaceHandle = {
 		options?: { activate?: boolean },
 	) => boolean;
 	acceptServerTerminal: (
-		panelId: string,
+		panel: ServerWorkspacePanel,
 		sessionId: string,
-		title?: string,
-		cwd?: string,
-		terminalSessionStatus?: 'running' | 'exited' | 'interrupted',
+		terminalSessionStatus: 'running' | 'exited' | 'interrupted',
 	) => boolean;
 	/**
 	 * `canHandOver` says whether the workspace that now owns a panel can take
@@ -2665,33 +2663,11 @@ const ProjectWorkspace = memo(forwardRef<
 			],
 		);
 
-		const applyTerminalRecordingState = useCallback(
-			(state: TerminalRecordingState) => {
-				const panel = getPanelForSession(state.sessionId);
-				if (!panel) {
-					return;
-				}
-
-				panel.api.updateParameters({
-					recordingError: state.errorMessage,
-					recordingId:
-						state.recordingId ??
-						(panel.params as TerminalPanelParams | undefined)?.recordingId ??
-						null,
-					recordingStatus: state.status,
-					titleUpdateNonce: Date.now(),
-				});
-			},
-			[getPanelForSession],
-		);
-
 		const {
-			hydrateRecordingStateForSession,
 			revealRecording,
 			startRecordingForSession,
 			stopRecordingForSession,
 		} = useTerminalRecordingController({
-			applyState: applyTerminalRecordingState,
 			getStartMetadata: getRecordingStartMetadataForSession,
 			projectId: project.id,
 			serverClient: serverRecordingsClient,
@@ -3504,8 +3480,6 @@ const ProjectWorkspace = memo(forwardRef<
 					suppressInitialTerminalActivity(sessionId);
 					if (settings.recording.recordNewTerminals) {
 						void startRecordingForSession(sessionId);
-					} else {
-						hydrateRecordingStateForSession(sessionId);
 					}
 					const synchronized =
 						await terminalPanelClientContext.workspaceSnapshotStore?.waitForSnapshot(
@@ -3548,7 +3522,6 @@ const ProjectWorkspace = memo(forwardRef<
 				project.id,
 				projectedFolderId,
 				publishWorkspaceInventory,
-				hydrateRecordingStateForSession,
 				settings.recording.recordNewTerminals,
 				startRecordingForSession,
 				terminalPanelClientContext,
@@ -4519,7 +4492,6 @@ const ProjectWorkspace = memo(forwardRef<
 			...(projectedFolderId === undefined
 				? {}
 				: { folderId: projectedFolderId }),
-			hydrateRecording: hydrateRecordingStateForSession,
 			onError: setErrorText,
 			projectId: project.id,
 			recordNewTerminals: settings.recording.recordNewTerminals,
@@ -4675,7 +4647,6 @@ const ProjectWorkspace = memo(forwardRef<
 				clearFinishedMacroRuns: clearFinishedMacroRunsForSession,
 				clearMacroRun: clearMacroRunForSession,
 				getProjectsForMove: getProjectsForTerminalMove,
-				hydrateRecording: hydrateRecordingStateForSession,
 				onError: setErrorText,
 				onMoveToProject: onMoveTerminalToProject,
 				onUpdateNote: terminalNoteSync.edit,
@@ -4767,8 +4738,16 @@ const ProjectWorkspace = memo(forwardRef<
 					// update, changed or not, and this runs for every panel at every
 					// workspace revision: only what differs is handed over.
 					const appearance = changedTerminalAppearance(panel.params, canonical);
-					if (Object.keys(appearance).length > 0)
-						panel.api.updateParameters(appearance);
+					const recording = terminalRecordingParameters(canonical);
+					const recordingChanged =
+						recording.recordingStatus !== panel.params?.recordingStatus ||
+						recording.recordingId !== (panel.params?.recordingId ?? null) ||
+						recording.recordingError !== (panel.params?.recordingError ?? null);
+					if (recordingChanged || Object.keys(appearance).length > 0)
+						panel.api.updateParameters({
+							...appearance,
+							...(recordingChanged ? recording : {}),
+						});
 				}
 			},
 			[
@@ -8866,15 +8845,14 @@ function App({
 				const accepted =
 					relocated === null
 						? workspace.acceptServerTerminal(
-								panel.id,
+								panel,
 								session.id,
-								panel.title,
-								panel.cwd,
 								session.status,
 							)
 						: workspace.acceptMovedTerminal(
 								{
 									...relocated,
+									...terminalRecordingParameters(panel),
 									panelId: panel.id,
 									serverProjectId: session.projectId,
 									terminalSessionStatus: session.status,

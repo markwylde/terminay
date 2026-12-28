@@ -228,7 +228,6 @@
 		"Optional per-terminal recording",
 		"Capture at the routed terminal-stream boundary",
 		"Recording defaults and controls",
-		"Accessible recording indicator",
 		"Writer integrity",
 		"Recording surfaces require the canonical client",
 		"Replay executes nothing",

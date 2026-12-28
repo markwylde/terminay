@@ -24,6 +24,7 @@ import type {
 	OrderedEventJournalLike,
 	QueryRequest,
 } from './types.js';
+import type { RecordingState } from './recordingService/types.js';
 import { TerminalServiceError } from './terminalService/errors.js';
 import { RootFolderError, type RootFolderBrowser } from './rootFolderBrowser.js';
 import {
@@ -132,6 +133,7 @@ export interface WorkspaceOperationRegistryOptions {
 
 export interface WorkspaceOperationRegistry {
 	readonly workspace: WorkspaceStore;
+	readonly publishRecordingState: (state: RecordingState) => void;
 	readonly operations: OperationRegistries;
 	readonly applyHostCommand: (
 		commandId: string,
@@ -279,6 +281,10 @@ export function createWorkspaceOperationRegistry(
 
 	return {
 		workspace,
+		publishRecordingState: (state) => {
+			if (workspace.updateRecordingState(state))
+				publishWorkspaceChange(options.eventJournal, workspace, null);
+		},
 		operations: { queries, commands, policies },
 		applyHostCommand: (commandId, command, expectedRevision) => {
 			const lifecycle = observeProjectLifecycle(workspace, command);

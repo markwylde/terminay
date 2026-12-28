@@ -1130,6 +1130,10 @@ async function createServerComposition(
 	const automationRuns = new AutomationRunLog(automationBackends.runs);
 	const recordings = new ServerRecordingAdapter(recordingService, {
 		serverId: options.serverId,
+		resolveSessionProject: (sessionId) =>
+			workspace.state.terminalSessions[sessionId]?.projectId,
+		isSessionRunning: (sessionId) =>
+			workspace.state.terminalSessions[sessionId]?.status === 'running',
 	});
 	const vault = await createStandaloneVaultComposition({
 		dataRoot: options.dataRoot,

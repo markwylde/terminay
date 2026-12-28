@@ -5,6 +5,10 @@ import {
 	type ProtocolId,
 	type TerminalPathQuoting,
 } from '@terminay/protocol';
+import {
+	RECORDING_ID_PATTERN,
+	type RecordingState,
+} from './recordingService/types.js';
 
 export const WORKSPACE_SCHEMA_VERSION = 7;
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -102,6 +106,10 @@ export interface PanelBase {
 export interface TerminalPanel extends PanelBase {
 	readonly type: 'terminal';
 	readonly sessionId: ProtocolId;
+	readonly recordingStatus?: 'recording' | 'failed';
+	readonly recordingId?: string;
+	readonly recordingError?: string;
+	readonly lastRecordingId?: string;
 	readonly cwd?: string;
 	/** `Terminal N`, assigned by the server at creation. A terminal's `title`
 	 * here is the named title, else this. What its tab displays may instead be
@@ -417,6 +425,18 @@ export function canonicalizeWorkspaceState(
 					? {}
 					: { namedTitle: panel.namedTitle }),
 				...(panel.note === undefined ? {} : { note: panel.note }),
+				...(panel.recordingStatus === undefined
+					? {}
+					: { recordingStatus: panel.recordingStatus }),
+				...(panel.recordingId === undefined
+					? {}
+					: { recordingId: panel.recordingId }),
+				...(panel.recordingError === undefined
+					? {}
+					: { recordingError: panel.recordingError }),
+				...(panel.lastRecordingId === undefined
+					? {}
+					: { lastRecordingId: panel.lastRecordingId }),
 				...(panel.metadataRevision === undefined
 					? {}
 					: { metadataRevision: panel.metadataRevision }),
@@ -731,7 +751,7 @@ export interface WorkspaceEvent {
 	readonly revision: number;
 	readonly cursor: string;
 	readonly commandId: ProtocolId;
-	readonly type: WorkspaceCommand['type'];
+	readonly type: WorkspaceCommand['type'] | 'terminal.recording';
 	readonly changedIds: readonly ProtocolId[];
 }
 /** The collections of a workspace state whose members are objects with ids. */
@@ -754,7 +774,7 @@ export interface WorkspaceChangeRecord {
 	readonly fromRevision: number;
 	readonly revision: number;
 	readonly cursor: string;
-	readonly type: WorkspaceCommand['type'];
+	readonly type: WorkspaceCommand['type'] | 'terminal.recording';
 	readonly changed: {
 		readonly [K in WorkspaceCollection]?: Readonly<
 			Record<ProtocolId, WorkspaceState[K][string]>
@@ -1093,6 +1113,30 @@ export function validateWorkspace(state: WorkspaceState): void {
 			throw new TypeError('panel worktree move choice is invalid');
 		if (panel.type === 'terminal') {
 			if (panel.note !== undefined) assertPanelNote(panel.note);
+			if (
+				panel.recordingStatus !== undefined &&
+				panel.recordingStatus !== 'recording' &&
+				panel.recordingStatus !== 'failed'
+			)
+				throw new TypeError('terminal recording status is invalid');
+			if (
+				(panel.recordingStatus === 'recording') !==
+				(panel.recordingId !== undefined)
+			)
+				throw new TypeError('terminal recording identity is invalid');
+			for (const id of [panel.recordingId, panel.lastRecordingId])
+				if (
+					id !== undefined &&
+					(typeof id !== 'string' || !RECORDING_ID_PATTERN.test(id))
+				)
+					throw new TypeError('terminal recording identity is invalid');
+			if (
+				panel.recordingError !== undefined &&
+				(panel.recordingStatus !== 'failed' ||
+					typeof panel.recordingError !== 'string' ||
+					panel.recordingError.length > 256)
+			)
+				throw new TypeError('terminal recording error is invalid');
 			for (const source of [panel.defaultTitle, panel.namedTitle])
 				if (source !== undefined) boundedName(source);
 			if (panel.defaultTitle !== undefined && panel.title !== shownTitle(panel))
@@ -1955,8 +1999,49 @@ export function untrackedTerminalSessionIds(
 	return ids;
 }
 
+function hasRecordingFields(panel: object): boolean {
+	return (
+		'recordingStatus' in panel ||
+		'recordingId' in panel ||
+		'recordingError' in panel ||
+		'lastRecordingId' in panel
+	);
+}
+
+function withRecordingState(
+	panel: TerminalPanel,
+	state: RecordingState | undefined,
+): TerminalPanel {
+	const {
+		recordingStatus: _status,
+		recordingId: _id,
+		recordingError: _error,
+		...rest
+	} = panel;
+	if (state?.status === 'recording' && state.recordingId !== null)
+		return {
+			...rest,
+			recordingStatus: 'recording',
+			recordingId: state.recordingId,
+		};
+	if (state?.status === 'failed')
+		return {
+			...rest,
+			recordingStatus: 'failed',
+			...(state.errorMessage === null
+				? {}
+				: { recordingError: state.errorMessage }),
+		};
+	if (state?.status === 'idle' && state.recordingId !== null)
+		return { ...rest, lastRecordingId: state.recordingId };
+	return rest;
+}
+
 export class WorkspaceStore {
 	private current: WorkspaceState;
+	private readRecordingState:
+		| ((sessionId: string) => RecordingState)
+		| undefined;
 	private readonly outcomes = new Map<ProtocolId, WorkspaceApplyOutcome>();
 	private readonly history: CommittedChange[] = [];
 	private historyBytes = 0;
@@ -2065,7 +2150,7 @@ export class WorkspaceStore {
 	private install(
 		next: MutableWorkspaceState,
 		commandId: ProtocolId,
-		type: WorkspaceCommand['type'],
+		type: WorkspaceEvent['type'],
 		changedIds: readonly ProtocolId[],
 	): CommittedChange {
 		const fromRevision = this.current.revision;
@@ -2174,6 +2259,14 @@ export class WorkspaceStore {
 			event,
 		};
 		this.remember(envelope.commandId, outcome);
+		this.notifyChange(event, record);
+		return this.replay(outcome);
+	}
+
+	private notifyChange(
+		event: WorkspaceEvent,
+		record: WorkspaceChangeRecord,
+	): void {
 		for (const listener of this.listeners) {
 			try {
 				listener(event, record);
@@ -2181,7 +2274,46 @@ export class WorkspaceStore {
 				/* observers cannot roll back a committed command */
 			}
 		}
-		return this.replay(outcome);
+	}
+
+	/** Seed new panels from the recorder in their first committed revision. */
+	setRecordingStateReader(
+		reader: ((sessionId: string) => RecordingState) | undefined,
+	): void {
+		this.readRecordingState = reader;
+	}
+
+	/** Commit one server-owned recording transition for the exact session. */
+	updateRecordingState(state: RecordingState): boolean {
+		const session = this.current.terminalSessions[state.sessionId];
+		if (session === undefined) return false;
+		const panels = this.current.projects[session.projectId]?.panelIds ?? [];
+		const updates: TerminalPanel[] = [];
+		for (const id of panels) {
+			const panel = this.current.panels[id];
+			if (panel?.type !== 'terminal' || panel.sessionId !== session.id)
+				continue;
+			const next = withRecordingState(panel, state);
+			if (
+				next.recordingStatus !== panel.recordingStatus ||
+				next.recordingId !== panel.recordingId ||
+				next.recordingError !== panel.recordingError ||
+				next.lastRecordingId !== panel.lastRecordingId
+			)
+				updates.push(next);
+		}
+		if (updates.length === 0) return false;
+		const next = clone(this.current) as MutableWorkspaceState;
+		for (const panel of updates) next.panels[panel.id] = panel;
+		validateWorkspace(next);
+		const { event, record } = this.install(
+			next,
+			`recording-state:${this.current.revision + 1}`,
+			'terminal.recording',
+			updates.map((panel) => panel.id),
+		);
+		this.notifyChange(event, record);
+		return true;
 	}
 
 	markInterruptedSessions(at = Date.now()): WorkspaceState {
@@ -2196,6 +2328,12 @@ export class WorkspaceStore {
 				};
 				changedIds.push(id);
 			}
+		for (const [id, panel] of Object.entries(next.panels)) {
+			if (panel.type !== 'terminal' || panel.recordingStatus === undefined)
+				continue;
+			next.panels[id] = withRecordingState(panel, undefined);
+			changedIds.push(id);
+		}
 		if (changedIds.length === 0) return this.current;
 		validateWorkspace(next);
 		this.install(next, 'system:restart', 'terminal.markInterrupted', changedIds);
@@ -2652,6 +2790,8 @@ export class WorkspaceStore {
 			}
 			case 'panel.create': {
 				const panel = command.panel;
+				if (hasRecordingFields(panel))
+					throw new Error('panel recording state is server-assigned');
 				assertId(panel.id, 'panelId');
 				if (state.panels[panel.id] !== undefined)
 					throw new Error('panel already exists');
@@ -2671,7 +2811,10 @@ export class WorkspaceStore {
 				state.panels[panel.id] =
 					created.type === 'terminal'
 						? withTitleSources(
-								created,
+								withRecordingState(
+									created,
+									this.readRecordingState?.(created.sessionId),
+								),
 								terminalTitlesAtCreation(state, project.id, panel.title),
 							)
 						: created;
@@ -2836,6 +2979,10 @@ export class WorkspaceStore {
 					'type' in patch
 				)
 					throw new Error('panel ownership/type is immutable');
+				if ('sessionId' in patch || hasRecordingFields(patch))
+					throw new Error(
+						'panel session and recording state are server-assigned',
+					);
 				if ('metadataRevision' in patch)
 					throw new Error('panel metadata revision is server-assigned');
 				if (
@@ -2966,11 +3113,9 @@ export class WorkspaceStore {
 				const targetIds = [...target.panelIds];
 				targetIds.splice(indexAt(command.index, targetIds.length), 0, panel.id);
 				state.folders[target.id] = withFolderPanels(target, targetIds, panel.id);
-				state.panels[panel.id] = {
-					...panel,
-					projectId: to.id,
-					folderId: target.id,
-				} as WorkspacePanel;
+				const moving = { ...panel, projectId: to.id, folderId: target.id };
+				if (moving.type === 'terminal') delete moving.lastRecordingId;
+				state.panels[panel.id] = moving;
 				syncProject(state, from.id);
 				syncProject(state, to.id, panel.id);
 				changed.push(panel.folderId, target.id);
@@ -3069,7 +3214,10 @@ export class WorkspaceStore {
 						command.defaultTitle,
 					),
 				);
-				state.panels[panel.id] = panel;
+				state.panels[panel.id] = withRecordingState(
+					panel,
+					this.readRecordingState?.(panel.sessionId),
+				);
 				state.folders[folder.id] = withFolderPanels(
 					folder,
 					[...folder.panelIds, panel.id],

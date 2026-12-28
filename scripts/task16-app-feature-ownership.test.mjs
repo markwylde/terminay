@@ -268,10 +268,7 @@ test('the recording controller owns terminal recording lifecycle', () => {
 		terminalRecordingController,
 		/const stopRecordingForSession = useCallback/,
 	);
-	assert.match(
-		terminalRecordingController,
-		/const hydrateRecordingStateForSession = useCallback/,
-	);
+	assert.match(app, /terminalRecordingParameters\(canonical\)/);
 	assert.doesNotMatch(
 		terminalRecordingController,
 		/legacyClient|onStateChanged/,

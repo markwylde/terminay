@@ -275,9 +275,10 @@ export interface RecordingRevealResult {
 
 export interface RecordingAdapterOptions {
 	readonly serverId: string;
-	/** Resolve the canonical terminal owner before starting capture. A supplied
-	 * resolver fails closed for unknown or cross-project session ids. */
+	/** Canonical owner of a terminal, including ended terminals that still have a tab. */
 	readonly resolveSessionProject?: (sessionId: string) => string | undefined;
+	/** Whether that session has a live terminal that can start capture. */
+	readonly isSessionRunning?: (sessionId: string) => boolean;
 	/** Optional project ACL. A missing callback means server-wide authorization. */
 	readonly authorizeProject?: (
 		authorization: RecordingAuthorization,

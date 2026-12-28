@@ -128,6 +128,7 @@ export class RecordingService {
 		| undefined;
 	private inputSettings: RecordingInputSettings | undefined;
 	private readonly stateListeners = new Set<RecordingStateListener>();
+	private readonly lifecycleListeners = new Set<RecordingStateListener>();
 	private readonly options: {
 		readonly serverId: string;
 		readonly captureInput?: boolean | (() => boolean);
@@ -199,6 +200,14 @@ export class RecordingService {
 		this.stateListeners.add(listener);
 		return () => {
 			this.stateListeners.delete(listener);
+		};
+	}
+
+	/** Observe capture start, end and failure without subscribing to PTY progress. */
+	subscribeLifecycle(listener: RecordingStateListener): () => void {
+		this.lifecycleListeners.add(listener);
+		return () => {
+			this.lifecycleListeners.delete(listener);
 		};
 	}
 
@@ -389,7 +398,7 @@ export class RecordingService {
 				errorMessage: errorMessage(error),
 			};
 			this.failed.set(sessionId, state);
-			this.emitStateValue(state);
+			this.emitLifecycle(state);
 			return state;
 		}
 		const initialSize = this.castSize(entry.castPath);
@@ -431,8 +440,9 @@ export class RecordingService {
 		};
 		this.active.set(sessionId, active);
 		this.terminalMetadata.set(sessionId, { ...merged, cols, rows });
-		this.emitState(active);
-		return this.toState(active);
+		const state = this.toState(active);
+		this.emitLifecycle(state);
+		return state;
 	}
 
 	/** Automatic policy is evaluated only at PTY creation, never for existing sessions. */
@@ -679,8 +689,12 @@ export class RecordingService {
 			return this.markFailed(active);
 		}
 		this.active.delete(sessionId);
-		this.emitState(active, lifecycle === 'failed' ? 'failed' : 'idle');
-		return this.toState(active, lifecycle === 'failed' ? 'failed' : 'idle');
+		const state = this.toState(
+			active,
+			lifecycle === 'failed' ? 'failed' : 'idle',
+		);
+		this.emitLifecycle(state);
+		return state;
 	}
 
 	stop(sessionId: string): RecordingState {
@@ -1020,7 +1034,7 @@ export class RecordingService {
 		}
 		this.active.delete(active.sessionId);
 		this.failed.set(active.sessionId, state);
-		this.emitState(active, 'failed');
+		this.emitLifecycle(state);
 		return state;
 	}
 
@@ -1176,14 +1190,20 @@ export class RecordingService {
 		};
 	}
 
-	private emitState(
-		active: ActiveRecording,
-		status: RecordingState['status'] = 'recording',
-	): void {
-		this.emitStateValue(this.toState(active, status));
+	private emitState(active: ActiveRecording): void {
+		this.notifyState(this.stateListeners, this.toState(active));
 	}
-	private emitStateValue(state: RecordingState): void {
-		for (const listener of [...this.stateListeners]) {
+
+	private emitLifecycle(state: RecordingState): void {
+		this.notifyState(this.lifecycleListeners, state);
+		this.notifyState(this.stateListeners, state);
+	}
+
+	private notifyState(
+		listeners: ReadonlySet<RecordingStateListener>,
+		state: RecordingState,
+	): void {
+		for (const listener of [...listeners]) {
 			try {
 				listener(state);
 			} catch {
@@ -1191,6 +1211,7 @@ export class RecordingService {
 			}
 		}
 	}
+
 	private toState(
 		active: ActiveRecording,
 		status: RecordingState['status'] = active.metadata.recordingState ===

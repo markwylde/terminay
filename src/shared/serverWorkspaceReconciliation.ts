@@ -19,6 +19,10 @@ export type ServerWorkspacePanel = Readonly<{
 	 * it creates; absent means it may move. */
 	movesToCreatedWorktree?: boolean;
 	sessionId?: string;
+	recordingStatus?: 'recording' | 'failed';
+	recordingId?: string;
+	recordingError?: string;
+	lastRecordingId?: string;
 	cwd?: string;
 	path?: string;
 	/** A terminal's server-owned note. Absent means the terminal has none. */
@@ -427,6 +431,7 @@ export function parseServerWorkspaceSnapshot(
 			(panel.emoji !== undefined && typeof panel.emoji !== 'string') ||
 			(panel.color !== undefined && typeof panel.color !== 'string') ||
 			(panel.note !== undefined && typeof panel.note !== 'string') ||
+			!validRecordingFields(panel) ||
 			(panel.inheritsProjectColor !== undefined &&
 				typeof panel.inheritsProjectColor !== 'boolean') ||
 			(panel.activityIndicatorsEnabled !== undefined &&
@@ -452,6 +457,39 @@ export function parseServerWorkspaceSnapshot(
 			throw new Error('The server returned an invalid terminal session.');
 	}
 	return snapshot;
+}
+
+function validRecordingFields(panel: ServerWorkspacePanel): boolean {
+	const {
+		type,
+		recordingStatus,
+		recordingId,
+		recordingError,
+		lastRecordingId,
+	} = panel;
+	if (type !== 'terminal')
+		return (
+			recordingStatus === undefined &&
+			recordingId === undefined &&
+			recordingError === undefined &&
+			lastRecordingId === undefined
+		);
+	return (
+		(recordingStatus === undefined ||
+			recordingStatus === 'recording' ||
+			recordingStatus === 'failed') &&
+		(recordingStatus === 'recording') === (recordingId !== undefined) &&
+		(recordingError === undefined ||
+			(recordingStatus === 'failed' &&
+				typeof recordingError === 'string' &&
+				recordingError.length <= 256)) &&
+		[recordingId, lastRecordingId].every(
+			(id) =>
+				id === undefined ||
+				(typeof id === 'string' &&
+					/^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/.test(id)),
+		)
+	);
 }
 
 export function parseServerWorkspaceDelta(
