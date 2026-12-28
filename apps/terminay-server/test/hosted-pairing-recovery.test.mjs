@@ -52,6 +52,7 @@ test('a server starting while signaling is unreachable stays up and registers', 
 	);
 });
 
+// @covers remote-access: Hosted signaling recovers without a restart
 test('a re-registration the relay never answers is given up and tried again', async (t) => {
 	const { state } = await startHost(t, {
 		signalingRegisterTimeoutMs: 200,
@@ -73,6 +74,7 @@ test('a re-registration the relay never answers is given up and tried again', as
 	);
 });
 
+// @covers remote-access: Hosted signaling recovers without a restart
 test('a signaling socket whose path has died is replaced', async (t) => {
 	const { state } = await startHost(
 		t,
@@ -86,6 +88,7 @@ test('a signaling socket whose path has died is replaced', async (t) => {
 	);
 });
 
+// @covers remote-access: Hosted signaling recovers without a restart
 test('repeated failures leave one retry loop, which stops once registered', async (t) => {
 	const { host, state } = await startHost(t, { signalingRetryMs: 100 });
 	state.relay = 'reject';
@@ -208,6 +211,7 @@ test('a refused startup registration still fails exposure', async (t) => {
 	);
 });
 
+// @covers remote-access: Hosted signaling recovers without a restart
 test('the reconnect host keeps one retry loop with a failure class', async (t) => {
 	const diagnostics = [];
 	let changed = () => {};
@@ -241,6 +245,7 @@ test('the reconnect host keeps one retry loop with a failure class', async (t) =
 	assert.doesNotMatch(JSON.stringify(failure), /Unavailable/u);
 });
 
+// @covers remote-access: Hosted signaling recovers without a restart
 test('stopping exposure during an outage ends the retries', async (t) => {
 	const { host, state } = await startHost(t, { signalingRetryMs: 100 });
 	state.relay = 'reject';
@@ -257,6 +262,7 @@ test('stopping exposure during an outage ends the retries', async (t) => {
 	assert.equal(count(state, 'device-host-ready'), stopped);
 });
 
+// @covers remote-access: Hosted signaling recovers without a restart
 test('a live peer stays connected through a signaling outage', async (t) => {
 	const context = await startHost(t, { signalingRetryMs: 100 });
 	const { exposure, state } = context;
