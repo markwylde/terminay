@@ -162,6 +162,8 @@ interface ActiveRun {
 	macroRunId?: string;
 	stopRequested: boolean;
 	timedOut: boolean;
+	/** Why the start failed, for a run that ends when its process exits. */
+	failure?: string;
 	timer?: unknown;
 }
 
@@ -410,7 +412,6 @@ export class AutomationExecutor implements AutomationRunController {
 		const identity = this.options.terminal.allocateIdentity(spaceId);
 		const sessionId = identity.sessionId;
 		let exited: Promise<Extract<TerminalEvent, { type: 'exit' }>>;
-		let recordingId: string | undefined;
 		try {
 			const resolved = await this.options.resolveLaunch({
 				identity,
@@ -432,7 +433,7 @@ export class AutomationExecutor implements AutomationRunController {
 			);
 			// Tag before spawn so the terminal's very first events are dropped.
 			this.markRunTerminal(sessionId);
-			recordingId = this.startRecording(run, sessionId, launch);
+			const recordingId = this.startRecording(run, sessionId, launch);
 			exited = new Promise((resolve) => this.exitWaiters.set(sessionId, resolve));
 			try {
 				await this.options.terminal.createResolvedSession(launch);
@@ -445,6 +446,7 @@ export class AutomationExecutor implements AutomationRunController {
 				throw error;
 			}
 			run.sessionId = sessionId;
+			if (recordingId !== undefined) run.entry = { ...run.entry, recordingId };
 			const created = this.options.workspaceOperations.applyHostCommand(
 				`auto-run:${sessionId}`.slice(0, 128),
 				{
@@ -495,40 +497,30 @@ export class AutomationExecutor implements AutomationRunController {
 				// The normal terminal close path; its exit ends the run.
 				void this.options.terminal.kill(sessionId).catch(() => undefined);
 			}, action.maxDurationSeconds * 1000);
-			await this.update(run, {
-				sessionId,
-				...(recordingId === undefined ? {} : { recordingId }),
-			});
+			// A command that exits during the write is past its limit's reach.
+			void exited.then(() => this.clearRunTimer(run));
+			run.entry = { ...run.entry, sessionId };
+			await this.update(run, {});
 		} catch (error) {
+			const reason = failureReason(
+				error,
+				'the run terminal could not be started',
+			);
 			if (run.sessionId === undefined) {
 				this.exitWaiters.delete(sessionId);
 				this.unmarkRunTerminal(sessionId);
-			} else {
-				// No command outlives its failed run. Its terminal stays marked,
-				// and on show, until the process has actually exited.
-				const keep = automation.settings.keepTerminalAfterRun;
-				void exited!.then(() => this.releaseRunTerminal(sessionId, keep));
-				if (
-					keep &&
-					this.options.workspace.state.panels[panelIdFor(sessionId)] !== undefined
-				)
-					run.entry = {
-						...run.entry,
-						sessionId,
-						...(recordingId === undefined ? {} : { recordingId }),
-					};
-				await this.options.terminal.kill(sessionId).catch(() => undefined);
+				return this.complete(run, {
+					outcome: run.stopRequested ? 'stopped' : 'failed',
+					reason,
+				});
 			}
-			return this.complete(run, {
-				outcome: run.timedOut
-					? 'timedOut'
-					: run.stopRequested
-						? 'stopped'
-						: 'failed',
-				reason: failureReason(error, 'the run terminal could not be started'),
-			});
+			// The command is running: close its terminal, and let its exit end
+			// the run, so it stays counted and stoppable until then.
+			run.failure = reason;
+			await this.options.terminal.kill(sessionId).catch(() => undefined);
 		}
-		void exited
+		// Assigned before the spawn, which is what sets `run.sessionId`.
+		void exited!
 			.then((event) => this.commandExited(run, sessionId, event))
 			.catch(() => undefined);
 		return run.entry;
@@ -543,12 +535,15 @@ export class AutomationExecutor implements AutomationRunController {
 		const outputTail = await this.captureOutputTail(sessionId).catch(
 			() => undefined,
 		);
-		const keep = run.automation.settings.keepTerminalAfterRun;
+		// A terminal that never got its panel cannot be kept.
+		const keep =
+			run.automation.settings.keepTerminalAfterRun &&
+			this.options.workspace.state.panels[panelIdFor(sessionId)] !== undefined;
 		const outcome: AutomationRunOutcome = run.timedOut
 			? 'timedOut'
 			: run.stopRequested
 				? 'stopped'
-				: event.exitCode === 0
+				: event.exitCode === 0 && run.failure === undefined
 					? 'succeeded'
 					: 'failed';
 		this.releaseRunTerminal(sessionId, keep);
@@ -565,7 +560,7 @@ export class AutomationExecutor implements AutomationRunController {
 				: outcome === 'stopped'
 					? { reason: 'stopped by a user' }
 					: outcome === 'failed'
-						? { reason: `exited with code ${event.exitCode}` }
+						? { reason: run.failure ?? `exited with code ${event.exitCode}` }
 						: {}),
 		});
 	}

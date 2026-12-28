@@ -221,6 +221,7 @@ function manualTimers() {
       return timer;
     },
     clearTimer: (timer) => pending.delete(timer),
+    count: () => pending.size,
     /** Run the one pending timer due after `ms`, as though that much time had passed. */
     fire(ms) {
       const due = [...pending].filter((timer) => timer.ms === ms);
@@ -728,6 +729,11 @@ test("a failed finishing write does not leave a run counted in progress, so the 
   await finished(runLog, next.runId);
 });
 
+/** Settles once `check` holds. */
+async function until(check) {
+  while (!check()) await new Promise((resolve) => setImmediate(resolve));
+}
+
 /** Whether `promise` settles within five seconds. */
 function settlesSoon(promise) {
   let timer;
@@ -762,11 +768,12 @@ for (const keepTerminalAfterRun of [false, true]) {
       action: { kind: "runCommand", command: "sleep 600", maxDurationSeconds: 60 },
       settings: { keepTerminalAfterRun, recordSession: false, cooldownSeconds: 0 },
     });
-    const entry = await h.executor.start({ automation, startedBy: "trigger", firedAt: Date.now() });
-    assert.equal(entry.outcome, "failed");
-    assert.match(entry.reason, /ENOSPC/);
+    const started = await h.executor.start({ automation, startedBy: "trigger", firedAt: Date.now() });
     const sessionId = h.marks[0][1];
     assert.ok(await settlesSoon(h.exitedSession(sessionId)), "the failed run's process is still running");
+    const entry = await finished(h.runLog, started.runId);
+    assert.equal(entry.outcome, "failed");
+    assert.match(entry.reason, /ENOSPC/);
     assert.equal(h.executor.isRunning(automation.id), false);
     const panels = Object.values(h.workspace.state.panels).filter((panel) => panel.sessionId === sessionId);
     assert.equal(panels.length, keepTerminalAfterRun ? 1 : 0);
@@ -775,43 +782,69 @@ for (const keepTerminalAfterRun of [false, true]) {
   });
 }
 
+/** A terminal service whose kill the process ignores until `obey()`. */
+function ignoringKills(terminal) {
+  const kill = terminal.kill.bind(terminal);
+  const ignored = [];
+  terminal.kill = async (...args) => { ignored.push(args); };
+  return { ignored, obey: () => { terminal.kill = kill; } };
+}
+
 // @covers automations: Run command action
 test("a run is stopped and closed when the disk stays full", { skip: !posix, timeout: 20_000 }, async (t) => {
-  // The finishing write fails too.
-  const h = await harness(t, { backend: faultyBackend({ failing: [2, 3] }) });
+  // Every write after the first fails, the finishing one included.
+  const h = await harness(t, { backend: faultyBackend({ failing: [2, 3, 4, 5] }) });
   const automation = definition({ action: { kind: "runCommand", command: "sleep 600", maxDurationSeconds: 60 } });
-  await assert.rejects(h.executor.start({ automation, startedBy: "trigger", firedAt: Date.now() }), /ENOSPC/);
+  await h.executor.start({ automation, startedBy: "trigger", firedAt: Date.now() });
   const sessionId = h.marks[0][1];
   assert.ok(await settlesSoon(h.exitedSession(sessionId)), "the failed run's process is still running");
-  assert.equal(h.executor.isRunning(automation.id), false);
+  assert.ok(await settlesSoon(until(() => !h.executor.isRunning(automation.id))), "the run is still in progress");
   assert.equal(Object.values(h.workspace.state.panels).some((panel) => panel.sessionId === sessionId), false);
   assert.equal(h.executor.isRunTerminal(sessionId), false);
 });
 
 // @covers automations: Run command action
-test("a run whose terminal gets no panel is stopped and keeps no session link", { skip: !posix, timeout: 20_000 }, async (t) => {
-  let workspaceOperations;
-  const h = await harness(t, {
-    workspaceOperations: {
-      ensureAutomationSpace: (home) => workspaceOperations.ensureAutomationSpace(home),
-      applyHostCommand: (id, command) =>
-        command.type === "terminal.createPanel" ? { ok: false } : workspaceOperations.applyHostCommand(id, command),
-    },
-  });
-  workspaceOperations = h.workspaceOperations;
-  const entry = await h.executor.start({
-    automation: definition({
-      action: { kind: "runCommand", command: "sleep 600", maxDurationSeconds: 60 },
-      settings: { keepTerminalAfterRun: true, recordSession: false, cooldownSeconds: 0 },
-    }),
-    startedBy: "user",
-    firedAt: Date.now(),
-  });
-  assert.equal(entry.outcome, "failed");
-  assert.equal(entry.sessionId, undefined);
-  assert.ok(await settlesSoon(h.exitedSession(h.marks[0][1])), "the failed run's process is still running");
-  assert.equal(h.executor.isRunTerminal(h.marks[0][1]), false);
+test("a failed run stays in progress and stoppable until its process exits", { skip: !posix, timeout: 20_000 }, async (t) => {
+  const h = await harness(t, { backend: faultyBackend({ failing: [2] }) });
+  const kills = ignoringKills(h.terminal);
+  t.after(() => kills.obey());
+  const automation = definition({ action: { kind: "runCommand", command: "sleep 600", maxDurationSeconds: 60 } });
+  const started = await h.executor.start({ automation, startedBy: "trigger", firedAt: Date.now() });
+  assert.equal(kills.ignored.length, 1);
+  assert.equal(h.executor.isRunning(automation.id), true);
+  const second = await h.executor.start({ automation, startedBy: "trigger", firedAt: Date.now() });
+  assert.equal(second.skipReason, "previousRunStillRunning");
+  kills.obey();
+  assert.equal(await h.executor.stop(started.runId), true);
+  assert.equal((await finished(h.runLog, started.runId)).outcome, "stopped");
 });
+
+// @covers automations: Run command action
+for (const command of ["sleep 600", "true"]) {
+  test(`a run whose terminal gets no panel keeps no terminal (${command})`, { skip: !posix, timeout: 20_000 }, async (t) => {
+    let workspaceOperations;
+    const h = await harness(t, {
+      workspaceOperations: {
+        ensureAutomationSpace: (home) => workspaceOperations.ensureAutomationSpace(home),
+        applyHostCommand: (id, hostCommand) =>
+          hostCommand.type === "terminal.createPanel" ? { ok: false } : workspaceOperations.applyHostCommand(id, hostCommand),
+      },
+    });
+    workspaceOperations = h.workspaceOperations;
+    const started = await h.executor.start({
+      automation: definition({
+        action: { kind: "runCommand", command, maxDurationSeconds: 60 },
+        settings: { keepTerminalAfterRun: true, recordSession: false, cooldownSeconds: 0 },
+      }),
+      startedBy: "user",
+      firedAt: Date.now(),
+    });
+    const entry = await finished(h.runLog, started.runId);
+    assert.equal(entry.outcome, "failed");
+    assert.equal(entry.sessionId, undefined);
+    assert.equal(h.executor.isRunTerminal(h.marks[0][1]), false);
+  });
+}
 
 // @covers automations: Run command action
 test("the max-duration limit applies while the run log write after spawn is still pending", { skip: !posix, timeout: 20_000 }, async (t) => {
@@ -838,6 +871,27 @@ test("the max-duration limit applies while the run log write after spawn is stil
   const done = await finished(h.runLog, (await started).runId);
   assert.equal(done.outcome, "timedOut");
   assert.equal(h.executor.isRunning("auto-1"), false);
+});
+
+// @covers automations: Run command action
+test("a command that exits during a slow log write is not timed out", { skip: !posix, timeout: 20_000 }, async (t) => {
+  let release;
+  const released = new Promise((resolve) => { release = resolve; });
+  const timers = manualTimers();
+  let armed;
+  const timerArmed = new Promise((resolve) => { armed = resolve; });
+  const h = await harness(t, {
+    backend: faultyBackend({ hold: { commit: 2, released } }),
+    setTimer: (callback, ms) => { armed(); return timers.setTimer(callback, ms); },
+    clearTimer: timers.clearTimer,
+  });
+  t.after(() => release());
+  const started = h.executor.start({ automation: definition(), startedBy: "user", firedAt: Date.now() });
+  await timerArmed;
+  await h.exitedSession(h.marks[0][1]);
+  assert.ok(await settlesSoon(until(() => timers.count() === 0)), "the limit is still armed for an exited command");
+  release();
+  assert.equal((await finished(h.runLog, (await started).runId)).outcome, "succeeded");
 });
 
 test("the server-wide limit of 8 runs skips over-limit runs; scheduled runs never overlap", { skip: !posix }, async (t) => {

@@ -19,20 +19,18 @@ scheduler's handling of failed writes.
 
 ## Decisions
 
-- **One cleanup path.** The catch kills the session whenever it was created, and
-  the panel-creation failure relies on it. A kill at each failing step was
-  rejected: a new step would be able to miss it.
-- **Kill before completing the run.** Completing writes the log again, which can
-  throw on the same full disk. The kill is a signal, as for any terminal close;
-  it does not wait for the exit.
-- **Release the terminal on exit, not on kill.** The panel closes (unless kept)
-  and the run-terminal mark drops once the process has exited, so a running
-  terminal stays on show (ADR-0071) and its dying output fires no triggers. This
-  does not depend on the log write succeeding.
-- **Link only a panel that exists.** A kept terminal keeps its session and
-  recording links; a failed panel creation leaves neither.
-- **Arm the timer before the write.** `complete()` already clears it. The
-  outcome is `timedOut` or `stopped` when that is what ended the command.
+- **The catch only closes the terminal; the exit ends the run.** A failed start
+  whose command was spawned records why, kills the session and lets the normal
+  exit path finish it as failed. The run stays in progress and stoppable until
+  the process is gone, so no second copy starts beside a command that ignores
+  the close signal, and its output tail and recording link are kept. Completing
+  in the catch was rejected: the kill is only a signal. `start()` therefore
+  returns the run while it is still in progress.
+- **The mark and panel are released on exit,** by the same path as any run, so a
+  running terminal stays on show (ADR-0071) and fires no triggers.
+- **A terminal that never got its panel is never kept or linked.**
+- **Arm the timer before the write,** and clear it as soon as the command exits,
+  so a slow write cannot turn a finished command into a timed-out one.
   Bounding a write that never returns is out of scope: the command is stopped
   at its limit, but the run stays in progress until the write settles.
 

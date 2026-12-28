@@ -17,7 +17,7 @@ A run-command action SHALL run a user-given command line in a new terminal in th
 #### Scenario: Run log cannot be written
 
 - **WHEN** writing the run log fails just after a run's terminal started, such as on a full disk, even if later writes fail too
-- **THEN** the command is stopped, the run ends as failed, and the automation has no run in progress
+- **THEN** the command is stopped, and once its process exits the run ends as failed and the automation has no run in progress
 
 #### Scenario: Terminal of a failed start
 
@@ -33,3 +33,13 @@ A run-command action SHALL run a user-given command line in a new terminal in th
 
 - **WHEN** a run's maximum duration elapses while the run log write after its start is still pending
 - **THEN** the command is stopped, and the run is logged as timed out once the write completes
+
+#### Scenario: Command ignores the close
+
+- **WHEN** a failed start's command does not exit when its terminal is closed
+- **THEN** the run stays in progress, can be stopped, and no scheduled run starts beside it
+
+#### Scenario: Command exits during a slow write
+
+- **WHEN** a command exits successfully within its maximum duration while the run log write is pending past it
+- **THEN** the run is logged as succeeded

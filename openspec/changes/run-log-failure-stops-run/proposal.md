@@ -10,8 +10,8 @@ terminal session is never killed.
 
 ## What Changes
 
-- A run whose start fails after its terminal was created has that terminal's
-  process stopped before the run is logged as finished.
+- A run whose start fails after its terminal was created has that terminal
+  closed, and stays in progress until the process exits, then ends as failed.
 - The maximum-duration timer is set before the run log write, so a slow write
   cannot leave the command without a limit.
 - This covers both run-terminal actions, run command and prompt agent.
