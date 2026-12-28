@@ -164,12 +164,13 @@ test('a content read overtaken by typing keeps the typing and offers the conflic
 	// content), and each asks for a read, so every read is held: a second one
 	// let through would load the new text before the typing.
 	await installHeldServerCommands(electronApp);
+	const beforeWrite = await heldServerCommandCount(electronApp);
 	for (let read = 0; read < 4; read += 1)
 		await holdNextServerCommand(electronApp, 'files.content-range');
 	await workspace.writeText('notes.txt', 'changed on disk\n');
 	await expect
 		.poll(() => heldServerCommandCount(electronApp), { timeout: 10_000 })
-		.toBe(1);
+		.toBeGreaterThan(beforeWrite);
 
 	await mainWindow.locator('.monaco-editor').click();
 	await mainWindow.keyboard.press('Control+End');

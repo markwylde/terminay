@@ -5772,6 +5772,9 @@ test('an open thread shows actions as they are recorded and folded, and counts t
 			{ width, height: 820 },
 		);
 		try {
+			// The module can still be loading when open returns. Wait for m1
+			// before recording an action in its thread.
+			await page.getByText('Watch it', { exact: true }).first().waitFor();
 			const id = await page.evaluate((b) => window.__botActs(b, 'm1'), BIRD);
 			const bar = page.locator('[data-terminay-bot-thread-actions="1"]');
 			await bar.click();
