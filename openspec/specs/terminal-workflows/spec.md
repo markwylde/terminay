@@ -71,6 +71,16 @@ Workflow templates and their categories SHALL be server-owned, revisioned state 
 - **WHEN** the server restarts
 - **THEN** every saved template, its order, and the category order are unchanged
 
+#### Scenario: An initial read completes after a save
+
+- **WHEN** an initial read finishes after a save commits a newer revision, and another save supplies the expected revision from before that commit
+- **THEN** the late read and subsequent reads return the committed templates and revision, the stale save conflicts with that revision, and the stored state is preserved
+
+#### Scenario: A save without an expected revision follows a late initial read
+
+- **WHEN** an initial read completes after a save to a nonempty store, and a second save adds a template without specifying an expected revision
+- **THEN** the second save advances the committed revision and preserves the existing templates
+
 ### Requirement: Workflows library in Settings
 
 Settings SHALL have a **Workflows** category in its Automation group, between Macros and Recording, presented as a list that opens a template's editor in its place, one level at a time like every Settings collection. It SHALL list, create, edit, reorder, and delete only the templates of the server chosen in the Settings server selector, and SHALL NEVER present two servers' templates as one list. Selecting a connection that is unavailable or incompatible SHALL show that connection's state instead of templates. The list SHALL group templates by category in category order, followed by templates with no category, and SHALL show each template's step count and mark templates whose changes could not be saved. It SHALL offer a filter that matches a template's name, description, category, opening prompt, and step titles and prompts. A server with no templates SHALL show one empty state as the whole section, and New workflow SHALL be in the page header.

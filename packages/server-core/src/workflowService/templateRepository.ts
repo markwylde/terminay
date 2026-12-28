@@ -61,7 +61,8 @@ export class WorkflowTemplateRepository {
 	async load(): Promise<WorkflowTemplateState> {
 		if (this.current !== undefined) return structuredClone(this.current);
 		const raw = await this.backend.load();
-		this.current = normalizeTemplateState(raw);
+		// Another load or command may have populated the cache during this read.
+		this.current ??= normalizeTemplateState(raw);
 		return structuredClone(this.current);
 	}
 
