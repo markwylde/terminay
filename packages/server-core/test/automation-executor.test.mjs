@@ -117,13 +117,13 @@ function definition(overrides = {}) {
   };
 }
 
-async function harness(t, options = {}) {
+async function harness(t, { ptyFactory = processPtyFactory(), ...options } = {}) {
   const home = await realpath(await mkdtemp(join(tmpdir(), "terminay-exec-")));
   const workspace = new WorkspaceStore(createInitialWorkspace(SERVER));
   const viewId = workspace.state.viewOrder[0];
   assert.equal(workspace.apply({ commandId: "p", command: { type: "project.create", projectId: "project-a", viewId, root: home, name: "Alpha" } }).ok, true);
   const workspaceOperations = createWorkspaceOperationRegistry(workspace, {});
-  const terminal = new TerminalService({ serverId: SERVER, ptyFactory: processPtyFactory() });
+  const terminal = new TerminalService({ serverId: SERVER, ptyFactory });
   terminal.onEvent((event) => {
     if (event.type === "exit")
       workspaceOperations.applyHostCommand(`exit:${event.sessionId}`, { type: "terminal.markExited", sessionId: event.sessionId, exitCode: event.exitCode });
@@ -194,7 +194,7 @@ async function harness(t, options = {}) {
     await terminal.shutdown().catch(() => undefined);
     await rm(home, { recursive: true, force: true });
   });
-  return { home, workspace, workspaceOperations, terminal, runLog, audit, executor, marks, inputs, printed, exitedSession };
+  return { home, workspace, workspaceOperations, terminal, runLog, audit, executor, marks, inputs, printed, exitedSession, resolver };
 }
 
 /** Settles with the run's entry once the run log records it finished. */
@@ -376,6 +376,327 @@ test("run command: the max-duration timer closes the terminal and logs timed out
   assert.equal(await h.executor.stop(long.runId), true);
   assert.equal((await finished(h.runLog, long.runId)).outcome, "stopped");
   assert.equal(await h.executor.stop(long.runId), false);
+});
+
+async function stopThroughProtocol(t, h) {
+  const [entry] = h.runLog.list();
+  assert.equal(entry.status, "running");
+  const { runId } = entry;
+  const registry = createAutomationOperationRegistry({
+    serverId: SERVER,
+    repository: new AutomationRepository(memoryBackend()),
+    runLog: h.runLog,
+    eventJournal: new OrderedEventJournal(),
+    controller: h.executor,
+  });
+  t.after(registry.dispose);
+  const result = await registry.operations.commands["automations.stop"]({
+    envelope: { type: "command", commandId: "stop-1", correlationId: "stop-1", operation: "automations.stop", payload: { runId } },
+    body: new Uint8Array(),
+    context: { connectionId: "conn-1", clientId: "editor", authScope: "write", signal: new AbortController().signal },
+  });
+  assert.deepEqual(result, { runId, stopped: true });
+  return runId;
+}
+
+for (const [title, submit] of [
+  ["public Stop during a deferred write prevents Enter and records stopped", true],
+  ["public Stop during the final write keeps delivered text and records stopped", false],
+]) {
+  // @covers automations: Stop prevents pending automation input and launches
+  test(title, { skip: !posix, timeout: 20_000 }, async (t) => {
+    const entered = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    const writes = [];
+    const ptyFactory = processPtyFactory();
+    const spawnPty = ptyFactory.spawn;
+    t.mock.method(ptyFactory, "spawn", (options) => {
+      const pty = spawnPty(options);
+      const write = pty.write;
+      pty.write = async (bytes) => {
+        const text = new TextDecoder().decode(bytes);
+        await write(bytes);
+        writes.push(text);
+        if (text === "continue") {
+          entered.resolve();
+          await release.promise;
+        }
+      };
+      return pty;
+    });
+    const h = await harness(t, { ptyFactory });
+    const subject = await subjectTerminal(h, "agent-stopping");
+    const starting = h.executor.start({
+      automation: definition({
+        trigger: { kind: "event", event: "agent.needsInput" },
+        action: { kind: "writeText", text: "continue", submit },
+      }),
+      startedBy: "trigger", firedAt: 1, event: "agent.needsInput", subject,
+    });
+    await entered.promise;
+    let runId;
+    try {
+      assert.deepEqual(writes, ["continue"]);
+      runId = await stopThroughProtocol(t, h);
+    } finally {
+      release.resolve();
+      await starting;
+    }
+    const done = await finished(h.runLog, runId);
+    assert.deepEqual({ writes, outcome: done.outcome }, { writes: ["continue"], outcome: "stopped" });
+  });
+}
+
+// @covers automations: Stop prevents pending automation input and launches
+test("public Stop during a deferred launch prevents a spawn and records stopped", { skip: !posix, timeout: 20_000 }, async (t) => {
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const ptyFactory = processPtyFactory();
+  const spawnPty = t.mock.method(ptyFactory, "spawn");
+  const h = await harness(t, {
+    ptyFactory,
+    homeDirectory: async () => {
+      entered.resolve();
+      await release.promise;
+      return h.home;
+    },
+  });
+  const starting = h.executor.start({ automation: definition(), startedBy: "trigger", firedAt: 1 });
+  await entered.promise;
+  let runId;
+  try {
+    assert.equal(spawnPty.mock.callCount(), 0);
+    runId = await stopThroughProtocol(t, h);
+  } finally {
+    release.resolve();
+    await starting;
+  }
+  const done = await finished(h.runLog, runId);
+  assert.deepEqual(
+    { spawns: spawnPty.mock.callCount(), outcome: done.outcome },
+    { spawns: 0, outcome: "stopped" },
+  );
+});
+
+// @covers automations: Stop prevents pending automation input and launches
+test("public Stop while resolving a Prompt agent launch leaves no process or panel", { skip: !posix, timeout: 20_000 }, async (t) => {
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const h = await harness(t);
+  const resolve = h.resolver.resolve.bind(h.resolver);
+  t.mock.method(h.resolver, "resolve", async (intent) => {
+    entered.resolve();
+    await release.promise;
+    return resolve(intent);
+  });
+  const starting = h.executor.start({
+    automation: definition({ action: { kind: "promptAgent", command: "true", prompt: "test", maxDurationSeconds: 60 } }),
+    startedBy: "trigger", firedAt: 1,
+  });
+  await entered.promise;
+  try {
+    await stopThroughProtocol(t, h);
+  } finally {
+    release.resolve();
+  }
+  const done = await starting;
+  assert.equal(done.outcome, "stopped");
+  assert.equal(done.sessionId, undefined);
+  assert.deepEqual(h.marks, []);
+  assert.deepEqual(h.terminal.listSessions(), []);
+  assert.ok(Object.values(h.workspace.state.panels).every((panel) => panel.projectId !== AUTOMATION_SPACE_PROJECT_ID));
+});
+
+// @covers automations: Stop prevents pending automation input and launches
+test("public Stop awaits an issued creation and requests kill after placing its panel", { skip: !posix, timeout: 20_000 }, async (t) => {
+  const spawning = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const stopEntered = Promise.withResolvers();
+  const ptyFactory = processPtyFactory();
+  const spawnPty = ptyFactory.spawn;
+  const killRequests = [];
+  t.mock.method(ptyFactory, "spawn", async (options) => {
+    spawning.resolve();
+    await release.promise;
+    const pty = spawnPty(options);
+    const kill = pty.kill;
+    pty.kill = () => {
+      killRequests.push(h.workspace.state.panels[`p:${options.sessionId}`]?.sessionId);
+      return kill();
+    };
+    return pty;
+  });
+  const h = await harness(t, { ptyFactory });
+  const stop = h.executor.stop.bind(h.executor);
+  t.mock.method(h.executor, "stop", (id) => {
+    const result = stop(id);
+    stopEntered.resolve();
+    return result;
+  });
+  const starting = h.executor.start({
+    automation: definition({
+      action: { kind: "runCommand", command: "read line", maxDurationSeconds: 60 },
+      settings: { keepTerminalAfterRun: true, recordSession: false, cooldownSeconds: 60 },
+    }),
+    startedBy: "trigger", firedAt: 1,
+  });
+  await spawning.promise;
+  let acknowledged = false;
+  const stopping = stopThroughProtocol(t, h).then((id) => {
+    acknowledged = true;
+    return id;
+  });
+  try {
+    await stopEntered.promise;
+    await new Promise(setImmediate);
+    assert.equal(acknowledged, false);
+  } finally {
+    release.resolve();
+  }
+  const runId = await stopping;
+  const entry = await starting;
+  assert.deepEqual(killRequests, [entry.sessionId]);
+  assert.ok(entry.sessionId);
+  const done = await finished(h.runLog, runId);
+  assert.equal(done.outcome, "stopped");
+  assert.equal(done.sessionId, entry.sessionId);
+});
+
+// @covers automations: Stop prevents pending automation input and launches
+test("public Stop withdraws queued automation text before the preceding write completes", { skip: !posix, timeout: 20_000 }, async (t) => {
+  const blocked = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const queued = Promise.withResolvers();
+  const h = await harness(t);
+  const subject = await subjectTerminal(h, "agent-queued");
+  const input = h.terminal.input.bind(h.terminal);
+  t.mock.method(h.terminal, "input", async (identity, bytes, authority) => {
+    if (new TextDecoder().decode(bytes) === "before") {
+      blocked.resolve();
+      await release.promise;
+    }
+    return input(identity, bytes, authority);
+  });
+  const adapter = h.executor.inputSources;
+  const write = adapter.write.bind(adapter);
+  t.mock.method(adapter, "write", (request) => {
+    const result = write(request);
+    if (request.source === "automation") queued.resolve();
+    return result;
+  });
+  const keyboard = { identity: { serverId: SERVER, projectId: subject.projectId, sessionId: subject.sessionId }, clientId: "editor", source: "keyboard" };
+  const before = adapter.write({ ...keyboard, data: "before" });
+  await blocked.promise;
+  const starting = h.executor.start({
+    automation: definition({
+      trigger: { kind: "event", event: "agent.needsInput" },
+      action: { kind: "writeText", text: "continue", submit: true },
+    }),
+    startedBy: "trigger", firedAt: 1, event: "agent.needsInput", subject,
+  });
+  await queued.promise;
+  const after = adapter.write({ ...keyboard, data: "after" });
+  try {
+    await stopThroughProtocol(t, h);
+    assert.equal((await starting).outcome, "stopped");
+    assert.deepEqual(h.inputs, []);
+  } finally {
+    release.resolve();
+    await Promise.all([before, after]);
+  }
+  assert.deepEqual(h.inputs.map(({ text }) => text), ["before", "after"]);
+});
+
+// @covers automations: Stop prevents pending automation input and launches
+test("public Stop during a Macro lookup prevents the Macro from starting", { skip: !posix, timeout: 20_000 }, async (t) => {
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const repository = new MacroRepository(memoryBackend());
+  await repository.load();
+  await repository.upsert({ id: "greet", title: "Greet", steps: [{ type: "type", content: "hi" }] });
+  const load = repository.load.bind(repository);
+  t.mock.method(repository, "load", async () => {
+    entered.resolve();
+    await release.promise;
+    return load();
+  });
+  const runner = new MacroRunner();
+  const startMacro = t.mock.method(runner, "start");
+  const h = await harness(t, { macros: { repository, runner, environmentFor: (_request, target) => ({ target }) } });
+  const subject = await subjectTerminal(h, "agent-macro-stopping");
+  const starting = h.executor.start({
+    automation: definition({
+      trigger: { kind: "event", event: "agent.needsInput" },
+      action: { kind: "runMacro", macroId: "greet", fieldValues: {} },
+    }),
+    startedBy: "trigger", firedAt: 1, event: "agent.needsInput", subject,
+  });
+  await entered.promise;
+  try {
+    await stopThroughProtocol(t, h);
+  } finally {
+    release.resolve();
+  }
+  assert.equal((await starting).outcome, "stopped");
+  assert.equal(startMacro.mock.callCount(), 0);
+});
+
+test("disposal does not join an issued creation and still observes the late terminal exit", { skip: !posix, timeout: 20_000 }, async (t) => {
+  const spawning = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const ptyFactory = processPtyFactory();
+  const spawnPty = ptyFactory.spawn;
+  t.mock.method(ptyFactory, "spawn", async (options) => {
+    spawning.resolve();
+    await release.promise;
+    return spawnPty(options);
+  });
+  const h = await harness(t, { ptyFactory });
+  const starting = h.executor.start({
+    automation: definition({ action: { kind: "runCommand", command: "read line", maxDurationSeconds: 60 } }),
+    startedBy: "trigger", firedAt: 1,
+  });
+  await spawning.promise;
+  try {
+    await h.executor.dispose();
+  } finally {
+    release.resolve();
+  }
+  const entry = await starting;
+  const done = await finished(h.runLog, entry.runId);
+  assert.equal(done.outcome, "stopped");
+  assert.equal(done.sessionId, undefined);
+  assert.equal(h.executor.runningCount, 0);
+  assert.deepEqual(h.marks, [["mark", entry.sessionId], ["unmark", entry.sessionId]]);
+  assert.equal(h.workspace.state.panels[`p:${entry.sessionId}`], undefined);
+});
+
+test("disposal after Write text delivered bytes records stopped and suppresses Enter", { skip: !posix, timeout: 20_000 }, async (t) => {
+  const written = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const h = await harness(t);
+  const subject = await subjectTerminal(h, "agent-disposing");
+  const input = h.terminal.input.bind(h.terminal);
+  t.mock.method(h.terminal, "input", async (...args) => {
+    await input(...args);
+    written.resolve();
+    await release.promise;
+  });
+  const starting = h.executor.start({
+    automation: definition({
+      trigger: { kind: "event", event: "agent.needsInput" },
+      action: { kind: "writeText", text: "continue", submit: true },
+    }),
+    startedBy: "trigger", firedAt: 1, event: "agent.needsInput", subject,
+  });
+  await written.promise;
+  try {
+    await h.executor.dispose();
+  } finally {
+    release.resolve();
+  }
+  assert.equal((await starting).outcome, "stopped");
+  assert.deepEqual(h.inputs.map(({ text }) => text), ["continue"]);
 });
 
 test("run command: the 50-terminal cap skips with automationSpaceFull", { skip: !posix }, async (t) => {

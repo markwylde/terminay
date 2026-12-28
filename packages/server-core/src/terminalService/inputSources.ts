@@ -27,6 +27,8 @@ export interface TerminalInputSourceRequest {
 	readonly authorization?: TerminalAuthorization;
 	/** Optional per-source monotonic sequence used by reconnecting clients. */
 	readonly sequence?: number;
+	/** Server-owned cancellation of a write that has not reached the terminal. */
+	readonly signal?: AbortSignal;
 }
 
 /** One accepted PTY write, after identity and authorization validation. */
@@ -99,6 +101,7 @@ interface QueuedWrite {
 	readonly sequence: number | undefined;
 	readonly resolve: (result: TerminalInputSourceResult) => void;
 	readonly reject: (error: unknown) => void;
+	readonly detachAbortListener?: () => void;
 }
 
 interface InputQueue {
@@ -186,6 +189,8 @@ export class TerminalInputSourceAdapter {
 		request: TerminalInputSourceRequest,
 	): Promise<TerminalInputSourceResult> {
 		const normalized = normalizeInputRequest(request);
+		const { signal } = normalized;
+		if (signal?.aborted) return Promise.reject(signal.reason);
 		this.assertWritable(
 			normalized.identity,
 			normalized.authorization,
@@ -216,8 +221,14 @@ export class TerminalInputSourceAdapter {
 			this.lastSequences.set(sequenceKey, normalized.sequence);
 		}
 		return new Promise<TerminalInputSourceResult>((resolve, reject) => {
-			queue.pendingBytes += bytes.byteLength;
-			queue.items.push({
+			const abort = () => {
+				const index = queue.items.indexOf(item);
+				if (index === -1) return;
+				queue.items.splice(index, 1);
+				queue.pendingBytes -= bytes.byteLength;
+				reject(signal?.reason);
+			};
+			const item: QueuedWrite = {
 				identity: normalized.identity,
 				authorization: normalized.authorization,
 				clientId: normalized.clientId,
@@ -226,7 +237,13 @@ export class TerminalInputSourceAdapter {
 				sequence: normalized.sequence,
 				resolve,
 				reject,
-			});
+				...(signal === undefined
+					? {}
+					: { detachAbortListener: () => signal.removeEventListener('abort', abort) }),
+			};
+			queue.pendingBytes += bytes.byteLength;
+			queue.items.push(item);
+			signal?.addEventListener('abort', abort, { once: true });
 			void this.pump(queue);
 		});
 	}
@@ -372,6 +389,7 @@ export class TerminalInputSourceAdapter {
 			while (queue.items.length > 0) {
 				const item = queue.items.shift();
 				if (item === undefined) break;
+				item.detachAbortListener?.();
 				try {
 					await this.service.input(
 						item.identity,

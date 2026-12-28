@@ -124,6 +124,36 @@ test("input source queue applies bounded backpressure while preserving write ord
   await service.shutdown();
 });
 
+// @covers terminal-workspace: Server-side input write boundary
+test("canceling queued input releases its byte budget and preserves adjacent writes", async (t) => {
+  const pty = fakePty({ slow: true });
+  const service = new TerminalService({ serverId: identity.serverId, ptyFactory: pty });
+  t.after(() => service.shutdown());
+  await service.createSession({ projectId: identity.projectId, sessionId: identity.sessionId, cols: 80, rows: 24 });
+  const adapter = new TerminalInputSourceAdapter(service, { maxQueuedInputBytes: 4 });
+  const keyboard = { identity, clientId: "client-a", source: "keyboard" };
+  const automation = { identity, clientId: "automation", source: "automation" };
+  const first = adapter.write({ ...keyboard, data: "a", sequence: 1 });
+  const canceled = new AbortController();
+  const dropping = adapter.write({ ...automation, data: "xx", signal: canceled.signal });
+  const second = adapter.write({ ...keyboard, data: "b", sequence: 2 });
+  canceled.abort();
+  await assert.rejects(dropping, { name: "AbortError" });
+
+  // An already canceled request neither occupies space nor advances sequence.
+  await assert.rejects(
+    adapter.write({ ...keyboard, data: "d", sequence: 3, signal: canceled.signal }),
+    { name: "AbortError" },
+  );
+  const third = adapter.write({ ...keyboard, data: "cd", sequence: 3 });
+  const process = pty.processes[0];
+  for (const write of [first, second, third]) {
+    process.releases.shift()();
+    await write;
+  }
+  assert.deepEqual(process.writes.map((bytes) => new TextDecoder().decode(bytes)), ["a", "b", "cd"]);
+});
+
 // @covers terminal-workspace: Viewport dimension lease
 test("resize ownership is explicit, leases expire stale clients, and mobile viewers can claim", async () => {
   const pty = fakePty();
