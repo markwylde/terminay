@@ -85,6 +85,15 @@ import {
 	createHostedStreamDiagnostics,
 	frameByteLength,
 } from './hostedStreamDiagnostics.js';
+import {
+	dropSocketWhenSilent,
+	REGISTER_TIMEOUT_MS,
+	SIGNALING_RETRY_MS,
+	SIGNALING_SILENCE_MS,
+	SignalingFailure,
+	signalingFailureClass,
+	signalingRetryDelayMs,
+} from './hostedSignalingRecovery.js';
 import { advertisedPairingUrlClass } from './publicPairingUrl.js';
 import {
 	loadSelectedSecureWeriftRuntime,
@@ -213,6 +222,13 @@ export interface HostedPairingHostOptions {
 		client: AuthenticatedClient,
 	) => ServerConnectionLike;
 	readonly getUiArchive?: () => Promise<MinimalArchive> | MinimalArchive;
+	/** Start even while signaling cannot be reached, and keep registering. A
+	 * refusal still fails the start. */
+	readonly retryInitialRegistration?: boolean;
+	/** Overrides of the signaling recovery timings, for tests. */
+	readonly signalingRegisterTimeoutMs?: number;
+	readonly signalingRetryMs?: number;
+	readonly signalingSilenceMs?: number;
 	/** Reads this server's summary (ADR-0236). Without it the server offers
 	 * none. */
 	readonly readSummary?: () => Promise<ServerSummary>;
@@ -362,8 +378,9 @@ export interface HostedPairingHost {
 }
 
 const PAIRING_REFRESH_LEAD_MS = 15_000;
-const REFRESH_RETRY_MS = 2_000;
-const INITIAL_REGISTER_TIMEOUT_MS = 10_000;
+/** How long a lane's own close may take to retire a finished peer, and a
+ * refusal already sent may take to reach its client. */
+const ENDED_CONNECTION_LINGER_MS = 1_000;
 /** In-progress handshakes across every room and device session. */
 export const MAX_CONCURRENT_HANDSHAKES = 4;
 /** A handshake that has not consumed a ticket by then is closed. */
@@ -409,6 +426,8 @@ export async function startHostedPairingHost(
 	const summaryPeers = options.summaryPeers ?? new SummaryPeerRegistry();
 	/** Those that reached the server through this host. */
 	const ownSummaryPeers = new Set<SummaryPeerHold>();
+	/** Whether this endpoint's relay pings, learnt from any of its sockets. */
+	const relayLiveness = { pings: false };
 	const joinQueue = createHandshakeJoinQueue();
 	const deviceReplacements = createDeviceReplacementChain();
 	const apiChannelsByPeer = new Map<string, WeriftDataChannel>();
@@ -434,6 +453,12 @@ export async function startHostedPairingHost(
 	let closed = false;
 	let deviceExpiresAt = Date.now() + DEVICE_HOST_AVAILABILITY_MS;
 	let pairingRefreshChain = Promise.resolve();
+	let deviceRefreshChain = Promise.resolve();
+	// Successful registrations and consecutive failures of each scope.
+	let pairingRegistrations = 0;
+	let deviceRegistrations = 0;
+	let pairingFailures = 0;
+	let deviceFailures = 0;
 	// The failure of the latest pairing refresh, kept so an explicit mint can
 	// report it while the host keeps retrying in the background.
 	let lastPairingFailure: unknown;
@@ -917,6 +942,8 @@ export async function startHostedPairingHost(
 	}
 
 	async function registerPairing(handoff: ServerPairingHandoff): Promise<void> {
+		// A socket opened after `close` would have nobody left to close it.
+		if (closed) return;
 		const generation = ++pairingGeneration;
 		pairingReady = false;
 		const derived = deriveHostedPairingSecrets(
@@ -926,6 +953,11 @@ export async function startHostedPairingHost(
 			signalingUrl,
 			handoff.sessionOrigin,
 			options.signal,
+		);
+		dropSocketWhenSilent(
+			socket,
+			options.signalingSilenceMs ?? SIGNALING_SILENCE_MS,
+			relayLiveness,
 		);
 		pairingSocket = socket;
 		const registered = waitForSignalType(socket, 'host-registered');
@@ -949,12 +981,9 @@ export async function startHostedPairingHost(
 			});
 			void refreshPairing('socket-closed');
 		});
-		try {
+		await boundedAttempt(socket, registered.promise, async () => {
 			await waitForOpen(socket);
-			if (closed || generation !== pairingGeneration) {
-				void registered.promise.catch(() => undefined);
-				return;
-			}
+			if (closed || generation !== pairingGeneration) return;
 			socket.send(
 				JSON.stringify({
 					authenticatedTransportVersion: AUTHENTICATED_WEBRTC_TRANSPORT_VERSION,
@@ -965,12 +994,11 @@ export async function startHostedPairingHost(
 				}),
 			);
 			await registered.promise;
-		} catch (error) {
-			void registered.promise.catch(() => undefined);
-			throw error;
-		}
+		});
 		if (closed || generation !== pairingGeneration) return;
 		pairingReady = true;
+		pairingRegistrations += 1;
+		pairingFailures = 0;
 		diagnose({
 			type: 'registered',
 			scope: 'pairing',
@@ -984,12 +1012,18 @@ export async function startHostedPairingHost(
 	}
 
 	async function registerDevice(): Promise<void> {
+		if (closed) return;
 		const generation = ++deviceGeneration;
 		deviceReady = false;
 		const socket = openSignalSocket(
 			signalingUrl,
 			options.handoff.sessionOrigin,
 			options.signal,
+		);
+		dropSocketWhenSilent(
+			socket,
+			options.signalingSilenceMs ?? SIGNALING_SILENCE_MS,
+			relayLiveness,
 		);
 		deviceSocket = socket;
 		const registered = waitForSignalType(socket, 'device-host-registered');
@@ -1010,12 +1044,9 @@ export async function startHostedPairingHost(
 			});
 			void refreshDevice('socket-closed');
 		});
-		try {
+		await boundedAttempt(socket, registered.promise, async () => {
 			await waitForOpen(socket);
-			if (closed || generation !== deviceGeneration) {
-				void registered.promise.catch(() => undefined);
-				return;
-			}
+			if (closed || generation !== deviceGeneration) return;
 			deviceExpiresAt = Date.now() + DEVICE_HOST_AVAILABILITY_MS;
 			socket.send(
 				JSON.stringify(
@@ -1027,27 +1058,109 @@ export async function startHostedPairingHost(
 				),
 			);
 			await registered.promise;
-		} catch (error) {
-			void registered.promise.catch(() => undefined);
-			throw error;
-		}
+		});
 		if (closed || generation !== deviceGeneration) return;
 		deviceReady = true;
+		deviceRegistrations += 1;
+		deviceFailures = 0;
 		diagnose({ type: 'registered', scope: 'device', signalingHostClass });
 		scheduleDeviceRefresh();
 	}
 
+	/** One registration attempt: bounded, and its socket dropped on failure. */
+	async function boundedAttempt(
+		socket: WebSocket,
+		registered: Promise<void>,
+		attempt: () => Promise<void>,
+	): Promise<void> {
+		// Observed here so an abandoned attempt leaves no unhandled rejection.
+		void registered.catch(() => undefined);
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		try {
+			await Promise.race([
+				attempt(),
+				new Promise<never>((_, reject) => {
+					timer = setTimeout(
+						() =>
+							reject(
+								new SignalingFailure(
+									'timed-out',
+									'Hosted signaling room registration timed out.',
+								),
+							),
+						options.signalingRegisterTimeoutMs ?? REGISTER_TIMEOUT_MS,
+					);
+				}),
+			]);
+		} catch (error) {
+			socket.terminate();
+			throw error;
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+
+	function retryDelayMs(failures: number): number {
+		return signalingRetryDelayMs(
+			failures,
+			options.signalingRetryMs ?? SIGNALING_RETRY_MS,
+		);
+	}
+
+	/** A recovery asked for before a later registration has nothing left to do.
+	 * A new room (`mint`, `consumed`, `denied`) is always made. */
+	function isRecovery(cause: string): boolean {
+		return cause === 'retry' || cause === 'expiry' || cause === 'socket-closed';
+	}
+
 	function refreshPairing(cause: string): Promise<void> {
+		const asked = pairingRegistrations;
+		const run = async () => {
+			if (isRecovery(cause) && asked !== pairingRegistrations) return;
+			await refreshPairingNow(cause);
+		};
 		const refresh = () =>
 			options.serializePairingRefresh
-				? options.serializePairingRefresh(() => refreshPairingNow(cause))
-				: refreshPairingNow(cause);
+				? options.serializePairingRefresh(run)
+				: run();
 		pairingRefreshChain = pairingRefreshChain.then(refresh, refresh);
 		return pairingRefreshChain;
 	}
 
+	function schedulePairingRetry(): void {
+		if (closed) return;
+		clearTimeout(pairingRefreshTimer);
+		pairingFailures += 1;
+		pairingRefreshTimer = setTimeout(() => {
+			void refreshPairing('retry');
+		}, retryDelayMs(pairingFailures));
+		pairingRefreshTimer.unref?.();
+	}
+
+	function refreshDevice(cause: string): Promise<void> {
+		const asked = deviceRegistrations;
+		const run = async () => {
+			if (isRecovery(cause) && asked !== deviceRegistrations) return;
+			await refreshDeviceNow(cause);
+		};
+		deviceRefreshChain = deviceRefreshChain.then(run, run);
+		return deviceRefreshChain;
+	}
+
+	function scheduleDeviceRetry(): void {
+		if (closed) return;
+		clearTimeout(deviceRefreshTimer);
+		deviceFailures += 1;
+		deviceRefreshTimer = setTimeout(() => {
+			void refreshDevice('retry');
+		}, retryDelayMs(deviceFailures));
+		deviceRefreshTimer.unref?.();
+	}
+
 	async function refreshPairingNow(cause: string): Promise<void> {
 		if (closed) return;
+		// This attempt stands in for whatever was pending.
+		clearTimeout(pairingRefreshTimer);
 		const remaining = Date.parse(currentHandoff.pairingExpiresAt) - Date.now();
 		const forceRotate =
 			cause === 'consumed' || cause === 'denied' || cause === 'mint';
@@ -1082,23 +1195,22 @@ export async function startHostedPairingHost(
 			lastPairingFailure = undefined;
 		} catch (error) {
 			lastPairingFailure = error;
+			// An attempt cut off by `close` is the server's own teardown.
+			if (closed) return;
 			diagnose({
 				type: 'failed',
 				scope: 'pairing',
 				cause,
+				reasonClass: signalingFailureClass(error),
 			});
 			logHostError(error);
-			if (!closed) {
-				pairingRefreshTimer = setTimeout(() => {
-					void refreshPairing('retry');
-				}, REFRESH_RETRY_MS);
-				pairingRefreshTimer.unref?.();
-			}
+			schedulePairingRetry();
 		}
 	}
 
-	async function refreshDevice(cause: string): Promise<void> {
+	async function refreshDeviceNow(cause: string): Promise<void> {
 		if (closed) return;
+		clearTimeout(deviceRefreshTimer);
 		try {
 			diagnose({ type: 'reregistered', scope: 'device', cause });
 			const previous = deviceSocket;
@@ -1106,14 +1218,15 @@ export async function startHostedPairingHost(
 			closeSocket(previous);
 			await registerDevice();
 		} catch (error) {
-			diagnose({ type: 'failed', scope: 'device', cause });
+			if (closed) return;
+			diagnose({
+				type: 'failed',
+				scope: 'device',
+				cause,
+				reasonClass: signalingFailureClass(error),
+			});
 			logHostError(error);
-			if (!closed) {
-				deviceRefreshTimer = setTimeout(() => {
-					void refreshDevice('retry');
-				}, REFRESH_RETRY_MS);
-				deviceRefreshTimer.unref?.();
-			}
+			scheduleDeviceRetry();
 		}
 	}
 
@@ -1150,25 +1263,43 @@ export async function startHostedPairingHost(
 		remainingMs: Date.parse(currentHandoff.pairingExpiresAt) - Date.now(),
 	});
 
-	let registrationTimeout: ReturnType<typeof setTimeout> | undefined;
+	const registerAtStart = async (
+		scope: 'pairing' | 'device',
+		register: () => Promise<void>,
+		retry: () => void,
+	) => {
+		try {
+			await register();
+		} catch (error) {
+			// The other scope failed startup and closed this attempt.
+			if (closed) return;
+			const reasonClass = signalingFailureClass(error);
+			if (
+				!options.retryInitialRegistration ||
+				reasonClass === 'refused' ||
+				reasonClass === 'other'
+			)
+				throw error;
+			diagnose({ type: 'failed', scope, cause: 'initial', reasonClass });
+			logHostError(error);
+			retry();
+		}
+	};
 	try {
-		await Promise.race([
-			Promise.all([registerPairing(currentHandoff), registerDevice()]).finally(
-				() => {
-					clearTimeout(registrationTimeout);
-				},
+		await Promise.all([
+			registerAtStart(
+				'pairing',
+				() => registerPairing(currentHandoff),
+				schedulePairingRetry,
 			),
-			new Promise<never>((_, reject) => {
-				registrationTimeout = setTimeout(() => {
-					reject(new Error('Hosted signaling room registration timed out.'));
-				}, INITIAL_REGISTER_TIMEOUT_MS);
-			}),
+			registerAtStart('device', registerDevice, scheduleDeviceRetry),
 		]);
 	} catch (error) {
 		diagnose({
 			type: 'failed',
 			signalingHostClass,
-			cause: error instanceof Error ? error.message : 'unknown',
+			cause: 'initial',
+			reasonClass: signalingFailureClass(error),
 		});
 		await close();
 		throw error;
@@ -1272,17 +1403,29 @@ function waitForSignalType(
 		reject?.(error);
 	};
 	socket.once('error', () =>
-		fail(new Error('Hosted signaling room registration failed.')),
+		fail(
+			new SignalingFailure(
+				'unreachable',
+				'Hosted signaling room registration failed.',
+			),
+		),
 	);
-	socket.once('close', () =>
-		fail(new Error('Hosted signaling closed before the room registered.')),
+	socket.once('close', (code) =>
+		fail(
+			new SignalingFailure(
+				// The direct relay refuses by closing with a policy violation.
+				code === 1008 ? 'refused' : 'closed',
+				'Hosted signaling closed before the room registered.',
+			),
+		),
 	);
 	return {
 		promise,
 		handle(message) {
 			if (message.type === 'error') {
 				fail(
-					new Error(
+					new SignalingFailure(
+						'refused',
 						typeof message.message === 'string'
 							? message.message
 							: 'Hosted signaling rejected room registration.',
@@ -1366,7 +1509,7 @@ function waitForOpen(socket: WebSocket): Promise<void> {
 		socket.readyState === WebSocket.CLOSING ||
 		socket.readyState === WebSocket.CLOSED
 	) {
-		return Promise.reject(new Error('Hosted signaling could not connect.'));
+		return Promise.reject(new SignalingFailure('unreachable', 'Hosted signaling could not connect.'));
 	}
 	return new Promise((resolve, reject) => {
 		let settled = false;
@@ -1381,7 +1524,7 @@ function waitForOpen(socket: WebSocket): Promise<void> {
 		};
 		const onOpen = () => finish();
 		const onFail = () =>
-			finish(new Error('Hosted signaling could not connect.'));
+			finish(new SignalingFailure('unreachable', 'Hosted signaling could not connect.'));
 		socket.once('open', onOpen);
 		socket.once('error', onFail);
 		socket.once('close', onFail);
@@ -1581,6 +1724,14 @@ async function startPeer(
 				context.archive,
 			);
 			return onApplication(connection, connected, replaced);
+		},
+		// The lane's `close` normally retires the peer. It never arrives over a
+		// dead path, and a finished connection cannot resume.
+		() => {
+			setTimeout(
+				() => lifecycle.fail('Server connection ended.'),
+				ENDED_CONNECTION_LINGER_MS,
+			).unref?.();
 		},
 	);
 
@@ -2248,6 +2399,7 @@ function bindControl(
 		peer: HostedConnectedPeer,
 		replaced: HostedLivePeer | undefined,
 	) => void | Promise<void>,
+	onConnectionEnded: () => void,
 ): void {
 	channel.addEventListener('message', (event) => {
 		let request: Record<string, unknown>;
@@ -2378,10 +2530,13 @@ function bindControl(
 				void connection.close();
 				context.options.onPeerDisconnected?.(peer.connectionId);
 			});
-			void connection.start().catch((error) => {
-				console.error(error instanceof Error ? error.message : error);
-				void connection.close();
-			});
+			void connection
+				.start()
+				.catch((error) => {
+					console.error(error instanceof Error ? error.message : error);
+					void connection.close();
+				})
+				.finally(onConnectionEnded);
 		} catch (error) {
 			console.error(error instanceof Error ? error.message : error);
 		}

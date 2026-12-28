@@ -92,7 +92,10 @@ async function setup(t) {
 		acceptApplication: (transport) => {
 			const connection = {
 				connectionId: `connection-${connections.length + 1}`,
-				start: () => transport.open(),
+				start: async () => {
+					await transport.open();
+					await new Promise(() => {});
+				},
 				close: async () => undefined,
 			};
 			connections.push(connection);

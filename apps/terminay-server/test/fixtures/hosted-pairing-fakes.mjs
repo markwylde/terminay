@@ -92,13 +92,35 @@ export function fakeRuntime(state) {
 	};
 }
 
-/** Route frames by type; the client half lives in the test. */
-async function startRelay(state) {
+/**
+ * Route frames by type; the client half lives in the test.
+ *
+ * `state.relay` scripts an outage: `silent` takes a registration and never
+ * answers it, `reject` answers it with an error. With `pingOnce` it pings each
+ * registration once and then falls silent, a path that has died without either
+ * end hearing a close. With `listenLater` nothing listens until `listen()`.
+ */
+async function startRelay(state, { pingOnce = false, listenLater = false } = {}) {
 	const http = createServer();
 	const server = new WebSocketServer({ server: http, path: '/signal' });
 	server.on('connection', (socket) => {
 		socket.on('message', (raw) => {
 			const message = JSON.parse(String(raw));
+			if (
+				message.type === 'host-ready' ||
+				message.type === 'device-host-ready'
+			) {
+				state.registrations.push({ socket, type: message.type });
+				state.changed();
+				if (pingOnce) socket.ping();
+				if (state.relay === 'silent') return;
+				if (state.relay === 'reject') {
+					socket.send(
+						JSON.stringify({ message: 'Unavailable.', type: 'error' }),
+					);
+					return;
+				}
+			}
 			if (message.type === 'host-ready') {
 				state.pairingHost = socket;
 				socket.send(
@@ -117,11 +139,17 @@ async function startRelay(state) {
 				return;
 			}
 			state.hostSignals.push(message);
+			state.changed();
 		});
 	});
-	await new Promise((resolve) => http.listen(0, '127.0.0.1', resolve));
+	const listen = (port) =>
+		new Promise((resolve) => http.listen(port, '127.0.0.1', resolve));
+	await listen(0);
+	const { port } = http.address();
+	if (listenLater) await new Promise((resolve) => http.close(resolve));
 	return {
-		port: http.address().port,
+		port,
+		listen: () => listen(port),
 		send: (message) => state.pairingHost?.send(JSON.stringify(message)),
 		sendDevice: (message) => state.deviceHost?.send(JSON.stringify(message)),
 		close: async () => {
@@ -157,7 +185,7 @@ export function lastReply(channel, id) {
 		);
 }
 
-export async function startHost(t, overrides = {}) {
+export async function startHost(t, overrides = {}, relayOptions = {}) {
 	const state = {
 		channels: new Map(),
 		checks: new Set(),
@@ -169,8 +197,12 @@ export async function startHost(t, overrides = {}) {
 		peers: [],
 		pairingHost: undefined,
 		deviceHost: undefined,
+		registrations: [],
+		relay: 'ok',
 	};
-	const relay = await startRelay(state);
+	if (relayOptions.refuse) state.relay = 'reject';
+	if (relayOptions.silent) state.relay = 'silent';
+	const relay = await startRelay(state, relayOptions);
 	const sessionOrigin = `http://${SESSION_ID}.localhost:${relay.port}`;
 	const exposure = createServerRemoteExposure({
 		serverId: 'server-a',
@@ -182,15 +214,28 @@ export async function startHost(t, overrides = {}) {
 	exposure.onApprovalRequested(() => state.changed());
 	const hostKey = createHostedHostKey();
 	const accepted = [];
-	const host = await startHostedPairingHost({
+	let host;
+	t.after(async () => {
+		await host?.close();
+		await exposure.shutdown();
+		await relay.close();
+	});
+	host = await startHostedPairingHost({
 		acceptApplication: () => {
+			let end;
+			const ended = new Promise((resolve) => {
+				end = resolve;
+			});
 			const connection = {
 				connectionId: `connection-${accepted.length + 1}`,
 				closed: false,
-				start: async () => undefined,
+				start: () => ended,
 				close: async () => {
 					connection.closed = true;
+					end();
 				},
+				/** The server ends it itself, as its heartbeat deadline does. */
+				timeOut: () => end(),
 			};
 			accepted.push(connection);
 			state.changed();
@@ -206,11 +251,6 @@ export async function startHost(t, overrides = {}) {
 		webrtcRuntimeRoot: '/unused-by-the-fake-runtime',
 		iceServers: [],
 		...overrides,
-	});
-	t.after(async () => {
-		await host.close();
-		await exposure.shutdown();
-		await relay.close();
 	});
 	const secrets = deriveHostedPairingSecrets(
 		new URL(handoff.pairingUrl).hash.slice(1),

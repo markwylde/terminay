@@ -278,6 +278,8 @@ test('Desktop pairs over the authenticated channel, pins the host key, and recon
 						for await (const frame of transport.incoming)
 							await transport.send(frame);
 					})().catch(() => undefined);
+					// The host retires a peer whose application connection ends.
+					await connection.released;
 				},
 				close: async () => {
 					connection.closed = true;
@@ -545,7 +547,7 @@ async function startLoopbackPairingHost(t, serverId) {
 	const host = await startHostedPairingHost({
 		acceptApplication: () => ({
 			connectionId: 'connection-1',
-			start: async () => undefined,
+			start: () => new Promise(() => {}),
 			close: async () => undefined,
 		}),
 		handoff,
@@ -767,7 +769,7 @@ test('Desktop pairs, reconnects, and is revoked against a standalone server it r
 			const connection = {
 				connectionId: `connection-${connections.length + 1}`,
 				closed: false,
-				start: async () => undefined,
+				start: () => new Promise(() => {}),
 				close: async () => {
 					connection.closed = true;
 				},
