@@ -297,6 +297,30 @@ export function validateCron(expression: string): CronValidation {
 	}
 }
 
+/** A full range and a leading star can match the same values but use different day rules. */
+export function requiresBothDayFields(schedule: CronSchedule): boolean {
+	return schedule.dayOfMonth.star || schedule.dayOfWeek.star;
+}
+
+function combineDayMatches(
+	schedule: CronSchedule,
+	domMatch: boolean,
+	dowMatch: boolean,
+): boolean {
+	return requiresBothDayFields(schedule)
+		? domMatch && dowMatch
+		: domMatch || dowMatch;
+}
+
+/** Whether the day fields allow every date, independent of the month field. */
+export function coversEveryDay(schedule: CronSchedule): boolean {
+	return combineDayMatches(
+		schedule,
+		schedule.dayOfMonth.all,
+		schedule.dayOfWeek.all,
+	);
+}
+
 /** Whether a calendar day matches, using vixie day-of-month/day-of-week rules. */
 export function matchesDay(
 	schedule: CronSchedule,
@@ -307,8 +331,5 @@ export function matchesDay(
 	if (!schedule.month.values.includes(month)) return false;
 	const domMatch = schedule.dayOfMonth.values.includes(dayOfMonth);
 	const dowMatch = schedule.dayOfWeek.values.includes(dayOfWeek);
-	if (schedule.dayOfMonth.star || schedule.dayOfWeek.star) {
-		return domMatch && dowMatch;
-	}
-	return domMatch || dowMatch;
+	return combineDayMatches(schedule, domMatch, dowMatch);
 }
