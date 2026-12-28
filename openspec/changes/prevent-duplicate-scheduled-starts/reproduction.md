@@ -88,3 +88,17 @@ timeout 30 node scripts/spec-coverage.mjs
 ```
 
 The unchanged reproduction command above is retained verbatim. Subsequent automation suite runs use the repository exit watchdog as well as both Node test bounds and an outer timeout.
+
+## Final validation on current main
+
+Merged `origin/main` at `60a0e2662` without conflicts and rebuilt the server-core dependency graph (10 successful builds). The incoming automation preset requirement is separate from Schedule trigger; its scenarios and implementation are preserved.
+
+Corrected the targeted filter to explicitly include shutdown, then reran it:
+
+```sh
+timeout 90 node --import ./scripts/test-exit-watchdog.mjs --test --test-force-exit --test-timeout=120000 --test-name-pattern='committing its first history entry|failed initial history commit|failed manual start|pending start does not block|a start admitted before the executor is disposed' packages/server-core/test/automation-executor.test.mjs
+```
+
+Result: 7 passed, 0 failed. The earlier six-test invocation is kept above as the historical command actually executed; it did not match shutdown.
+
+Reran the broader 240-second test command above after the merge: 132 passed, 0 failed, 0 skipped (including the new model test from main). Requirement coverage passes at 2409/2685. `timeout 60 openspec validate --all` exits 0: 157 passed, 0 failed. Both agy reviews completed successfully.

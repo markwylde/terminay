@@ -11,7 +11,7 @@
 ## 3. Verification and delivery
 
 - [x] 3.1 Verify executor, scheduler and trigger regressions, including global-limit bursts, shutdown and failed finishing writes, with bounded node tests and the exit watchdog; build dependencies, run npm run lint and npm run typecheck --workspace @terminay/server-core.
-- [ ] 3.2 Reconcile code review findings and complete OpenSpec verification; verify node scripts/spec-coverage.mjs, bounded scripts/spec-task-links.test.mjs and scripts/spec-coverage.test.mjs, and openspec validate --all; record passing evidence in reproduction.md.
+- [x] 3.2 Reconcile code review findings and complete OpenSpec verification; verify node scripts/spec-coverage.mjs, bounded scripts/spec-task-links.test.mjs and scripts/spec-coverage.test.mjs, and openspec validate --all; record passing evidence in reproduction.md.
 ## Delivery follow-up
 
 PR creation and CI are tracked in the issue workflow. Per the user, stop after CI is green; the bot merges. After the bot reports merged, watch main, sync/archive OpenSpec in a separate archive PR (including archived validation), and remove the worktree.
