@@ -8,7 +8,7 @@ import { utf8 } from './messages.js';
 import type { BotService } from './service.js';
 import { BotError, text } from './store.js';
 import { checkFields } from './toolArguments.js';
-import { triggerId } from './triggerState.js';
+import { triggerId, triggerSubstance } from './triggerState.js';
 
 const string = { type: 'string' };
 const revision = {
@@ -151,6 +151,8 @@ const draft = schema(
 	['name', 'enabled', 'prompt', 'condition'],
 );
 
+const CUT_NOTE =
+	'Text shown beside a ...Bytes count is cut, and headers with only headersBytes are left out: read them in full with triggers_get (part condition, gate or status) before repeating any in a draft.';
 export const BOT_TRIGGER_TOOLS = [
 	{
 		name: 'triggers_test',
@@ -186,7 +188,7 @@ export const BOT_TRIGGER_TOOLS = [
 	{
 		name: 'triggers_list',
 		description:
-			'List/search your own trigger metadata without prompts, each with its own revision. Default 10, max 25; paginate. Re-list if a cursor is refused.',
+			`List/search your own trigger metadata without prompts, each with its own revision. Default 10, max 25; paginate. Re-list if a cursor is refused. ${CUT_NOTE}`,
 		inputSchema: schema({
 			cursor: string,
 			limit: { type: 'integer', minimum: 1, maximum: 25 },
@@ -196,8 +198,15 @@ export const BOT_TRIGGER_TOOLS = [
 	{
 		name: 'triggers_get',
 		description:
-			'Read one of your triggers, with its revision, and a bounded prompt slice. Follow nextCursor for the rest.',
-		inputSchema: schema({ triggerId: string, cursor: string }, ['triggerId']),
+			`Read one of your triggers, with its revision, and a bounded slice of one part: prompt (default), condition (as JSON), gate, or status (health and blocker, as JSON). Follow nextCursor, with the same part, for the rest. ${CUT_NOTE}`,
+		inputSchema: schema(
+			{
+				triggerId: string,
+				part: { enum: ['prompt', 'condition', 'gate', 'status'] },
+				cursor: string,
+			},
+			['triggerId'],
+		),
 	},
 	{
 		name: 'triggers_create',
@@ -208,7 +217,7 @@ export const BOT_TRIGGER_TOOLS = [
 	{
 		name: 'triggers_update',
 		description:
-			'Replace your trigger definition with a complete draft, using its revision. Use triggers_enable for a simple enable/disable. The draft replaces the gate and the threadId too: repeat them to keep them. Give the trigger a gate (see draft.gate) whenever a cheap script can tell that a run would have nothing to do, so it does not start wasteful AI sessions.',
+			`Replace your trigger definition with a complete draft, using its revision. Use triggers_enable for a simple enable/disable. The draft replaces the gate and the threadId too: repeat them to keep them. Give the trigger a gate (see draft.gate) whenever a cheap script can tell that a run would have nothing to do, so it does not start wasteful AI sessions. ${CUT_NOTE}`,
 		inputSchema: schema({ triggerId: string, revision, draft }, [
 			'triggerId',
 			'revision',
@@ -265,6 +274,16 @@ function parseCondition(value: unknown): unknown {
 			`Invalid condition: it must be an object, not ${Array.isArray(value) ? 'an array' : `a ${value === null ? 'null' : typeof value}`}; ${kinds}`,
 		);
 	const kind = (value as Record<string, unknown>).kind;
+	// A summary's cut text must not be stored as if it were whole.
+	const { match: matched } = value as { match?: object };
+	const cutField = Object.keys({ ...value, ...matched }).find((key) =>
+		key.endsWith('Bytes'),
+	);
+	if (cutField)
+		throw new BotError(
+			'validation',
+			`Invalid condition: ${cutField} marks a value cut in a summary. Read the whole condition with triggers_get part condition.`,
+		);
 	// Project events are refused by the service, with what to use instead.
 	if (kind === 'event')
 		return checkFields('condition', value, ['kind', 'event'], []);
@@ -292,6 +311,47 @@ function parseDraft(value: unknown): BotTriggerDraft {
 	// BotTriggers owns all value validation and normalization, shared with the UI.
 	return d as unknown as BotTriggerDraft;
 }
+/** A summary this size leaves room for a list page or a detail slice. */
+const SUMMARY_BYTES = 4096;
+const FIRING_BYTES = 2048;
+/** Tried in turn, until the value fits. */
+const TEXT_LIMITS = [1024, 256, 64, 16];
+/** Names, IDs and keywords: all short, and no use in part. */
+const WHOLE = new Set(
+	'name triggerName id botId triggerId sessionId generation threadId kind state cause recovery onNeedsHuman initial notice origin outcome'.split(
+		' ',
+	),
+);
+function cutText(value: unknown, limit: number): unknown {
+	if (!value || typeof value !== 'object') return value;
+	return Object.fromEntries(
+		Object.entries(value).flatMap(([key, field]): [string, unknown][] => {
+			// Half a header set reads as the whole one, so it is left out.
+			if (key === 'headers') {
+				const size = Buffer.byteLength(JSON.stringify(field));
+				return size > limit ? [['headersBytes', size]] : [[key, field]];
+			}
+			if (typeof field !== 'string' || WHOLE.has(key))
+				return [[key, cutText(field, limit)]];
+			const size = Buffer.byteLength(field);
+			return size > limit
+				? [
+						[key, utf8(field, limit)],
+						[`${key}Bytes`, size],
+					]
+				: [[key, field]];
+		}),
+	);
+}
+/** `value` with its long text cut, each beside its full size in bytes. */
+function compact(value: object, bytes: number): unknown {
+	let shown: unknown = value;
+	for (const limit of TEXT_LIMITS) {
+		shown = cutText(value, limit);
+		if (Buffer.byteLength(JSON.stringify(shown)) <= bytes) break;
+	}
+	return shown;
+}
 function summary(trigger: BotTrigger) {
 	const {
 		prompt,
@@ -299,8 +359,23 @@ function summary(trigger: BotTrigger) {
 		evaluatedThrough: _evaluated,
 		...metadata
 	} = trigger;
-	return { ...metadata, promptBytes: Buffer.byteLength(prompt) };
+	return compact(
+		{ ...metadata, promptBytes: Buffer.byteLength(prompt) },
+		SUMMARY_BYTES,
+	) as Record<string, unknown>;
 }
+/** What `triggers_get` reads in slices. */
+const PARTS = {
+	prompt: (t: BotTrigger) => t.prompt,
+	condition: (t: BotTrigger) => JSON.stringify(t.condition),
+	gate: (t: BotTrigger) => t.gate ?? '',
+	status: (t: BotTrigger) =>
+		JSON.stringify({
+			health: t.health,
+			blocker: t.blocker,
+			unsupported: t.unsupported,
+		}),
+};
 
 /** Below the 8 KiB tool response, whose refusal would come after a test ran. */
 const RESULT_BYTES = 7168;
@@ -410,25 +485,27 @@ export async function callTriggerTool(
 	};
 	if (name === 'triggers_get') {
 		const trigger = get();
+		const part = a.part === undefined ? 'prompt' : a.part;
+		if (typeof part !== 'string' || !Object.hasOwn(PARTS, part))
+			throw new BotError(
+				'validation',
+				`part must be one of: ${Object.keys(PARTS).join(', ')}`,
+			);
 		const metadata = { ...context(), trigger: summary(trigger) };
 		// Content binding stays stable across scheduler evaluation and unrelated edits.
+		const content = PARTS[part as keyof typeof PARTS](trigger);
 		const hash = createHash('sha256')
-			.update(
-				JSON.stringify({
-					...summary(trigger),
-					revision: undefined,
-					prompt: trigger.prompt,
-				}),
-			)
+			.update(triggerSubstance(trigger))
+			.update(part === 'status' ? content : '')
 			.digest('hex');
 		return {
 			...metadata,
 			...service.messages.sliceText(
 				botId,
-				'trigger-prompt',
+				`trigger-${part}`,
 				`${trigger.id}:${hash}`,
 				1,
-				trigger.prompt,
+				content,
 				metadata,
 				a.cursor === undefined ? undefined : text(a.cursor, 4096, 'cursor'),
 			),
@@ -486,7 +563,11 @@ export async function callTriggerTool(
 			return { ...context(), trigger: current() };
 		case 'triggers_run': {
 			const firing = await triggers.runNow(botId, trigger.id, admit);
-			return { ...context(), trigger: current(), firing };
+			return {
+				...context(),
+				trigger: current(),
+				firing: firing && compact(firing, FIRING_BYTES),
+			};
 		}
 		default:
 			throw new BotError('validation', 'Unknown trigger tool');
