@@ -20,27 +20,34 @@ following symbolic links (a symlinked root stays refused).
 - Keep both `wd -> path` (as now) and `path -> wd`, one to one: a descriptor
   returned for a second path (a folder renamed inside the tree) moves to it.
   The configured path is normalised first, so its parent is the real parent.
-- On `IN_MOVE_SELF`, remove the watch for that path and every watch below it
-  (`inotify_rm_watch`). Folders moved with their parent get no event of their
-  own, so the subtree goes with it.
+- On `IN_MOVE_SELF`, close the inotify descriptor, open a new one and watch the
+  tree afresh. Folders moved with their parent get no event of their own, and
+  removing their watches one by one queues an event each, which overflows the
+  queue on a large tree. The snapshot comparison covers the gap.
 - On `IN_IGNORED` (which follows `IN_DELETE_SELF`), drop only that watch: a
   folder is empty before it can be deleted, and scanning for a subtree on each
   event of a large recursive delete would be quadratic.
+- On `IN_DELETE` of a watched path, drop its watch: a file that is still open
+  or hard-linked gets no event of its own. `IN_EXCL_UNLINK` keeps the parent
+  watch from reporting writes to the unlinked file.
 - Events for a descriptor that is no longer held are discarded. They are
   queued events from a folder that left the path; the snapshot comparison
   before each firing still reports the net difference.
 - `establish()` calls `inotify_add_watch` for every path on every pass instead
   of skipping known paths. The kernel returns the existing descriptor for an
   already-watched inode, so this is idempotent. A different descriptor means
-  the path has a new inode, and the old watch and those below it are removed.
+  the path has a new inode, and the old watch is removed.
   The watch limit counts paths not already watched.
 - A path that vanishes between the walk and the add (`ENOENT`, `ENOTDIR`) is
   skipped. Its parent is watched first and reports the change, which runs
-  `establish()` again. Other errors still fail the source.
+  `establish()` again. So is one made unreadable after the source started
+  (`EACCES`), which the old bookkeeping never re-added. Other errors still fail
+  the source.
 
 - A move or delete of a watched folder, or a folder event, at, above or below
   the watched path starts the debounce even when the include and exclude
-  patterns do not match the folder name. The snapshot comparison decides what
+  patterns do not match the folder name; such a folder event never pushes
+  back a debounce already running. The snapshot comparison decides what
   changed; the patterns filter that. With nothing left to report, the source
   sends no changes and no snapshot, only a changed waiting/watching status, so
   the server cannot fire on a difference the patterns leave out.

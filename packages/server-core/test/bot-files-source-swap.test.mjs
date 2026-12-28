@@ -1,14 +1,18 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import {
+	chmodSync,
 	closeSync,
 	mkdirSync,
 	mkdtempSync,
 	openSync,
+	readFileSync,
 	realpathSync,
 	renameSync,
 	rmSync,
+	unlinkSync,
 	writeFileSync,
+	writeSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -60,7 +64,7 @@ async function watchFiles(t, path, options = {}) {
 			const frame = await next();
 			assert.ok(frame, `${what}: no change reported for ${name}`);
 			assert.equal(frame.error, undefined);
-			if (frame.changes.includes(name)) return frame;
+			if (frame.changes?.includes(name)) return frame;
 		}
 	};
 	const first = await next();
@@ -187,12 +191,15 @@ test(
 		write(join(site, 'a.txt'));
 		write(join(base, 'site.new', 'b.txt'));
 		write(join(base, 'site.new', 'c.log'));
-		const watch = await watchFiles(t, site, { include: '*.txt' });
+		const watch = await watchFiles(t, site, {
+			include: '*.txt',
+			exclude: 'a*',
+		});
 
 		renameSync(site, join(base, 'site.old'));
 		renameSync(join(base, 'site.new'), site);
 		const frame = await watch.changed('b.txt', 'the swap');
-		assert.deepEqual(frame.changes, ['a.txt', 'b.txt']);
+		assert.deepEqual(frame.changes, ['b.txt']);
 
 		write(join(site, 'b.txt'), 'edited');
 		await watch.changed('b.txt', 'an edit after the swap');
@@ -213,3 +220,80 @@ test('a path with a trailing slash follows a swap', linuxOnly, async (t) => {
 	write(join(site, 'c.txt'));
 	await watch.changed('c.txt', 'a file added after the swap');
 });
+
+// @covers bot-triggers: A file watch follows its path
+test(
+	'a watched file deleted while still open is let go',
+	linuxOnly,
+	async (t) => {
+		const base = workspace(t);
+		const file = join(base, 'config');
+		write(file);
+		const watch = await watchFiles(t, file);
+
+		const held = openSync(file, 'r+');
+		t.after(() => closeSync(held));
+		unlinkSync(file);
+		await watch.changed('.', 'the deletion');
+
+		writeSync(held, 'late');
+		assert.equal(await watch.next(1000), undefined, 'the old file is let go');
+	},
+);
+
+// @covers bot-triggers: A file watch follows its path
+test(
+	'a removal that leaves only excluded files reports waiting',
+	linuxOnly,
+	async (t) => {
+		const base = workspace(t);
+		const site = join(base, 'site');
+		write(join(site, 'c.log'));
+		const watch = await watchFiles(t, site, { include: '*.txt' });
+
+		renameSync(site, join(base, 'site.old'));
+		assert.deepEqual(await watch.next(), { status: 'waiting' });
+	},
+);
+
+// @covers bot-triggers: A file watch follows its path
+test(
+	'a watched file made unreadable does not end the source',
+	linuxOnly,
+	async (t) => {
+		const base = workspace(t);
+		const file = join(base, 'config');
+		write(file);
+		const watch = await watchFiles(t, file);
+
+		chmodSync(file, 0o000);
+		await watch.changed('.', 'the permission change');
+		chmodSync(file, 0o600);
+		await watch.changed('.', 'the permission restored');
+		write(file, 'edited');
+		await watch.changed('.', 'an edit afterwards');
+	},
+);
+
+// @covers bot-triggers: A file watch follows its path
+test(
+	'swapping a tree larger than the event queue is reported',
+	linuxOnly,
+	async (t) => {
+		const base = workspace(t);
+		const site = join(base, 'site');
+		const queued = Number(
+			readFileSync('/proc/sys/fs/inotify/max_queued_events', 'utf8'),
+		);
+		for (let i = 0; i <= queued; i++)
+			mkdirSync(join(site, `d${i}`), { recursive: true });
+		write(join(base, 'site.new', 'a.txt'));
+		const watch = await watchFiles(t, site);
+
+		renameSync(site, join(base, 'site.old'));
+		renameSync(join(base, 'site.new'), site);
+		await watch.changed('a.txt', 'the swap');
+		write(join(site, 'b.txt'));
+		await watch.changed('b.txt', 'a file added after the swap');
+	},
+);

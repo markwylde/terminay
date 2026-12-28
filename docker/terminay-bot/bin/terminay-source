@@ -237,36 +237,43 @@ def snapshot(c):
 def files(c):
     # Linux is the bot image platform on both local Docker and Podman engines.
     libc = ctypes.CDLL(None, use_errno=True)
-    fd = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
-    if fd < 0:
-        raise OSError(ctypes.get_errno(), 'Cannot establish file watch')
+    def open_queue():
+        queue = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+        if queue < 0:
+            raise OSError(ctypes.get_errno(), 'Cannot establish file watch')
+        return queue
+    fd, started = open_queue(), False
     watches, wds = {}, {}  # wd -> path and path -> wd, one to one.
     # A trailing slash would make the watched folder its own parent.
+    no_links(c['path'])  # Before '..' is collapsed.
     root = c['path'] = os.path.normpath(c['path'])
     mask = 0x2 | 0x4 | 0x8 | 0x40 | 0x80 | 0x100 | 0x200 | 0x400 | 0x800
     def drop(path):
         wd = wds.pop(path)
         watches.pop(wd, None)
         libc.inotify_rm_watch(fd, wd)  # Harmlessly fails if the kernel already dropped it.
-    def forget(path):
-        # Folders moved with their parent get no event, so they go with it.
-        below = path.rstrip('/') + '/'
-        for held in [p for p in wds if p == path or p.startswith(below)]:
-            drop(held)
+    def add(path):
+        return libc.inotify_add_watch(fd, os.fsencode(path), mask | 0x02000000 | 0x04000000)  # IN_DONT_FOLLOW | IN_EXCL_UNLINK
     def watch(path):
         if os.path.islink(path):
             return
         if path not in wds and len(wds) >= 100000:
             raise ValueError('File watch limit reached')
         # Always ask the kernel: an already watched inode returns the descriptor it has.
-        wd = libc.inotify_add_watch(fd, os.fsencode(path), mask | 0x02000000)  # IN_DONT_FOLLOW
+        wd = add(path)
         if wd < 0:
             error = ctypes.get_errno()
+            # ENOENT, ENOTDIR: gone since it was seen. EACCES once started: made
+            # unreadable. Either way its watched parent reports what follows.
+            if error == errno.EACCES and started:
+                if path in wds:
+                    drop(path)
+                return
             if error in (errno.ENOENT, errno.ENOTDIR):
-                return  # Gone since it was seen; its watched parent reports that.
+                return
             raise OSError(error, 'Cannot establish file watch')
         if wds.get(path, wd) != wd:
-            forget(path)  # Another inode has taken this path.
+            drop(path)  # Another inode has taken this path.
         if watches.get(wd, path) != path:
             wds.pop(watches[wd], None)  # Renamed inside the tree.
         watches[wd], wds[path] = path, wd
@@ -292,6 +299,7 @@ def files(c):
         return one.startswith(two) or two.startswith(one)
     try:
         establish()  # Watch before snapshot to retain races in kernel event queue.
+        started = True
         before = snapshot(c)
         emit({'snapshot': before, 'status': 'watching' if before else 'waiting'}, ack=True)
         changed, first, last = set(), None, None
@@ -303,7 +311,7 @@ def files(c):
             now = time.monotonic()
             if ready:
                 raw = os.read(fd, 65536)
-                at = 0
+                at, moved = 0, False
                 while at < len(raw):
                     wd, flags, cookie, length = struct.unpack_from('iIII', raw, at)
                     name = raw[at+16:at+16+length].split(b'\0', 1)[0]
@@ -315,18 +323,32 @@ def files(c):
                         continue  # Queued by a watch since dropped from its path.
                     path = os.path.join(held, os.fsdecode(name)) if name else held
                     if flags & 0x800:  # IN_MOVE_SELF
-                        forget(held)
+                        moved = True
                     elif flags & 0x8000:  # IN_IGNORED
                         drop(held)
+                    elif flags & 0x200 and path in wds:  # IN_DELETE
+                        drop(path)  # An open or linked file keeps its own watch alive.
                     # A folder moved, made or removed can change matching files
                     # even when its own name matches no pattern.
                     folder = flags & 0xc00 or (flags & 0x40000000 and flags & 0x3c0)
                     matched = matching(path)
                     if matched:
                         changed.add(os.path.relpath(path, root))
-                    if matched or (folder and related(path)):
+                    if matched or (moved and first is None):
                         first = now if first is None else first
                         last = now
+                    elif folder and first is None and related(path):
+                        first = last = now  # Never holds back a matching change.
+                    if moved:
+                        break
+                if moved:
+                    # Folders below a moved one keep their watches under stale
+                    # paths. Removing them one by one can overflow the queue, so
+                    # start a new one; the snapshot comparison covers the gap.
+                    os.close(fd)
+                    fd = open_queue()
+                    watches.clear()
+                    wds.clear()
                 establish()
             if first is not None and now >= min(last + c.get('debounceMs', 5000) / 1000, first + 30):
                 after = snapshot(c)

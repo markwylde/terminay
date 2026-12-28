@@ -4,7 +4,7 @@
 
 ## 2. Fix
 
-- [x] 2.1 In `terminay-source`, drop a path's watches on move-self, delete-self, ignored or a new descriptor, re-add on every pass, discard events for dropped descriptors, start the debounce on folder events, normalise the path and tolerate vanishing entries. Verify: the test from 1.1 passes.
+- [x] 2.1 In `terminay-source`, drop a path's watches on ignored, deletion or a new descriptor, start a new inotify queue on move-self, re-add on every pass, discard events for dropped descriptors, start the debounce on folder events, normalise the path and tolerate vanishing entries. Verify: the test from 1.1 passes.
 - [x] 2.2 Add tests for the single-file, include-pattern and trailing-slash cases. Verify: they pass.
 
 ## 3. Check
