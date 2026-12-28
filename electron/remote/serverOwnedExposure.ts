@@ -11,6 +11,7 @@ import {
 	type HostedPairingHostOptions,
 	type MinimalArchive,
 } from '../../apps/terminay-server/src/remote/hostedPairingHost';
+import { createPairingOperationQueue } from '../../apps/terminay-server/src/remote/pairingOperationQueue';
 import type { HostedHostKey, HostKeyStore } from '../../apps/terminay-server/src/remote/hostedHostKey';
 import {
 	createServerRemoteExposure,
@@ -119,6 +120,12 @@ export class DesktopServerOwnedExposure {
 		| undefined;
 	private exposure: ServerRemoteExposure | undefined;
 	private hosted: HostedPairingHost | undefined;
+	/** A signaling host takes a while to register, so whatever starts, replaces
+	 * or closes one waits its turn. */
+	private readonly queue = createPairingOperationQueue();
+	/** What the latest toggle still pending asked for. */
+	private requestedToggle: { readonly expose: boolean } | undefined;
+	private closed = false;
 	private runtimeError: string | undefined;
 	private sessionOrigin: string | undefined;
 	private hostedConnections: Array<{
@@ -209,14 +216,37 @@ export class DesktopServerOwnedExposure {
 			);
 	}
 
-	async toggle(): Promise<RemoteAccessStatus> {
-		if (this.exposure?.status.exposure.state === 'exposed') {
-			await this.hosted?.close();
-			this.hosted = undefined;
-			this.hostedConnections = [];
-			this.exposure.stopExposure();
+	/** Whether this exposes or stops is settled now, not when its turn comes: a
+	 * stop waiting behind a start that fails must not start it again. */
+	toggle(): Promise<RemoteAccessStatus> {
+		const request = {
+			expose: !(
+				this.requestedToggle?.expose ??
+				this.exposure?.status.exposure.state === 'exposed'
+			),
+		};
+		this.requestedToggle = request;
+		return this.queue.run(async () => {
+			try {
+				return await (request.expose ? this.exposeNow() : this.stopNow());
+			} finally {
+				if (this.requestedToggle === request) this.requestedToggle = undefined;
+			}
+		});
+	}
+
+	private async stopNow(): Promise<RemoteAccessStatus> {
+		await this.hosted?.close();
+		this.hosted = undefined;
+		this.hostedConnections = [];
+		this.exposure?.stopExposure();
+		this.runtimeError = this.webRtcUnavailableReason;
+		return this.getStatus();
+	}
+
+	private async exposeNow(): Promise<RemoteAccessStatus> {
+		if (this.exposure?.status.exposure.state === 'exposed')
 			return this.getStatus();
-		}
 		this.runtimeError = this.webRtcUnavailableReason;
 		const origin = normalizeSessionOrigin(this.resolveSessionOrigin());
 		if (origin !== this.sessionOrigin) {
@@ -259,7 +289,11 @@ export class DesktopServerOwnedExposure {
 		return this.getStatus();
 	}
 
-	async createPairingLink(): Promise<RemoteAccessStatus> {
+	createPairingLink(): Promise<RemoteAccessStatus> {
+		return this.queue.run(() => this.createPairingLinkNow());
+	}
+
+	private async createPairingLinkNow(): Promise<RemoteAccessStatus> {
 		if (this.requireExposure().status.exposure.state !== 'exposed')
 			throw new Error('Remote access is not exposed.');
 		const hosted = this.hosted;
@@ -269,8 +303,8 @@ export class DesktopServerOwnedExposure {
 		return this.getStatus();
 	}
 
-	async rotate(): Promise<RemoteAccessStatus> {
-		return this.replaceExposure(false);
+	rotate(): Promise<RemoteAccessStatus> {
+		return this.queue.run(() => this.replaceExposure(false));
 	}
 
 	/** Builds a new exposure beside the current one and swaps to it. With
@@ -464,7 +498,11 @@ export class DesktopServerOwnedExposure {
 	 * Explicit trust reset: a new host key, every device revoked, live peers
 	 * closed, and the reconnect host re-registered under the new key.
 	 */
-	async resetIdentity(): Promise<RemoteAccessStatus> {
+	resetIdentity(): Promise<RemoteAccessStatus> {
+		return this.queue.run(() => this.resetIdentityNow());
+	}
+
+	private async resetIdentityNow(): Promise<RemoteAccessStatus> {
 		const store = this.hostKeyStore;
 		if (store === undefined)
 			throw new Error('Desktop hosted signaling host is not configured.');
@@ -520,7 +558,12 @@ export class DesktopServerOwnedExposure {
 		return this.getStatus();
 	}
 
-	async shutdown(): Promise<void> {
+	shutdown(): Promise<void> {
+		this.closed = true;
+		return this.queue.run(() => this.shutdownNow());
+	}
+
+	private async shutdownNow(): Promise<void> {
 		this.stopApprovalSubscriptions?.();
 		this.stopApprovalSubscriptions = undefined;
 		await this.hosted?.close();
@@ -548,6 +591,7 @@ export class DesktopServerOwnedExposure {
 		}
 		const hostKey = this.requireHostKey();
 		this.hostKey = hostKey;
+		this.assertOpen();
 		const hostedEndpoints = this.resolveHostedEndpoints?.();
 		const hosted = await startHostedPairingHost({
 			...(hostedEndpoints === undefined ? {} : { hostedEndpoints }),
@@ -610,6 +654,8 @@ export class DesktopServerOwnedExposure {
 				? {}
 				: { iceRecoveryGraceMs: this.iceRecoveryGraceMs }),
 		});
+		if (this.closed) await hosted.close();
+		this.assertOpen();
 		// Subscribe only once the new host is up. A start that throws must leave
 		// the approval notifications on the exposure that is still serving, not
 		// move them to a host that was never returned.
@@ -626,6 +672,10 @@ export class DesktopServerOwnedExposure {
 			stopResolved();
 		};
 		return hosted;
+	}
+
+	private assertOpen(): void {
+		if (this.closed) throw new Error('Remote access is shut down.');
 	}
 
 	private requireExposure(): ServerRemoteExposure {
