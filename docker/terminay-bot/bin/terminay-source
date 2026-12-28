@@ -3,6 +3,7 @@
 Runs as bot under terminay-run. Source data never becomes executable code.
 """
 import ctypes
+import errno
 import fnmatch
 import hashlib
 import json
@@ -209,7 +210,10 @@ def snapshot(c):
     no_links(root)
     result = {}
     def add(path):
-        st = os.lstat(path)
+        try:
+            st = os.lstat(path)
+        except (FileNotFoundError, NotADirectoryError):
+            return  # Gone since it was listed, as in a folder swap.
         if os.path.islink(path):
             return
         key = os.path.relpath(path, root)
@@ -236,18 +240,36 @@ def files(c):
     fd = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
     if fd < 0:
         raise OSError(ctypes.get_errno(), 'Cannot establish file watch')
-    watches = {}
-    root = c['path']
+    watches, wds = {}, {}  # wd -> path and path -> wd, one to one.
+    # A trailing slash would make the watched folder its own parent.
+    root = c['path'] = os.path.normpath(c['path'])
     mask = 0x2 | 0x4 | 0x8 | 0x40 | 0x80 | 0x100 | 0x200 | 0x400 | 0x800
+    def drop(path):
+        wd = wds.pop(path)
+        watches.pop(wd, None)
+        libc.inotify_rm_watch(fd, wd)  # Harmlessly fails if the kernel already dropped it.
+    def forget(path):
+        # Folders moved with their parent get no event, so they go with it.
+        below = path.rstrip('/') + '/'
+        for held in [p for p in wds if p == path or p.startswith(below)]:
+            drop(held)
     def watch(path):
-        if os.path.islink(path) or path in watches.values():
+        if os.path.islink(path):
             return
-        if len(watches) >= 100000:
+        if path not in wds and len(wds) >= 100000:
             raise ValueError('File watch limit reached')
+        # Always ask the kernel: an already watched inode returns the descriptor it has.
         wd = libc.inotify_add_watch(fd, os.fsencode(path), mask | 0x02000000)  # IN_DONT_FOLLOW
         if wd < 0:
-            raise OSError(ctypes.get_errno(), 'Cannot establish file watch')
-        watches[wd] = path
+            error = ctypes.get_errno()
+            if error in (errno.ENOENT, errno.ENOTDIR):
+                return  # Gone since it was seen; its watched parent reports that.
+            raise OSError(error, 'Cannot establish file watch')
+        if wds.get(path, wd) != wd:
+            forget(path)  # Another inode has taken this path.
+        if watches.get(wd, path) != path:
+            wds.pop(watches[wd], None)  # Renamed inside the tree.
+        watches[wd], wds[path] = path, wd
     def establish():
         no_links(root)
         existing = root
@@ -264,6 +286,10 @@ def files(c):
     def matching(path):
         relative = os.path.relpath(path, root)
         return (path == root or path.startswith(root.rstrip('/') + '/')) and (not c.get('include') or fnmatch.fnmatch(relative, c['include'])) and (not c.get('exclude') or not fnmatch.fnmatch(relative, c['exclude']))
+    def related(path):
+        # At, above or below the watched path.
+        one, two = path.rstrip('/') + '/', root.rstrip('/') + '/'
+        return one.startswith(two) or two.startswith(one)
     try:
         establish()  # Watch before snapshot to retain races in kernel event queue.
         before = snapshot(c)
@@ -284,11 +310,21 @@ def files(c):
                     at += 16 + length
                     if flags & 0x4000:
                         raise ValueError('File event overflow; intermediate changes unavailable')
-                    path = os.path.join(watches.get(wd, root), os.fsdecode(name)) if name else watches.get(wd, root)
-                    if flags & 0x8000:
-                        watches.pop(wd, None)
-                    if matching(path):
+                    held = watches.get(wd)
+                    if held is None:
+                        continue  # Queued by a watch since dropped from its path.
+                    path = os.path.join(held, os.fsdecode(name)) if name else held
+                    if flags & 0x800:  # IN_MOVE_SELF
+                        forget(held)
+                    elif flags & 0x8000:  # IN_IGNORED
+                        drop(held)
+                    # A folder moved, made or removed can change matching files
+                    # even when its own name matches no pattern.
+                    folder = flags & 0xc00 or (flags & 0x40000000 and flags & 0x3c0)
+                    matched = matching(path)
+                    if matched:
                         changed.add(os.path.relpath(path, root))
+                    if matched or (folder and related(path)):
                         first = now if first is None else first
                         last = now
                 establish()
@@ -297,7 +333,12 @@ def files(c):
                 # Include net differences to cover the watch/scan race and target recreation.
                 changed.update(p for p in set(before) | set(after) if before.get(p) != after.get(p))
                 selected = sorted(p for p in changed if (not c.get('include') or fnmatch.fnmatch(p, c['include'])) and (not c.get('exclude') or not fnmatch.fnmatch(p, c['exclude'])))
-                emit({'snapshot': after, 'changes': selected[:1000], 'omitted': max(0,len(selected)-1000), 'status': 'watching' if after else 'waiting'}, ack=True)
+                status = 'watching' if after else 'waiting'
+                if selected:
+                    emit({'snapshot': after, 'changes': selected[:1000], 'omitted': max(0,len(selected)-1000), 'status': status}, ack=True)
+                elif bool(after) != bool(before):
+                    # No snapshot: the server would fire on files the patterns leave out.
+                    emit({'status': status}, ack=True)
                 before = after
                 changed, first, last = set(), None, None
     finally:
