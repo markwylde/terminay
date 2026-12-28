@@ -104,7 +104,7 @@ The desktop SHALL open Chromium automatically on its own display when it starts,
 
 On Linux, the image's `bot` user SHALL have the user and group ids of the server account.
 
-The image SHALL carry a fingerprint of its inputs. Build progress and the build log SHALL be shown. A failed build SHALL keep the previous image and SHALL show the step that failed.
+The image SHALL carry a fingerprint of its inputs. Build progress and the build log SHALL be shown. A failed build SHALL keep the previous image and SHALL show the step that failed. When a bot needs the image after a failed build and the kept image has the current fingerprint, including when the build fails while the bot waits for it, the server SHALL use that image and SHALL leave the build failure shown. It SHALL build when there is no image or the kept image has another fingerprint.
 
 #### Scenario: First start
 
@@ -130,6 +130,21 @@ The image SHALL carry a fingerprint of its inputs. Build progress and the build 
 
 - **WHEN** the Dockerfile copies a glob, an absolute path, a path outside the context, or uses the JSON or heredoc form
 - **THEN** the image plan fails and no image is built from it
+
+#### Scenario: Start after a failed rebuild
+
+- **WHEN** a rebuild of a current image fails and a stopped bot then starts
+- **THEN** the bot starts on the kept image without another build, and the image still shows its build failure
+
+#### Scenario: Rebuild fails while a bot waits for it
+
+- **WHEN** a bot starts during a rebuild of a current image and that rebuild fails
+- **THEN** the bot starts on the kept image
+
+#### Scenario: Kept image is not current after a failed build
+
+- **WHEN** a build fails and the engine holds no image, or one with another fingerprint, and a bot then starts
+- **THEN** the image is built again, and the start fails if that build fails
 
 ### Requirement: Containers follow the current image
 
