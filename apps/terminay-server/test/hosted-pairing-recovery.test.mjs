@@ -87,14 +87,21 @@ test('a signaling socket whose path has died is replaced', async (t) => {
 });
 
 test('repeated failures leave one retry loop, which stops once registered', async (t) => {
-	const { host, state } = await startHost(t);
+	const { host, state } = await startHost(t, { signalingRetryMs: 100 });
 	state.relay = 'reject';
 	await assert.rejects(host.mintPairing());
 	await assert.rejects(host.mintPairing());
 	state.relay = 'ok';
 	const before = count(state, 'host-ready');
-	// Longer than two retry delays, so a second loop would have fired too.
-	await pause(4_800);
+	// The server's own retry, whatever delay it uses.
+	await within(
+		state,
+		10_000,
+		'a recovery registration',
+		() => count(state, 'host-ready') > before,
+	);
+	// Longer than two default retry delays, so a second loop would fire too.
+	await pause(4_500);
 	assert.equal(
 		count(state, 'host-ready') - before,
 		1,
@@ -271,4 +278,23 @@ test('a live peer stays connected through a signaling outage', async (t) => {
 	// And a further window joins through the restored registration.
 	const next = await openWindow(context, device, key, 2, 'window-2');
 	assert.equal(next.answer.ok, true);
+});
+
+test('an unanswered relay at startup leaves the server running', async (t) => {
+	const diagnostics = [];
+	await startHost(
+		t,
+		{
+			onDiagnostic: (event) => diagnostics.push(event),
+			retryInitialRegistration: true,
+			signalingRegisterTimeoutMs: 200,
+		},
+		{ silent: true },
+	);
+	assert.deepEqual(
+		diagnostics
+			.filter((event) => event.type === 'failed')
+			.map((event) => event.reasonClass),
+		['timed-out', 'timed-out'],
+	);
 });

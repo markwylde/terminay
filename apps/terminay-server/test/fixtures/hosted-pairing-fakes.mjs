@@ -201,6 +201,7 @@ export async function startHost(t, overrides = {}, relayOptions = {}) {
 		relay: 'ok',
 	};
 	if (relayOptions.refuse) state.relay = 'reject';
+	if (relayOptions.silent) state.relay = 'silent';
 	const relay = await startRelay(state, relayOptions);
 	const sessionOrigin = `http://${SESSION_ID}.localhost:${relay.port}`;
 	const exposure = createServerRemoteExposure({

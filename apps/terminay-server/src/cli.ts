@@ -533,8 +533,8 @@ else if (options.command === 'mcp') {
 					: createServerHealthServer({
 							port: options.healthPort,
 							// Ready, here as in the startup line, only once every
-							// exposed mode is registered: a probe that passes can
-							// ask for the pairing URL at once.
+							// exposed mode has had its registration attempt: a
+							// probe that passes can ask for the pairing URL at once.
 							health: () => {
 								const health = runtime!.health();
 								return { ...health, ready: health.ready && protocolReady };
@@ -767,7 +767,8 @@ else if (options.command === 'mcp') {
 								: {}),
 						});
 					// `--expose` is the standing decision: every named mode registers
-					// before readiness reports a pairing URL.
+					// before readiness reports a pairing URL, or keeps trying while
+					// signaling is unreachable.
 					if (options.exposeModes.length > 0) await remoteAccess!.expose({ retryInitialRegistration: true });
 					protocolReady = true;
 					// Stores read while starting (automations, extensions, keys).

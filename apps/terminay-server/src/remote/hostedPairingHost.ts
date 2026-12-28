@@ -425,6 +425,8 @@ export async function startHostedPairingHost(
 	const summaryPeers = options.summaryPeers ?? new SummaryPeerRegistry();
 	/** Those that reached the server through this host. */
 	const ownSummaryPeers = new Set<SummaryPeerHold>();
+	/** Whether this endpoint's relay pings, learnt from any of its sockets. */
+	const relayLiveness = { pings: false };
 	const joinQueue = createHandshakeJoinQueue();
 	const deviceReplacements = createDeviceReplacementChain();
 	const apiChannelsByPeer = new Map<string, WeriftDataChannel>();
@@ -939,6 +941,8 @@ export async function startHostedPairingHost(
 	}
 
 	async function registerPairing(handoff: ServerPairingHandoff): Promise<void> {
+		// A socket opened after `close` would have nobody left to close it.
+		if (closed) return;
 		const generation = ++pairingGeneration;
 		pairingReady = false;
 		const derived = deriveHostedPairingSecrets(
@@ -952,6 +956,7 @@ export async function startHostedPairingHost(
 		dropSocketWhenSilent(
 			socket,
 			options.signalingSilenceMs ?? SIGNALING_SILENCE_MS,
+			relayLiveness,
 		);
 		pairingSocket = socket;
 		const registered = waitForSignalType(socket, 'host-registered');
@@ -1006,6 +1011,7 @@ export async function startHostedPairingHost(
 	}
 
 	async function registerDevice(): Promise<void> {
+		if (closed) return;
 		const generation = ++deviceGeneration;
 		deviceReady = false;
 		const socket = openSignalSocket(
@@ -1016,6 +1022,7 @@ export async function startHostedPairingHost(
 		dropSocketWhenSilent(
 			socket,
 			options.signalingSilenceMs ?? SIGNALING_SILENCE_MS,
+			relayLiveness,
 		);
 		deviceSocket = socket;
 		const registered = waitForSignalType(socket, 'device-host-registered');
@@ -1187,6 +1194,8 @@ export async function startHostedPairingHost(
 			lastPairingFailure = undefined;
 		} catch (error) {
 			lastPairingFailure = error;
+			// An attempt cut off by `close` is the server's own teardown.
+			if (closed) return;
 			diagnose({
 				type: 'failed',
 				scope: 'pairing',
@@ -1208,6 +1217,7 @@ export async function startHostedPairingHost(
 			closeSocket(previous);
 			await registerDevice();
 		} catch (error) {
+			if (closed) return;
 			diagnose({
 				type: 'failed',
 				scope: 'device',
@@ -1260,6 +1270,8 @@ export async function startHostedPairingHost(
 		try {
 			await register();
 		} catch (error) {
+			// The other scope failed startup and closed this attempt.
+			if (closed) return;
 			const reasonClass = signalingFailureClass(error);
 			if (
 				!options.retryInitialRegistration ||

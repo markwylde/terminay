@@ -6,7 +6,7 @@ import {
 	signalingRetryDelayMs,
 } from '../dist/remote/hostedSignalingRecovery.js';
 
-function watched(silenceMs) {
+function watched(silenceMs, relay = { pings: false }) {
 	const socket = new EventEmitter();
 	socket.terminated = 0;
 	socket.terminate = () => {
@@ -31,7 +31,7 @@ function watched(silenceMs) {
 			callback();
 		},
 	};
-	dropSocketWhenSilent(socket, silenceMs, clock);
+	dropSocketWhenSilent(socket, silenceMs, relay, clock);
 	return { clock, socket };
 }
 
@@ -39,6 +39,15 @@ test('only a relay that has pinged is judged silent', () => {
 	const { clock, socket } = watched(75_000);
 	assert.equal(clock.pending, undefined);
 	socket.emit('ping');
+	clock.fire();
+	assert.equal(socket.terminated, 1);
+});
+
+test('a later socket to a relay that pings is watched from when it opens', () => {
+	const relay = { pings: false };
+	watched(75_000, relay).socket.emit('ping');
+	const { clock, socket } = watched(75_000, relay);
+	socket.emit('open');
 	clock.fire();
 	assert.equal(socket.terminated, 1);
 });

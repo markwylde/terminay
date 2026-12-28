@@ -38,7 +38,7 @@ export function signalingRetryDelayMs(
 }
 
 type SilenceSocket = Readonly<{
-	on(event: 'ping' | 'close', listener: () => void): unknown;
+	on(event: 'open' | 'ping' | 'close', listener: () => void): unknown;
 	terminate(): void;
 }>;
 
@@ -61,11 +61,14 @@ const systemClock: SilenceClock = {
 /**
  * Drop a signaling socket whose path has died without a close. The relay pings
  * every socket, so each ping re-arms one deadline; nothing is sent and nothing
- * is sampled (ADR-0028). A relay that has never pinged is not judged.
+ * is sampled (ADR-0028). A relay that has never pinged is not judged; one that
+ * has pinged on any socket is expected on every later one, from when it opens,
+ * so a path that dies before the first ping is still noticed.
  */
 export function dropSocketWhenSilent(
 	socket: SilenceSocket,
 	silenceMs: number,
+	relay: { pings: boolean },
 	clock: SilenceClock = systemClock,
 ): void {
 	let timer: unknown;
@@ -79,6 +82,12 @@ export function dropSocketWhenSilent(
 			else socket.terminate();
 		}, silenceMs);
 	};
-	socket.on('ping', arm);
+	socket.on('open', () => {
+		if (relay.pings) arm();
+	});
+	socket.on('ping', () => {
+		relay.pings = true;
+		arm();
+	});
 	socket.on('close', () => clock.clearTimeout(timer));
 }

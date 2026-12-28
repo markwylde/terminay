@@ -372,7 +372,8 @@ export class StandaloneRemoteAccess {
 				if (wasExposed) {
 					await this.closeHosts();
 					this.exposed = false;
-					await this.exposeNow();
+					// Exposure was on: an outage must not leave it off.
+					await this.exposeNow(true);
 				}
 				this.errorMessage = failure ?? this.errorMessage;
 				this.changed();
@@ -494,8 +495,14 @@ export class StandaloneRemoteAccess {
 	}
 
 	private async mintOnEveryHost(): Promise<void> {
-		for (const { host } of this.hosts) await host.mintPairing();
+		// Every mode is attempted: the room is shared, so a mode skipped after
+		// another failed would be left without the room now being shown.
+		const failures: unknown[] = [];
+		for (const { host } of this.hosts) {
+			await host.mintPairing().catch((error) => failures.push(error));
+		}
 		this.changed();
+		if (failures.length > 0) throw failures[0];
 	}
 
 	private async waitForRefresh(): Promise<void> {

@@ -36,7 +36,8 @@ report of a failed exposure.
 - **Silence deadline, not a ping.** The hosted relay already pings every 30 s.
   Each ping re-arms a one-shot 75 s deadline, which is an ADR-0028 decision 3
   deadline on an event source and sends nothing. A socket that has never been
-  pinged (the loopback direct relay) is not judged. A late timer (the process
+  pinged (the loopback direct relay) is not judged. Once any socket has been
+  pinged, each later one is armed when it opens. A late timer (the process
   slept) re-arms once, per ADR-0041. Alternative: the server's own ping, which
   ADR-0028 forbids without the owner's approval.
 - **Retry delay grows from 2 s to 30 s** and resets on success. The retry
@@ -57,3 +58,6 @@ report of a failed exposure.
   is recorded with its class.
 - With `hosted,direct`, a hanging hosted pairing attempt holds the shared
   pairing queue for up to 10 s. Before, it held it for ever.
+- The hosted relay answers `error` for its own faults too (database, rate
+  limit), so one of those during startup still ends `--expose` startup, as
+  before. Telling them apart needs the relay to mark them.
