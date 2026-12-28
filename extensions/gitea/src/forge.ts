@@ -40,6 +40,9 @@ export interface GiteaForgeOptions {
 }
 
 const REQUEST_TIMEOUT_MS = 15_000;
+/** Status reads stay well inside Terminay's 15 s forge call: each one, and all of a call's together. */
+const STATUS_TIMEOUT_MS = 5_000;
+const STATUS_DEADLINE_MS = 10_000;
 const CHECK_CONCURRENCY = 6;
 const MAX_COMMENTS = 10;
 /** The most search matches read and sorted at once, before windowing by update time. */
@@ -132,10 +135,11 @@ export function createGiteaForgeSource(options: GiteaForgeOptions): ForgeSourceR
 		path: string,
 		token: string,
 		signal: AbortSignal,
+		timeoutMs = REQUEST_TIMEOUT_MS,
 	): Promise<{ body: unknown; total: number | undefined }> => {
 		const response = await options.fetch(`${origin}/api/v1${path}`, {
 			headers: { accept: 'application/json', authorization: `token ${token}` },
-			signal: AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
+			signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
 		});
 		if (response.status === 401) throw new Unauthorized('unauthorized');
 		if (!response.ok) throw new Error(`Gitea answered ${response.status}`);
@@ -144,6 +148,15 @@ export function createGiteaForgeSource(options: GiteaForgeOptions): ForgeSourceR
 		return {
 			body: await response.json(),
 			total: Number.isSafeInteger(total) && total >= 0 ? total : undefined,
+		};
+	};
+
+	/** The reads behind a call's pull request facts; its status reads share one deadline. */
+	const factReads = (origin: string, token: string, signal: AbortSignal) => {
+		const statusSignal = AbortSignal.any([signal, AbortSignal.timeout(STATUS_DEADLINE_MS)]);
+		return {
+			pull: (path: string) => get(origin, path, token, signal).then((value) => value.body),
+			status: (path: string) => get(origin, path, token, statusSignal, STATUS_TIMEOUT_MS).then((value) => value.body),
 		};
 	};
 
@@ -226,6 +239,7 @@ export function createGiteaForgeSource(options: GiteaForgeOptions): ForgeSourceR
 
 		query(query: ForgeQuery, signal: AbortSignal): Promise<ForgePage> {
 			return withCredential(query.origin, async (token) => {
+				const reads = factReads(query.origin, token, signal);
 				const streams = searchStreams(query);
 				const found = await readPage(streams, decodeCursor(query.cursor), query.pageSize, (params) =>
 					get(query.origin, `/repos/issues/search?${params}`, token, signal),
@@ -235,7 +249,7 @@ export function createGiteaForgeSource(options: GiteaForgeOptions): ForgeSourceR
 					.filter((item): item is ForgeItemSummary => item !== undefined)
 					.filter((item) => matchesQuery(item, query));
 				if (query.kind === 'pullRequest') {
-					await addPullRequestFacts(items, (path) => get(query.origin, path, token, signal).then((value) => value.body));
+					await addPullRequestFacts(items, reads);
 					// A pull request is listed only with its branches.
 					items = items.filter((item) => item.pullRequest !== undefined);
 				}
@@ -249,6 +263,7 @@ export function createGiteaForgeSource(options: GiteaForgeOptions): ForgeSourceR
 
 		detail(reference: ForgeItemReference, signal: AbortSignal): Promise<ForgeItemDetail> {
 			return withCredential(reference.origin, async (token) => {
+				const reads = factReads(reference.origin, token, signal);
 				const base = `/repos/${encodeURIComponent(reference.owner)}/${encodeURIComponent(reference.name)}`;
 				const issue = (await get(reference.origin, `${base}/issues/${reference.number}`, token, signal)).body as GiteaIssue;
 				const summary = toSummary(
@@ -257,7 +272,7 @@ export function createGiteaForgeSource(options: GiteaForgeOptions): ForgeSourceR
 				);
 				if (summary === undefined) throw new Error('Gitea answered with an item Terminay cannot read');
 				if (reference.kind === 'pullRequest') {
-					await addPullRequestFacts([summary], (path) => get(reference.origin, path, token, signal).then((value) => value.body));
+					await addPullRequestFacts([summary], reads);
 					if (summary.pullRequest === undefined) throw new Error('Gitea did not answer with the pull request');
 				}
 				// The most recent comments, oldest first.
@@ -598,7 +613,7 @@ function matchesQuery(item: ForgeItemSummary, query: ForgeQuery): boolean {
 /** Head and base branches, and checks for open pull requests. */
 async function addPullRequestFacts(
 	items: ForgeItemSummary[],
-	get: (path: string) => Promise<unknown>,
+	reads: { pull(path: string): Promise<unknown>; status(path: string): Promise<unknown> },
 ): Promise<void> {
 	let next = 0;
 	const worker = async () => {
@@ -606,7 +621,7 @@ async function addPullRequestFacts(
 			const item = items[next++] as ForgeItemSummary;
 			const base = `/repos/${encodeURIComponent(item.reference.owner)}/${encodeURIComponent(item.reference.name)}`;
 			try {
-				const pull = (await get(`${base}/pulls/${item.reference.number}`)) as GiteaPull;
+				const pull = (await reads.pull(`${base}/pulls/${item.reference.number}`)) as GiteaPull;
 				const headRef = pull.head?.ref;
 				const baseRef = pull.base?.ref;
 				if (typeof headRef !== 'string' || typeof baseRef !== 'string') continue;
@@ -614,10 +629,14 @@ async function addPullRequestFacts(
 				const sha = typeof pull.head?.sha === 'string' && /^[0-9a-f]{7,64}$/iu.test(pull.head.sha) ? pull.head.sha : undefined;
 				let checks: ReturnType<typeof toChecks>;
 				if (sha !== undefined && (item.state === 'open' || item.state === 'draft')) {
-					const status = (await get(`${base}/commits/${encodeURIComponent(sha)}/status?limit=100`)) as { statuses?: unknown };
-					checks = Array.isArray(status?.statuses)
-						? toChecks(status.statuses as GiteaCommitStatus[], item.reference.origin)
-						: undefined;
+					try {
+						const status = (await reads.status(`${base}/commits/${encodeURIComponent(sha)}/status?limit=100`)) as { statuses?: unknown };
+						checks = Array.isArray(status?.statuses)
+							? toChecks(status.statuses as GiteaCommitStatus[], item.reference.origin)
+							: undefined;
+					} catch {
+						/* the checks summary is optional: keep the branches */
+					}
 				}
 				item.pullRequest = {
 					headBranch: headRef,
@@ -628,7 +647,7 @@ async function addPullRequestFacts(
 					...(checks === undefined ? {} : { checks }),
 				};
 			} catch {
-				/* an item without facts is still listed */
+				/* no facts: the query drops it and the detail fails */
 			}
 		}
 	};
