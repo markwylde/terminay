@@ -284,6 +284,11 @@ advertised ICE address; `--direct-origin https://<host>:<port>` and
 `--advertise-address <host>:<port>` override either one. `--expose`, `--port`,
 `--app-server`, `--session-server`, and `--project-root` set the rest.
 
+A lost signaling connection is restored by the server; no restart is needed. A
+server that starts while signaling is unreachable runs and keeps registering.
+Each failed attempt is logged as a `hosted-remote` `failed` record whose
+`reasonClass` is `unreachable`, `closed`, `timed-out`, `refused`, or `other`.
+
 #### Running in a container
 
 The official image, `markwylde/terminay`, runs the server in the foreground as

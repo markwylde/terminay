@@ -237,6 +237,17 @@ test('a mode that fails to register closes the ones already started and stays st
 	await assert.rejects(controller.expose(), /direct signaling unreachable/);
 });
 
+// @covers remote-access: Exposure is explicit and administrator-controlled
+test('only the startup exposure tolerates unreachable signaling', async () => {
+	const startup = fixture({ configuredModes: ['hosted'] });
+	await startup.controller.expose({ retryInitialRegistration: true });
+	assert.equal(startup.hosts[0].input.retryInitialRegistration, true);
+
+	const runtime = fixture({ configuredModes: ['hosted'] });
+	await runtime.controller.toggle();
+	assert.equal(runtime.hosts[0].input.retryInitialRegistration, false);
+});
+
 test('create-pairing-link rotates once and registers the room on every mode', async () => {
 	const { controller, log } = fixture({
 		configuredModes: ['hosted', 'direct'],

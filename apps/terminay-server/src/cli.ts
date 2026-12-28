@@ -673,9 +673,15 @@ else if (options.command === 'mcp') {
 					);
 					startPairingHostForMode = (
 						mode,
-						{ handoff: modeHandoff, rotateHandoff, hooks },
+						{
+							handoff: modeHandoff,
+							rotateHandoff,
+							hooks,
+							retryInitialRegistration,
+						},
 					) =>
 						startHostedPairingHost({
+							retryInitialRegistration,
 							hostedEndpoints: options.hostedEndpoints,
 							// The direct host reaches its own relay over the loopback
 							// interface and does not verify the certificate it just minted:
@@ -762,7 +768,7 @@ else if (options.command === 'mcp') {
 						});
 					// `--expose` is the standing decision: every named mode registers
 					// before readiness reports a pairing URL.
-					if (options.exposeModes.length > 0) await remoteAccess!.expose();
+					if (options.exposeModes.length > 0) await remoteAccess!.expose({ retryInitialRegistration: true });
 					protocolReady = true;
 					// Stores read while starting (automations, extensions, keys).
 					reportStateRecoveries();

@@ -73,7 +73,7 @@ async function setup(t, change = {}) {
 			const connection = {
 				connectionId: `connection-${connections.length + 1}`,
 				client,
-				start: async () => undefined,
+				start: () => new Promise(() => {}),
 				close: async () => undefined,
 			};
 			connections.push(connection);

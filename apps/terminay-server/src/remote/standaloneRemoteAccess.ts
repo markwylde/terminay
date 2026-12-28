@@ -50,6 +50,7 @@ export interface StandaloneRemoteAccessOptions {
 			handoff: ServerPairingHandoff;
 			rotateHandoff: () => Promise<ServerPairingHandoff>;
 			hooks: StandalonePairingHostHooks;
+			retryInitialRegistration: boolean;
 		}>,
 	) => Promise<HostedPairingHost>;
 	/** Persist the device registry after a revocation. */
@@ -213,10 +214,16 @@ export class StandaloneRemoteAccess {
 
 	/** Start the exposure modes. Resolves once every mode registered, or
 	 * rejects with the first failure after closing what it started. */
-	expose(): Promise<RemoteAccessStatus> {
+	expose(
+		options: Readonly<{
+			/** The startup exposure: unreachable signaling is retried, not a
+			 * failure. */
+			retryInitialRegistration?: boolean;
+		}> = {},
+	): Promise<RemoteAccessStatus> {
 		return this.queue.run(async () => {
 			if (this.exposed) return this.status();
-			const status = await this.exposeNow();
+			const status = await this.exposeNow(options.retryInitialRegistration);
 			if (!this.exposed)
 				throw new Error(this.errorMessage ?? 'exposure did not start');
 			return status;
@@ -410,7 +417,9 @@ export class StandaloneRemoteAccess {
 		return closing.length > 0;
 	}
 
-	private async exposeNow(): Promise<RemoteAccessStatus> {
+	private async exposeNow(
+		retryInitialRegistration = false,
+	): Promise<RemoteAccessStatus> {
 		if (this.closed) throw new Error('remote access is shut down');
 		try {
 			this.options.assertExposable?.();
@@ -444,6 +453,7 @@ export class StandaloneRemoteAccess {
 					rotateHandoff: async () =>
 						this.options.handoffForMode(mode, await rotateShared(mode)),
 					hooks: this.hooksFor(mode),
+					retryInitialRegistration,
 				});
 				started.push({ mode, host });
 			}
