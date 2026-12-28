@@ -293,7 +293,6 @@ export function createAutomationOperationRegistry(
 			await repository.upsert(
 				payload.automation,
 				request.envelope.expectedRevision,
-				request.envelope.commandId,
 			),
 			idOf(payload.automation),
 		);
@@ -307,7 +306,6 @@ export function createAutomationOperationRegistry(
 		const result = await repository.remove(
 			automationId,
 			request.envelope.expectedRevision,
-			request.envelope.commandId,
 		);
 		// Runs in progress are not stopped; only the missed notice goes.
 		if (result.ok) await runLog.dismissMissed(automationId);
@@ -328,7 +326,6 @@ export function createAutomationOperationRegistry(
 				automationId,
 				payload.enabled,
 				request.envelope.expectedRevision,
-				request.envelope.commandId,
 			),
 			automationId,
 		);

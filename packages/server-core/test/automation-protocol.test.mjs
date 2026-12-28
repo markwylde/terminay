@@ -150,6 +150,27 @@ test("automations.get names the zone the server evaluates schedules in", async (
   }
 });
 
+// @covers server-runtime-and-protocol: Connection-scoped concurrent command idempotency
+test("automation saves can reuse a command ID across connections", async () => {
+  const fixture = await setup();
+  try {
+    const { automations: first } = await fixture.connect("writer");
+    const { automations: second } = await fixture.connect("writer");
+    const commandId = "save-1";
+    const saved = await first.upsert(scheduled, { commandId, expectedRevision: 0 });
+    assert.equal(saved.revision, 1);
+
+    const updated = await second.setEnabled(scheduled.id, false, { commandId, expectedRevision: 1 });
+    assert.equal(updated.revision, 2);
+    assert.equal(updated.automations[0].enabled, false);
+    const current = await second.get();
+    assert.equal(current.revision, updated.revision);
+    assert.deepEqual(current.automations, updated.automations);
+  } finally {
+    await fixture.close();
+  }
+});
+
 // @covers automations: Automation authority
 test("a client without terminal-create authority is refused every automation operation", async () => {
   const fixture = await setup();

@@ -1355,14 +1355,14 @@ after it from being applied.
 
 ### Requirement: A retried server setting update is applied once
 
-A server setting update retried with the same command id SHALL be applied once
-and SHALL return the original outcome, including when the retry arrives while
-the original is still waiting to be applied.
+When a live connection retries the same server setting update with a retained
+command ID, the server SHALL apply it once and return the original outcome.
+This holds while the original update is still waiting to be applied.
 
 #### Scenario: A command is retried while the original is waiting
 
-- **WHEN** a server setting update is sent twice with the same command id before
-  the first has been applied
+- **WHEN** one live connection sends the same server setting update twice with the
+  same command ID before the first has been applied
 - **THEN** the update is committed once and both requests receive the same
   revision
 

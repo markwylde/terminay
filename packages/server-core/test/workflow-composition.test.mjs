@@ -435,6 +435,56 @@ test("template commands are revisioned and announce only the revision", async ()
   }
 });
 
+// @covers server-runtime-and-protocol: Connection-scoped concurrent command idempotency
+// @covers terminal-workflows: Server-owned revisioned template state
+test("workflow template saves can reuse a command ID across connections", async () => {
+  const server = await composed();
+  try {
+    const { client: first } = await server.connect("desktop");
+    const { client: second } = await server.connect("phone");
+    const save = (client, id, expectedRevision) => client.command(
+      WORKFLOW_OPERATIONS.templatesUpsert,
+      { template: { ...template, id, name: id } },
+      { commandId: "save-1", expectedRevision },
+    );
+
+    assert.equal((await save(first, "tpl-a", 1)).revision, 2);
+    const saved = await save(second, "tpl-b", 2);
+    assert.equal(saved.revision, 3);
+    assert.deepEqual(saved.templates.map((item) => item.id), ["tpl-standard", "tpl-a", "tpl-b"]);
+    assert.deepEqual(await second.query(WORKFLOW_OPERATIONS.templatesGet, {}), saved);
+
+    // A new connection from the same client still checks the supplied revision.
+    const { client: reconnected } = await server.connect("phone");
+    await rejectsWith(save(reconnected, "tpl-stale", 2), "conflict", (error) => {
+      assert.equal(error.details.currentRevision, 3);
+    });
+    assert.deepEqual(await reconnected.query(WORKFLOW_OPERATIONS.templatesGet, {}), saved);
+  } finally {
+    await server.close();
+  }
+});
+
+test("a workflow template retry with the same command ID applies once on its connection", async () => {
+  const server = await composed();
+  try {
+    const { client } = await server.connect("desktop");
+    const options = { commandId: "save-1", expectedRevision: 1 };
+    const payload = { template: { ...template, id: "tpl-a", name: "A" } };
+    const saved = await client.command(WORKFLOW_OPERATIONS.templatesUpsert, payload, options);
+    const replay = await client.command(WORKFLOW_OPERATIONS.templatesUpsert, payload, options);
+    assert.equal(saved.revision, 2);
+    assert.deepEqual(replay, saved);
+    await rejectsWith(
+      client.command(WORKFLOW_OPERATIONS.templatesUpsert, { template }, options),
+      "conflict",
+    );
+    assert.deepEqual(await client.query(WORKFLOW_OPERATIONS.templatesGet, {}), saved);
+  } finally {
+    await server.close();
+  }
+});
+
 // skip-workflow-steps
 
 // @covers terminal-workflows: Panel step actions use the server's step update

@@ -203,7 +203,7 @@ Macros SHALL be server-owned, revisioned state loaded, normalized, saved, reset,
 
 #### Scenario: A command repeated while the first is still being written
 
-- **WHEN** a command arrives again with the same command id before the first has finished
+- **WHEN** a live connection retries the same macro mutation with its retained command ID before the first has finished
 - **THEN** it is applied once and both report the same result
 
 #### Scenario: A save while the library is being loaded

@@ -4,10 +4,13 @@ import { MacroClient, TerminayClient, TerminayClientFacade } from "@terminay/cli
 import { createInMemoryTransportPair } from "@terminay/protocol-conformance";
 import { protocolError } from "@terminay/protocol";
 import {
+  createMacroOperationRegistry,
+  createOperationDispatcher,
   createServerCoreComposition,
   HeadlessChannelTransport,
   MacroRepository,
   MacroRunner,
+  OrderedEventJournal,
 } from "../dist/index.js";
 
 const target = Object.freeze({ serverId: "macro-server", projectId: "project-a", sessionId: "session-a" });
@@ -106,6 +109,91 @@ async function createPair(kind) {
   await Promise.all([client.open(), server.open()]);
   return { client, server, close: async () => { await client.close(); await server.close(); } };
 }
+
+// @covers server-runtime-and-protocol: Connection-scoped concurrent command idempotency
+test("macro saves can reuse a command ID across connections", async () => {
+  const repository = new MacroRepository(createMemoryBackend());
+  const { operations } = createMacroOperationRegistry({
+    serverId: target.serverId,
+    repository,
+    eventJournal: new OrderedEventJournal(),
+    environmentFor() { assert.fail("saving a macro does not run it"); },
+  });
+  const dispatcher = createOperationDispatcher(operations);
+  const save = (connectionId, expectedRevision, operation, payload) => dispatcher.command({
+    envelope: {
+      type: "command",
+      commandId: "save-1",
+      correlationId: "save-1-response",
+      operation,
+      payload,
+      expectedRevision,
+    },
+    body: new Uint8Array(),
+    context: { connectionId, clientId: connectionId, authScope: "write", signal: new AbortController().signal },
+  });
+  const macro = (id) => ({ id, title: id, steps: [{ id: "type", type: "type", content: id }] });
+
+  const first = await save("desktop", 0, "macros.upsert", { macro: macro("macro-a") });
+  assert.equal(first.ok, true);
+  assert.equal(first.revision, 1);
+  const second = await save("phone", 1, "macros.replace", {
+    macros: [macro("macro-a"), macro("macro-b")],
+    categories: ["Deployment"],
+  });
+  assert.equal(second.ok, true);
+  assert.equal(second.revision, 2);
+  assert.deepEqual(second.result.macros.map((entry) => entry.id), ["macro-a", "macro-b"]);
+  assert.deepEqual(second.result.categories, ["Deployment"]);
+  assert.deepEqual(await repository.load(), second.result);
+});
+
+// @covers macros: Server-owned revisioned macro persistence
+test("a macro save retried while committing is applied once on its connection", async () => {
+  const commitStarted = Promise.withResolvers();
+  const finishCommit = Promise.withResolvers();
+  const commits = [];
+  const repository = new MacroRepository({
+    load: async () => undefined,
+    async commit(state) {
+      commits.push(state.revision);
+      commitStarted.resolve();
+      await finishCommit.promise;
+    },
+  });
+  const journal = new OrderedEventJournal();
+  const { operations } = createMacroOperationRegistry({
+    serverId: target.serverId,
+    repository,
+    eventJournal: journal,
+    environmentFor() { assert.fail("saving a macro does not run it"); },
+  });
+  const dispatcher = createOperationDispatcher(operations);
+  const submit = (correlationId) => dispatcher.command({
+    envelope: {
+      type: "command",
+      commandId: "save-1",
+      correlationId,
+      operation: "macros.upsert",
+      payload: { macro: { id: "deploy", title: "Deploy", steps: [{ id: "type", type: "type", content: "deploy" }] } },
+      expectedRevision: 0,
+    },
+    body: new Uint8Array(),
+    context: { connectionId: "desktop", clientId: "desktop", authScope: "write", signal: new AbortController().signal },
+  });
+
+  const original = submit("original");
+  await commitStarted.promise;
+  const retry = submit("retry");
+  finishCommit.resolve();
+
+  const [saved, replay] = await Promise.all([original, retry]);
+  assert.equal(saved.ok, true);
+  assert.equal(saved.revision, 1);
+  assert.deepEqual(replay, { ...saved, correlationId: "retry" });
+  assert.deepEqual(commits, [1]);
+  assert.deepEqual(journal.replay(0).events.map((event) => event.event), ["macros.changed"]);
+});
 
 for (const kind of ["local", "remote"]) {
   test(`macro editing and execution use the shared server path over ${kind} framed transport`, async () => {

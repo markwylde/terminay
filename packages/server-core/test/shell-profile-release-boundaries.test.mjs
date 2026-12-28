@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import test from "node:test";
 import { TerminayClient } from "@terminay/client-core";
 import { createInMemoryTransportPair } from "@terminay/protocol-conformance";
@@ -156,26 +155,31 @@ test("validation failures never echo environment values", async () => {
   assert.equal(JSON.stringify(rejected).includes(marker), false);
 });
 
-test("create uses a server-generated stable id and duplicate command delivery is idempotent", async () => {
+test("profile create replays on its connection and checks a separate connection's revision", async () => {
   const { dispatcher, settings } = await fixture();
   const commandId = "release-idempotent-create";
-  const expectedId = `profile:${createHash("sha256").update(commandId).digest("hex").slice(0, 24)}`;
+  const payload = { profile: customProfile({ id: "client-selected-id" }) };
 
-  const first = await command(dispatcher, "shell-profiles.create", {
-    profile: customProfile({ id: "client-selected-id" }),
-  }, commandId, 0);
-  const replayFromAnotherConnection = await command(dispatcher, "shell-profiles.create", {
-    profile: customProfile({ id: "another-client-id", name: "Mutated retry", environment: { SHOULD_NOT_APPLY: "value" } }),
-  }, commandId, 0, { ...writeContext, connectionId: "connection-retry", clientId: "client-retry" });
-
+  const first = await command(dispatcher, "shell-profiles.create", payload, commandId, 0);
   assert.equal(first.ok, true);
-  assert.equal(replayFromAnotherConnection.ok, true);
-  assert.equal(first.revision, replayFromAnotherConnection.revision);
+  assert.equal(first.revision, 1);
+  const created = first.result.entries.find((entry) => entry.kind === "custom");
+  assert.match(created.id, /^profile:[a-f0-9]{24}$/);
+  assert.equal(created.name, "Release Zsh");
+
+  const replay = await command(dispatcher, "shell-profiles.create", payload, commandId, 0);
+  assert.equal(replay.ok, true);
+  assert.equal(replay.revision, first.revision);
+  assert.deepEqual(replay.result, first.result);
+
+  const stale = await command(dispatcher, "shell-profiles.create", {
+    profile: customProfile({ name: "Other profile" }),
+  }, commandId, 0, { ...writeContext, connectionId: "connection-other", clientId: "client-other" });
+  assert.equal(stale.ok, false);
+  assert.equal(stale.error.code, "conflict");
+  assert.equal(stale.error.details.currentRevision, 1);
   assert.equal(settings.revision, 1);
-  const customs = replayFromAnotherConnection.result.entries.filter((entry) => entry.kind === "custom");
-  assert.equal(customs.length, 1);
-  assert.equal(customs[0].id, expectedId);
-  assert.equal(customs[0].name, "Release Zsh");
+  assert.deepEqual(settings.snapshot().settings.shellProfiles.profiles.map((entry) => entry.id), [created.id]);
 });
 
 test("discovered defaults and deletion of every referenced custom profile are rejected", async () => {
