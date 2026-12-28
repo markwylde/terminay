@@ -688,6 +688,55 @@ test("a scheduled occurrence never overlaps a run of the same automation in prog
   assert.equal(h.executor.isRunning("auto-1"), false);
 });
 
+// @covers automations: Run log
+test("public Stop reaches a live run after 100 skipped occurrences", { skip: !posix, timeout: 20_000 }, async (t) => {
+  let now = 60_000;
+  const h = await harness(t, { now: () => now });
+  const automation = definition({
+    trigger: { kind: "schedule", cron: "* * * * *" },
+    action: { kind: "runCommand", command: "sleep 60", maxDurationSeconds: 7200 },
+  });
+  const registry = createAutomationOperationRegistry({
+    serverId: SERVER,
+    repository: new AutomationRepository(memoryBackend()),
+    runLog: h.runLog,
+    controller: h.executor,
+    eventJournal: new OrderedEventJournal(),
+  });
+  t.after(() => registry.dispose());
+
+  const first = await h.executor.start({ automation, startedBy: "trigger", firedAt: now });
+  assert.equal(first.status, "running");
+  let oldestSkip;
+  let newestSkip;
+  for (let count = 1; count <= 100; count += 1) {
+    now += 60_000;
+    newestSkip = await h.executor.start({ automation, startedBy: "trigger", firedAt: now });
+    assert.equal(newestSkip.outcome, "skipped");
+    assert.equal(newestSkip.skipReason, "previousRunStillRunning");
+    oldestSkip ??= newestSkip;
+    if (count === 99) {
+      assert.equal(h.runLog.list(automation.id).length, 100);
+      assert.equal(h.runLog.get(first.runId)?.status, "running");
+    }
+  }
+  assert.equal(h.executor.runningCount, 1);
+
+  const operation = "automations.stop";
+  const reply = await registry.operations.commands[operation]({
+    envelope: { type: "command", commandId: "stop-1", correlationId: "stop-1", operation, payload: { runId: first.runId } },
+    body: new Uint8Array(),
+    context: { connectionId: "conn-1", clientId: "operator", authScope: "write", signal: new AbortController().signal },
+  });
+  assert.deepEqual(reply, { runId: first.runId, stopped: true });
+  const done = await finished(h.runLog, first.runId);
+  assert.equal(done.outcome, "stopped");
+  assert.equal(h.executor.runningCount, 0);
+  assert.equal(h.runLog.list(automation.id).length, 100);
+  assert.equal(h.runLog.get(oldestSkip.runId), undefined);
+  assert.equal(h.runLog.get(newestSkip.runId)?.outcome, "skipped");
+});
+
 for (const startedBy of ["user", "trigger", "mcp"]) {
   const origin = { user: "Run now", trigger: "a trigger", mcp: "MCP" }[startedBy];
   // @covers automations: Schedule trigger
