@@ -688,6 +688,176 @@ test("a scheduled occurrence never overlaps a run of the same automation in prog
   assert.equal(h.executor.isRunning("auto-1"), false);
 });
 
+for (const startedBy of ["user", "trigger", "mcp"]) {
+  const origin = { user: "Run now", trigger: "a trigger", mcp: "MCP" }[startedBy];
+  // @covers automations: Schedule trigger
+  test(`a scheduled occurrence skips while ${origin} is committing its first history entry`, { skip: !posix, timeout: 20_000 }, async (t) => {
+    const writing = Promise.withResolvers();
+    const released = Promise.withResolvers();
+    const stored = memoryBackend();
+    let commits = 0;
+    let now = 59_000;
+    const h = await harness(t, {
+      now: () => now,
+      backend: {
+        load: stored.load,
+        async commit(state) {
+          if (++commits === 1) {
+            writing.resolve();
+            await released.promise;
+          }
+          await stored.commit(state);
+        },
+      },
+    });
+    t.after(() => released.resolve());
+    const automation = definition({
+      trigger: { kind: "schedule", cron: "* * * * *" },
+      action: { kind: "runCommand", command: "sleep 600", maxDurationSeconds: 600 },
+    });
+    // Observe the scheduled decision before releasing the real backend write.
+    const decided = Promise.withResolvers();
+    const record = h.runLog.record.bind(h.runLog);
+    h.runLog.record = (entry) => {
+      const result = record(entry);
+      if (entry.firedAt === 60_000) decided.resolve();
+      return result;
+    };
+    const manual = h.executor.start({ automation, startedBy, firedAt: now });
+    let scheduled;
+    let runningDuringCommit;
+    try {
+      assert.ok(await settlesSoon(writing.promise), "the first history commit was not reached");
+      assert.equal(h.runLog.latest(automation.id).status, "running");
+      runningDuringCommit = h.executor.isRunning(automation.id);
+      now = 60_000;
+      scheduled = h.executor.start({ automation, startedBy: "trigger", firedAt: now });
+      assert.ok(await settlesSoon(decided.promise), "the scheduled occurrence was not decided while the commit was pending");
+    } finally {
+      released.resolve();
+      await Promise.allSettled([manual, scheduled]);
+    }
+    const [first, overlap] = await Promise.all([manual, scheduled]);
+    t.diagnostic(JSON.stringify({ runningDuringCommit, first: { status: first.status, sessionId: first.sessionId }, overlap: { status: overlap.status, sessionId: overlap.sessionId, skipReason: overlap.skipReason }, liveRuns: h.executor.runningCount }));
+    assert.equal(first.status, "running");
+    assert.equal(overlap.outcome, "skipped", "the scheduled occurrence must not start a second live session");
+    assert.equal(overlap.skipReason, "previousRunStillRunning");
+    assert.equal(runningDuringCommit, true, "an admitted start is in progress while its history commit is pending");
+    assert.equal(h.executor.runningCount, 1);
+    assert.equal(h.marks.filter(([kind]) => kind === "mark").length, 1, "only the admitted start spawned a terminal");
+    assert.equal(h.runLog.get(overlap.runId).skipReason, "previousRunStillRunning");
+    await stopAll(h, [first, overlap]);
+    assert.equal(h.executor.isRunning(automation.id), false);
+  });
+}
+
+// @covers automations: Schedule trigger
+test("a failed initial history commit frees its automation for the next scheduled occurrence", { skip: !posix, timeout: 20_000 }, async (t) => {
+  const released = Promise.withResolvers();
+  const h = await harness(t, {
+    backend: faultyBackend({ failing: [1], hold: { commit: 1, released: released.promise } }),
+    maxConcurrentRuns: 1,
+  });
+  t.after(() => released.resolve());
+  const automation = definition({ action: { kind: "runCommand", command: "sleep 600", maxDurationSeconds: 600 } });
+  const rejected = assert.rejects(h.executor.start({ automation, startedBy: "user", firedAt: 59_000 }), /ENOSPC/);
+  try {
+    await until(() => h.runLog.latest(automation.id)?.status === "running");
+    assert.equal(h.executor.isRunning(automation.id), true);
+  } finally {
+    released.resolve();
+    await rejected;
+  }
+  assert.equal(h.executor.isRunning(automation.id), false, "a failed commit releases the pending start without a log change event");
+  assert.equal(h.executor.runningCount, 0);
+  assert.deepEqual(h.marks, [], "the failed start never spawned a terminal");
+  const next = await h.executor.start({ automation, startedBy: "trigger", firedAt: 120_000 });
+  assert.equal(next.status, "running", "both the automation reservation and the global slot were released");
+  await stopAll(h, [next]);
+  assert.equal(h.executor.isRunning(automation.id), false);
+});
+
+// @covers automations: Schedule trigger
+test("a failed manual start does not release another pending start of the same automation", { skip: !posix, timeout: 20_000 }, async (t) => {
+  const gates = [Promise.withResolvers(), Promise.withResolvers()];
+  const writing = [Promise.withResolvers(), Promise.withResolvers()];
+  const stored = memoryBackend();
+  let commits = 0;
+  const h = await harness(t, {
+    backend: {
+      load: stored.load,
+      async commit(state) {
+        const index = commits++;
+        if (index < gates.length) {
+          writing[index].resolve();
+          await gates[index].promise;
+        }
+        if (index === 0) throw new Error("ENOSPC: no space left on device");
+        await stored.commit(state);
+      },
+    },
+  });
+  t.after(() => { for (const gate of gates) gate.resolve(); });
+  const automation = definition({ action: { kind: "runCommand", command: "sleep 600", maxDurationSeconds: 600 } });
+  const rejected = assert.rejects(h.executor.start({ automation, startedBy: "user", firedAt: 59_000 }), /ENOSPC/);
+  const second = h.executor.start({ automation, startedBy: "user", firedAt: 59_001 });
+  const decided = Promise.withResolvers();
+  const record = h.runLog.record.bind(h.runLog);
+  h.runLog.record = (entry) => {
+    const result = record(entry);
+    if (entry.firedAt === 60_000) decided.resolve();
+    return result;
+  };
+  let scheduled;
+  try {
+    assert.ok(await settlesSoon(writing[0].promise));
+    gates[0].resolve();
+    await rejected;
+    assert.ok(await settlesSoon(writing[1].promise), "the other manual start was admitted");
+    assert.equal(h.executor.isRunning(automation.id), true, "the second start retains its own reservation");
+    scheduled = h.executor.start({ automation, startedBy: "trigger", firedAt: 60_000 });
+    assert.ok(await settlesSoon(decided.promise));
+  } finally {
+    for (const gate of gates) gate.resolve();
+    await Promise.allSettled([rejected, second, scheduled]);
+  }
+  const [active, overlap] = await Promise.all([second, scheduled]);
+  assert.equal(active.status, "running");
+  assert.equal(overlap.skipReason, "previousRunStillRunning");
+  assert.equal(h.executor.runningCount, 1);
+  await stopAll(h, [active]);
+  assert.equal(h.executor.isRunning(automation.id), false);
+});
+
+// @covers automations: Schedule trigger
+test("a pending start does not block a scheduled occurrence of another automation", { skip: !posix, timeout: 20_000 }, async (t) => {
+  const released = Promise.withResolvers();
+  const h = await harness(t, { backend: faultyBackend({ hold: { commit: 1, released: released.promise } }) });
+  t.after(() => released.resolve());
+  const automation = definition({ action: { kind: "runCommand", command: "sleep 600", maxDurationSeconds: 600 } });
+  const first = h.executor.start({ automation, startedBy: "user", firedAt: 59_000 });
+  let second;
+  const decided = Promise.withResolvers();
+  const record = h.runLog.record.bind(h.runLog);
+  h.runLog.record = (entry) => {
+    const result = record(entry);
+    if (entry.automationId === "auto-2") decided.resolve(entry);
+    return result;
+  };
+  try {
+    await until(() => h.runLog.latest(automation.id)?.status === "running");
+    second = h.executor.start({ automation: { ...automation, id: "auto-2" }, startedBy: "trigger", firedAt: 60_000 });
+    assert.ok(await settlesSoon(decided.promise));
+    assert.equal((await decided.promise).status, "running", "the unrelated occurrence was admitted while the first commit was pending");
+  } finally {
+    released.resolve();
+    await Promise.allSettled([first, second]);
+  }
+  const entries = await Promise.all([first, second]);
+  assert.deepEqual(entries.map((entry) => entry.status), ["running", "running"]);
+  await stopAll(h, entries);
+});
+
 // @covers automations: Schedule trigger
 test("a failed finishing write does not leave a run counted in progress, so the next scheduled run starts", { skip: !posix }, async (t) => {
   // The finish write fails once, as on a full disk. The run log advances in
@@ -1030,6 +1200,8 @@ test("a start admitted before the executor is disposed never spawns after it", {
     assert.equal(entry.skipReason, "executorUnavailable");
   }
   assert.equal(h.executor.runningCount, 0);
+  for (let index = 0; index < 3; index += 1)
+    assert.equal(h.executor.isRunning(`idle-${index}`), false, "shutdown released the pending start");
   assert.deepEqual(h.marks, []);
 });
 
