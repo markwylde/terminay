@@ -1246,6 +1246,8 @@ jobs:
 
   # Script tests that drive headless Chromium or need the built application
   # run in the E2E image, which holds both, instead of installing them again.
+  # Keep the package script at two concurrent files: six Chromium harnesses
+  # contended with the other CI jobs and intermittently missed 10s page loads.
   script-tests-browser:
     name: Script tests in a browser
     needs: [changes, e2e-image]
