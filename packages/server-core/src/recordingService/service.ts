@@ -120,7 +120,7 @@ export class RecordingService {
 	private readonly active = new Map<string, ActiveRecording>();
 	private readonly terminalMetadata = new Map<
 		string,
-		RecordingSessionMetadata
+		RecordingSessionMetadata & { lastRecordingId?: string }
 	>();
 	private readonly failed = new Map<string, RecordingState>();
 	private dimensionResolver:
@@ -253,6 +253,15 @@ export class RecordingService {
 				errorMessage: null,
 			}
 		);
+	}
+
+	/** A terminal can finish capture before the workspace creates its panel. */
+	getWorkspaceState(sessionId: string): RecordingState {
+		const state = this.getState(sessionId);
+		const lastRecordingId = this.terminalMetadata.get(sessionId)?.lastRecordingId;
+		return state.status === 'idle' && lastRecordingId !== undefined
+			? { ...state, recordingId: lastRecordingId }
+			: state;
 	}
 
 	getSessionScope(sessionId: string): RecordingSessionScope | undefined {
@@ -460,13 +469,16 @@ export class RecordingService {
 		metadata: RecordingSessionMetadata,
 	): void {
 		this.validateSessionId(sessionId);
+		const previous = this.terminalMetadata.get(sessionId);
 		const next = {
-			...(this.terminalMetadata.get(sessionId) ?? {}),
+			...previous,
 			...metadata,
 			...(metadata.environment === undefined
 				? {}
 				: { environment: safeEnvironment(metadata.environment) }),
 		};
+		if (metadata.projectId !== undefined && metadata.projectId !== previous?.projectId)
+			delete next.lastRecordingId;
 		this.terminalMetadata.set(sessionId, next);
 		const active = this.active.get(sessionId);
 		if (active === undefined) return;
@@ -697,6 +709,10 @@ export class RecordingService {
 		this.active.delete(sessionId);
 		const state = this.toState(active, lifecycle === 'failed' ? 'failed' : 'idle');
 		if (lifecycle === 'failed') this.failed.set(sessionId, state);
+		else {
+			const metadata = this.terminalMetadata.get(sessionId);
+			if (metadata !== undefined) metadata.lastRecordingId = active.metadata.recordingId;
+		}
 		this.emitStateValue(state, true);
 		return state;
 	}
@@ -910,6 +926,8 @@ export class RecordingService {
 				'Stop the active recording before deleting it.',
 			);
 		this.storage.delete(entry);
+		const metadata = this.terminalMetadata.get(entry.metadata.sessionId);
+		if (metadata?.lastRecordingId === recordingId) delete metadata.lastRecordingId;
 	}
 
 	delete(

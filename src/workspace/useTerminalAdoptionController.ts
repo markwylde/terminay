@@ -12,6 +12,7 @@ import type {
 	TerminalTabMacroRun,
 	TerminalTabMoveProject,
 } from '../components/TerminalTab';
+import type { ServerWorkspacePanel } from '../shared/serverWorkspaceReconciliation';
 import { recordBootstrapDiagnostic } from '../shared/rendererDiagnostics';
 import { requestFrameOrTimeout } from './frameOrTimeout';
 import {
@@ -21,6 +22,7 @@ import {
 import {
 	getServerTerminalPresentationTitle,
 	type MovedTerminalTab,
+	terminalRecordingParameters,
 } from './terminalTransferOrchestration';
 
 type ProjectIdentity = {
@@ -38,7 +40,6 @@ type UseTerminalAdoptionControllerOptions = {
 	clearFinishedMacroRuns: (sessionId: string) => void;
 	clearMacroRun: (sessionId: string, runId: string) => void;
 	getProjectsForMove: () => TerminalTabMoveProject[];
-	hydrateRecording: (sessionId: string) => void;
 	onError: (message: string | null) => void;
 	onMoveToProject: (
 		sourceProjectId: string,
@@ -73,7 +74,6 @@ export function useTerminalAdoptionController({
 	clearFinishedMacroRuns,
 	clearMacroRun,
 	getProjectsForMove,
-	hydrateRecording,
 	onError,
 	onMoveToProject,
 	onUpdateNote,
@@ -219,7 +219,6 @@ export function useTerminalAdoptionController({
 			if (macroRuns.length > 0) {
 				replaceMacroRuns(movedTerminal.sessionId, macroRuns);
 			}
-			hydrateRecording(movedTerminal.sessionId);
 			if (activatePanel) {
 				recordBootstrapDiagnostic('app.workspace.adopt.before-activate');
 				panel.api.setActive();
@@ -238,7 +237,6 @@ export function useTerminalAdoptionController({
 			clearFinishedMacroRuns,
 			clearMacroRun,
 			getProjectsForMove,
-			hydrateRecording,
 			onError,
 			onMoveToProject,
 			panelSessionsRef,
@@ -260,11 +258,9 @@ export function useTerminalAdoptionController({
 
 	const acceptServerTerminal = useCallback(
 		(
-			panelId: string,
+			panel: ServerWorkspacePanel,
 			sessionId: string,
-			title?: string,
-			cwd?: string,
-			terminalSessionStatus?: 'running' | 'exited' | 'interrupted',
+			terminalSessionStatus: 'running' | 'exited' | 'interrupted',
 		) => {
 			if ([...panelSessionsRef.current.values()].includes(sessionId)) {
 				const existingPanelId = [...panelSessionsRef.current.entries()].find(
@@ -285,13 +281,14 @@ export function useTerminalAdoptionController({
 			}
 			return acceptMovedTerminal({
 				inheritsProjectColor: true,
-				cwd,
-				panelId,
+				...terminalRecordingParameters(panel),
+				cwd: panel.cwd,
+				panelId: panel.id,
 				serverProjectId: project.id,
 				sessionId,
 				terminalSessionStatus,
 				title: getServerTerminalPresentationTitle(
-					title,
+					panel.title,
 					terminalCounterRef.current + 1,
 				),
 			}, { activate: false });

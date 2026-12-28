@@ -12,7 +12,10 @@ const outputDirectory = await mkdtemp(
 await build({
 	absWorkingDir: process.cwd(),
 	bundle: true,
-	entryPoints: ['src/shared/serverWorkspaceReconciliation.ts'],
+	entryPoints: {
+		serverWorkspaceReconciliation: 'src/shared/serverWorkspaceReconciliation.ts',
+		terminalTransferOrchestration: 'src/workspace/terminalTransferOrchestration.ts',
+	},
 	format: 'esm',
 	outdir: outputDirectory,
 	platform: 'node',
@@ -22,6 +25,10 @@ const { parseServerWorkspaceSnapshot, reconcileServerWorkspaceSelection } =
 		pathToFileURL(join(outputDirectory, 'serverWorkspaceReconciliation.js'))
 			.href
 	);
+
+const { terminalRecordingParameters } = await import(
+	pathToFileURL(join(outputDirectory, 'terminalTransferOrchestration.js')).href
+);
 
 test.after(async () => {
 	await rm(outputDirectory, { recursive: true, force: true });
@@ -375,4 +382,26 @@ test('a linked folder carries its worktree and the panels it holds', () => {
 	const parsed = parseServerWorkspaceSnapshot(state, 'server-a');
 	assert.deepEqual(parsed.folders['folder-wt'].worktree, { repositoryId: 'repo', path: '/workspace/feature' });
 	assert.deepEqual(parsed.projects['project-a'].panelIds, ['panel-a', 'panel-b']);
+});
+
+// @covers recording: Shared terminal tab recording state
+test('terminal tabs receive active, failed, and stopped recording parameters from the workspace', () => {
+	const state = snapshot();
+	const panel = state.panels['panel-a'];
+	function recordingParameters(recording) {
+		state.panels['panel-a'] = { ...panel, recording };
+		return terminalRecordingParameters(parseServerWorkspaceSnapshot(state, 'server-a').panels['panel-a']);
+	}
+
+	assert.deepEqual(recordingParameters({
+		status: 'recording', recordingId: 'active-recording', lastRecordingId: 'last-recording',
+	}), { recordingStatus: 'recording', recordingId: 'active-recording', recordingError: null });
+	assert.deepEqual(recordingParameters({
+		status: 'failed', recordingId: 'failed-recording', errorMessage: 'The recording could not be written.',
+	}), { recordingStatus: 'failed', recordingId: null, recordingError: 'The recording could not be written.' });
+	assert.deepEqual(recordingParameters({
+		status: 'idle', recordingId: 'active-recording',
+	}), { recordingStatus: 'idle', recordingId: 'active-recording', recordingError: null });
+	assert.throws(() => recordingParameters({ status: 'recording' }), /invalid workspace panel/);
+	assert.throws(() => recordingParameters({ recordingId: 'unexpected-id' }), /invalid workspace panel/);
 });

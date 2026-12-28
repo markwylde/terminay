@@ -212,6 +212,7 @@ test("resolved workspace launches apply recording policy and publish the cast li
     assert.equal(lateStart.status, "idle");
     assert.equal(service.list({ projectId }).total, 1);
     const quickPanel = Object.values(workspace.state.panels).find((panel) => panel.sessionId === quick.result.sessionId);
+    assert.deepEqual(quickPanel.recording, { status: "idle", recordingId: completed.recordingId });
     await client.command("workspace.command", { command: { type: "panel.close", panelId: quickPanel.id } }, { commandId: "close-quick" });
     composition.terminal.releaseSession(quick.result.sessionId);
     await assert.rejects(recordings.start(quick.result.sessionId, { projectId }), /terminal session does not exist/i);
@@ -236,8 +237,8 @@ test("resolved workspace launches apply recording policy and publish the cast li
     pty.ptys.at(-1).emit("no workspace commit for output\r\n");
     assert.equal(workspace.state.revision, revisionDuringRecording);
     await assert.rejects(client.command("workspace.command", {
-      command: { type: "terminal.setRecording", panelId: activePanel.id, recording: { status: "idle", recordingId } },
-    }, { commandId: "forged" }), { code: "forbidden" });
+      command: { type: "panel.update", panelId: activePanel.id, patch: { recording: { status: "idle", recordingId } } },
+    }, { commandId: "forged" }), /recording state are server-assigned/u);
     assert.deepEqual((await getPanel()).recording, activePanel.recording);
 
     enabled = false;
@@ -379,4 +380,107 @@ test("a congested presentation lane does not bound what the recording retains", 
     await composition.shutdown?.().catch?.(() => undefined);
     await rm(home, { recursive: true, force: true });
   }
+});
+
+
+// @covers recording: Replaceable recording observers
+// @covers recording: Shared terminal tab recording state
+test("recording state follows a terminal across clients and reloads", async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "terminay-recording-observers-"));
+  const workspace = new WorkspaceStore(createInitialWorkspace(SERVER));
+  const viewId = workspace.state.viewOrder[0];
+  const projectId = "project-a";
+  assert.equal(workspace.apply({ commandId: "project", command: { type: "project.create", projectId, viewId, root: "/repo/project-a", name: "Project A" } }).ok, true);
+  const service = new RecordingService({ homeDirectory: home, recordingRoot: join(home, "recordings"), serverId: SERVER });
+  const composition = createServerCoreComposition({
+    allowUnresolvedTestSessions: true,
+    serverId: SERVER,
+    serverVersion: "test",
+    capabilities: ["workspace", "terminal", "recordings"],
+    ptyFactory: createPtyFactory(),
+    workspace,
+    recordings: new ServerRecordingAdapter(service, { serverId: SERVER }),
+    authenticate: ({ hello }) => ({ clientId: hello.clientId, authScope: "write" }),
+  });
+  const connections = [];
+  t.after(async () => {
+    try {
+      for (const close of connections) await close();
+      await composition.shutdown();
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
+  async function connect(clientId) {
+    const pair = createInMemoryTransportPair();
+    const serverTask = composition.core.accept(pair.server).start();
+    const client = new TerminayClient({ transport: pair.client, clientId, capabilities: ["workspace.v1"] });
+    const close = async () => {
+      await client.close();
+      await serverTask;
+    };
+    connections.push(close);
+    await pair.open();
+    await client.connect();
+    return { client, close, recordings: new RecordingsClient(new TerminayClientFacade(client)) };
+  }
+
+  async function terminalState(view, sessionId) {
+    const { result: snapshot } = await view.client.query("workspace.snapshot");
+    const panel = Object.values(snapshot.panels).find((candidate) => candidate.type === "terminal" && candidate.sessionId === sessionId);
+    assert.ok(panel, "the workspace contains the exact terminal");
+    return {
+      status: panel.recording?.status ?? "idle",
+      id: panel.recording?.status === "recording" ? panel.recording.recordingId : null,
+    };
+  }
+
+  const initiating = await connect("initiating-view");
+  await t.test("recording follows a live session that has no workspace panel", async () => {
+    const session = await composition.terminal.createSession({ projectId, cwd: "/repo/project-a", cols: 80, rows: 24 });
+    assert.equal(workspace.state.terminalSessions[session.sessionId], undefined);
+    await assert.rejects(initiating.recordings.start(session.sessionId, { projectId: "other-project" }));
+    const recording = await initiating.recordings.start(session.sessionId, { projectId });
+    assert.equal(recording.status, "recording");
+    await initiating.recordings.stop(session.sessionId, { projectId });
+  });
+  const { result: { sessionId } } = await initiating.client.command("terminal.create", { projectId, cwd: "/repo/project-a", cols: 80, rows: 24 });
+  const { result: { sessionId: otherSession } } = await initiating.client.command("terminal.create", { projectId, cwd: "/repo/project-a", cols: 80, rows: 24 });
+  const started = await initiating.recordings.start(sessionId, { projectId });
+  assert.equal(started.status, "recording");
+  assert.ok(started.recordingId);
+  const active = { status: "recording", id: started.recordingId };
+  const idle = { status: "idle", id: null };
+
+  const second = await connect("second-view");
+  assert.equal((await second.recordings.get(started.recordingId))?.recordingState, "recording");
+  await t.test("new connection sees active capture for the exact session", async () => {
+    assert.deepEqual(await terminalState(second, sessionId), active);
+    assert.deepEqual(await terminalState(second, otherSession), idle);
+  });
+
+  await second.close();
+  connections.pop();
+  const reloaded = await connect("second-view");
+  await t.test("reloading the second view restores the active recording", async () => {
+    assert.equal((await reloaded.recordings.get(started.recordingId))?.recordingState, "recording");
+    assert.deepEqual(await terminalState(reloaded, sessionId), active);
+  });
+
+  await t.test("stopping from the second view clears the active recording in both views", async () => {
+    const beforeStop = await terminalState(initiating, sessionId);
+    const stopped = await reloaded.recordings.stop(sessionId, { projectId });
+    assert.equal(stopped.status, "idle");
+    assert.equal((await reloaded.recordings.get(started.recordingId))?.recordingState, "completed");
+    assert.deepEqual({
+      beforeStop,
+      afterInInitiatingView: await terminalState(initiating, sessionId),
+      afterInSecondView: await terminalState(reloaded, sessionId),
+    }, {
+      beforeStop: active,
+      afterInInitiatingView: idle,
+      afterInSecondView: idle,
+    });
+  });
 });

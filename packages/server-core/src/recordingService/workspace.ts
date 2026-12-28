@@ -1,8 +1,3 @@
-import { randomUUID } from 'node:crypto';
-import type {
-	TerminalPanel,
-	WorkspaceTerminalRecording,
-} from '../workspace.js';
 import type { WorkspaceOperationRegistry } from '../workspaceProtocol.js';
 import type { RecordingService } from './service.js';
 
@@ -13,38 +8,22 @@ export function bindWorkspaceRecordings(
 	const { workspace } = operations;
 	let closed = false;
 	let previous = workspace.state;
-	const publish = (
-		panel: TerminalPanel,
-		recording: WorkspaceTerminalRecording,
-	): void => {
-		if (
-			panel.recording?.status === recording.status &&
-			panel.recording.recordingId === recording.recordingId
-		)
-			return;
-		operations.applyHostCommand(`recording:${randomUUID()}`, {
-			type: 'terminal.setRecording',
-			panelId: panel.id,
-			recording,
-		});
-	};
-	const unsubscribeLifecycle = recorder.subscribeLifecycle((state) => {
-		const { recordingId, sessionId, status } = state;
-		if (recordingId === null) return;
-		const snapshot = workspace.state;
-		const session = snapshot.terminalSessions[sessionId];
-		if (session === undefined) return;
-		const project = snapshot.projects[session.projectId];
-		for (const panelId of project?.panelIds ?? []) {
-			const panel = snapshot.panels[panelId];
-			if (panel?.type === 'terminal' && panel.sessionId === sessionId)
-				publish(panel, { recordingId, status });
-		}
-	});
+	workspace.setRecordingStateReader((sessionId) => recorder.getWorkspaceState(sessionId));
+	const staleSessions = new Set<string>();
+	for (const panel of Object.values(previous.panels))
+		if (panel.type === 'terminal' && panel.recording && panel.recording.status !== 'idle')
+			staleSessions.add(panel.sessionId);
+	const unsubscribeLifecycle = recorder.subscribeLifecycle(operations.publishRecordingState);
+	for (const sessionId of Object.keys(previous.terminalSessions)) {
+		const state = recorder.getState(sessionId);
+		if (state.status !== 'idle' || staleSessions.has(sessionId))
+			operations.publishRecordingState(state);
+	}
+	previous = workspace.state;
 	const unsubscribeWorkspace = workspace.subscribe((event, change) => {
 		const oldPanels = previous.panels;
 		previous = workspace.state;
-		if (event.type === 'terminal.setRecording') return;
+		if (event.type === 'terminal.recording') return;
 		for (const changed of Object.values(change.changed.panels ?? {})) {
 			if (changed.type !== 'terminal') continue;
 			const oldPanel = oldPanels[changed.id];
@@ -56,7 +35,9 @@ export function bindWorkspaceRecordings(
 				oldPanel.emoji !== changed.emoji ||
 				oldPanel.color !== changed.color ||
 				oldPanel.inheritsProjectColor !== changed.inheritsProjectColor;
-			// The panel commit has to publish before any derived recording commit.
+			if (!metadataChanged) continue;
+			// A metadata failure can publish a new recording state. Let the panel
+			// change publish first.
 			queueMicrotask(() => {
 				if (closed) return;
 				const snapshot = workspace.state;
@@ -64,48 +45,34 @@ export function bindWorkspaceRecordings(
 				if (panel?.type !== 'terminal' || panel.sessionId !== changed.sessionId)
 					return;
 				try {
-					const { recordingId, status } = recorder.getState(panel.sessionId);
-					if (recordingId === null) return;
-					if (status === 'recording' && metadataChanged) {
-						const projectColor = snapshot.projects[panel.projectId]?.color;
-						const color =
-							panel.inheritsProjectColor === true
-								? projectColor
-								: (panel.color ?? projectColor);
-						recorder.updateSessionMetadata(panel.sessionId, {
-							...(panel.title === undefined ? {} : { title: panel.title }),
-							note: panel.note ?? '',
-							emoji: panel.emoji ?? '',
-							...(color === undefined ? {} : { color }),
-						});
+					const scope = recorder.getSessionScope(panel.sessionId);
+					const moved = scope !== undefined && scope.projectId !== panel.projectId;
+					if (recorder.getState(panel.sessionId).status !== 'recording') {
+						if (moved)
+							recorder.updateSessionMetadata(panel.sessionId, { projectId: panel.projectId });
+						return;
 					}
-					// A metadata write may have failed and published a newer state.
-					const latest = recorder.getState(panel.sessionId);
-					const current = workspace.state.panels[panel.id];
-					if (latest.recordingId !== null && current?.type === 'terminal')
-						publish(current, {
-							recordingId: latest.recordingId,
-							status: latest.status,
-						});
+					const projectColor = snapshot.projects[panel.projectId]?.color;
+					const color =
+						panel.inheritsProjectColor === true
+							? projectColor
+							: (panel.color ?? projectColor);
+					recorder.updateSessionMetadata(panel.sessionId, {
+						...(moved ? { projectId: panel.projectId } : {}),
+						...(panel.title === undefined ? {} : { title: panel.title }),
+						note: panel.note ?? '',
+						emoji: panel.emoji ?? '',
+						...(color === undefined ? {} : { color }),
+					});
 				} catch {
 					// Recording metadata and state cannot hold up workspace commits.
 				}
 			});
 		}
 	});
-	// The recorder has already reconciled unfinished casts on server startup.
-	for (const panel of Object.values(workspace.state.panels)) {
-		if (
-			panel.type === 'terminal' &&
-			panel.recording !== undefined &&
-			panel.recording.status !== 'idle'
-		) {
-			const status = recorder.getState(panel.sessionId).status;
-			publish(panel, { recordingId: panel.recording.recordingId, status });
-		}
-	}
 	return () => {
 		closed = true;
+		workspace.setRecordingStateReader(undefined);
 		unsubscribeLifecycle();
 		unsubscribeWorkspace();
 	};

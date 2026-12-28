@@ -2387,10 +2387,6 @@ const serverRecordingAdapter = new ServerRecordingAdapter(
 	serverRecordingService,
 	{
 		serverId: embeddedServerId,
-		resolveSessionProject: (sessionId) =>
-			serverTerminalAuthority?.service
-				.listSessions()
-				.find((session) => session.sessionId === sessionId)?.projectId,
 	},
 );
 

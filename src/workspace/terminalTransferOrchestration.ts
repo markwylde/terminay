@@ -1,8 +1,10 @@
 import type { DockviewApi } from 'dockview-react';
 import type {
 	TerminalActivityState,
+	TerminalPanelParams,
 	TerminalTabMacroRun,
 } from '../components/TerminalTab';
+import type { ServerWorkspacePanel } from '../shared/serverWorkspaceReconciliation';
 import type { AgentState } from '../types/agentStatus';
 
 export type MovedTerminalTab = {
@@ -45,6 +47,24 @@ type TerminalTransferContext = {
 	defaultServerProjectId?: string;
 	runningMacroRunsBySession: Record<string, TerminalTabMacroRun[] | undefined>;
 };
+
+/** Explicit idle and null values also clear a previously recording tab. */
+export function terminalRecordingParameters(
+	panel: ServerWorkspacePanel,
+): Pick<
+	TerminalPanelParams,
+	'recordingStatus' | 'recordingId' | 'recordingError'
+> {
+	const { recording } = panel;
+	return {
+		recordingStatus: recording?.status ?? 'idle',
+		recordingId:
+			(recording?.status === 'failed'
+				? recording.lastRecordingId
+				: recording?.recordingId) ?? null,
+		recordingError: recording?.errorMessage ?? null,
+	};
+}
 
 export function getServerTerminalPresentationTitle(
 	title: string | undefined,

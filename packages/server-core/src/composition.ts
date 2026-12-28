@@ -1050,13 +1050,6 @@ export function createServerCoreComposition(
 									move.sessionId,
 									move.targetProjectId,
 								),
-							() => {
-								const recordings = options.recordings?.service;
-								if (recordings?.getSessionScope(move.sessionId) !== undefined)
-									recordings.updateSessionMetadata(move.sessionId, {
-										projectId: move.targetProjectId,
-									});
-							},
 							() =>
 								appWindows.rehomeSession(move.sessionId, move.targetProjectId),
 							// Approvals and session grants made under the old project end
@@ -2187,10 +2180,11 @@ export function createServerCoreComposition(
 	let unsubscribeRecordingWorkspace: (() => void) | undefined;
 	if (options.recordings !== undefined) {
 		const recordingService = options.recordings.service;
-		options.recordings.setSessionProjectResolver?.(
+		options.recordings.setSessionAuthority?.(
 			(sessionId) =>
-				terminal.getSession(sessionId)?.projectId ??
-				options.workspace?.state.terminalSessions[sessionId]?.projectId,
+				options.workspace?.projectForTerminalSession(sessionId) ??
+				terminal.getSession(sessionId)?.projectId,
+			(sessionId) => terminal.getSession(sessionId)?.status === 'running',
 		);
 		if (
 			workspaceOperations !== undefined &&

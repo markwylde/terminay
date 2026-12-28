@@ -25,7 +25,9 @@ export type ServerWorkspacePanel = Readonly<{
 	note?: string;
 	recording?: Readonly<{
 		status: 'idle' | 'recording' | 'failed';
-		recordingId: string;
+		recordingId: string | null;
+		errorMessage?: string;
+		lastRecordingId?: string;
 	}>;
 }>;
 
@@ -431,12 +433,7 @@ export function parseServerWorkspaceSnapshot(
 			(panel.emoji !== undefined && typeof panel.emoji !== 'string') ||
 			(panel.color !== undefined && typeof panel.color !== 'string') ||
 			(panel.note !== undefined && typeof panel.note !== 'string') ||
-			(panel.recording !== undefined &&
-				(panel.type !== 'terminal' ||
-					!isRecord(panel.recording) ||
-					!['idle', 'recording', 'failed'].includes(panel.recording.status) ||
-					typeof panel.recording.recordingId !== 'string' ||
-					!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u.test(panel.recording.recordingId))) ||
+			!validRecording(panel) ||
 			(panel.inheritsProjectColor !== undefined &&
 				typeof panel.inheritsProjectColor !== 'boolean') ||
 			(panel.activityIndicatorsEnabled !== undefined &&
@@ -462,6 +459,27 @@ export function parseServerWorkspaceSnapshot(
 			throw new Error('The server returned an invalid terminal session.');
 	}
 	return snapshot;
+}
+
+function validRecording(panel: ServerWorkspacePanel): boolean {
+	const { recording } = panel;
+	if (recording === undefined) return true;
+	if (panel.type !== 'terminal' || !isRecord(recording)) return false;
+	const { status, recordingId, errorMessage, lastRecordingId } = recording;
+	const idPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/;
+	return (
+		['idle', 'recording', 'failed'].includes(status) &&
+		typeof recordingId === 'string' &&
+		idPattern.test(recordingId) &&
+		(lastRecordingId === undefined ||
+			(status !== 'idle' &&
+				typeof lastRecordingId === 'string' &&
+				idPattern.test(lastRecordingId))) &&
+		(errorMessage === undefined ||
+			(status === 'failed' &&
+				typeof errorMessage === 'string' &&
+				errorMessage.length <= 256))
+	);
 }
 
 export function parseServerWorkspaceDelta(

@@ -19,7 +19,8 @@ test("recording start resolves the canonical terminal project and rejects forged
     const service = new RecordingService({ homeDirectory: home, recordingRoot: join(home, "recordings"), serverId: "server-a" });
     const adapter = new ServerRecordingAdapter(service, {
       serverId: "server-a",
-      resolveSessionProject: (sessionId) => sessionId === "session-a" ? "project-a" : undefined,
+      resolveSessionProject: (sessionId) => ["session-a", "ended"].includes(sessionId) ? "project-a" : undefined,
+      isSessionRunning: (sessionId) => sessionId === "session-a",
     });
     assert.throws(
       () => adapter.start({ authorization: auth("write", "project-a"), sessionId: "unknown", projectId: "project-a" }),
@@ -29,6 +30,12 @@ test("recording start resolves the canonical terminal project and rejects forged
       () => adapter.start({ authorization: auth("admin"), sessionId: "session-a", projectId: "project-b" }),
       (error) => error instanceof RecordingServiceError && error.code === "forbidden",
     );
+    assert.throws(
+      () => adapter.start({ authorization: auth("write", "project-b"), sessionId: "ended" }),
+      (error) => error instanceof RecordingServiceError && error.code === "forbidden",
+    );
+    assert.equal(adapter.start({ authorization: auth("write", "project-a"), sessionId: "ended" }).status, "idle");
+    assert.equal(adapter.stop({ authorization: auth("write", "project-a"), sessionId: "ended" }).status, "idle");
     assert.equal(adapter.start({
       authorization: auth("write", "project-a"),
       sessionId: "session-a",

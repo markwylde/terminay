@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { TerminayClient } from "@terminay/client-core";
 import {
   FEATURE_CAPABILITIES,
@@ -10,6 +13,10 @@ import {
 } from "@terminay/protocol";
 import { createInMemoryTransportPair } from "@terminay/protocol-conformance";
 import {
+  NodeRecordingStorage,
+  RecordingService,
+  ServerRecordingAdapter,
+  WorkspaceRepository,
   WORKSPACE_EVENT,
   WORKSPACE_OPERATIONS,
   WorkspaceStore,
@@ -21,13 +28,14 @@ const RECORDS = FEATURE_CAPABILITIES.workspaceChanges;
 
 /** A composed server over two projects, `project-a` with two terminals and
  * `project-b` with one, and a way to connect clients to it. */
-async function served(run, { claims = {}, storeOptions = {} } = {}) {
+async function served(run, { claims = {}, storeOptions = {}, recordings, prepareStore } = {}) {
   const store = new WorkspaceStore(createInitialWorkspace("wire-server"), storeOptions);
   const view = store.state.viewOrder[0];
   for (const id of ["project-a", "project-b"])
     assert.equal(store.apply({ commandId: `create-${id}`, command: { type: "project.create", projectId: id, viewId: view, root: `/tmp/${id}`, name: id } }).ok, true);
   for (const [id, projectId] of [["a1", "project-a"], ["a2", "project-a"], ["b1", "project-b"]])
     assert.equal(store.apply({ commandId: `open-${id}`, command: { type: "terminal.createPanel", sessionId: `session-${id}`, projectId, panelId: `panel-${id}`, cwd: "/tmp", createdAt: 1 } }).ok, true);
+  prepareStore?.(store);
   const composition = createServerCoreComposition({
     allowUnresolvedTestSessions: true,
     serverId: "wire-server",
@@ -36,6 +44,7 @@ async function served(run, { claims = {}, storeOptions = {} } = {}) {
     // Panels are placed by workspace commands; no terminal is ever spawned.
     ptyFactory: { spawn() { throw new Error("this server spawns no terminals"); } },
     workspace: store,
+    ...(recordings === undefined ? {} : { recordings }),
     authenticate: ({ hello }) => ({ clientId: hello.clientId, authScope: "write", ...(claims[hello.clientId] === undefined ? {} : { claims: claims[hello.clientId] }) }),
   });
   const open = [];
@@ -275,4 +284,140 @@ test("every scope converges on its own snapshot across a mixed run of commands",
     assert.deepEqual(held.scoped, await scoped.snapshot());
     assert.deepEqual(ids(held.scoped.projects), ["project-a"]);
   }, { claims: { scoped: { projectId: "project-a" } } });
+});
+
+
+// @covers recording: Shared terminal tab recording state
+test("recording lifecycle changes are ordered, scoped, and recovered without a live capture", async () => {
+  const home = await mkdtemp(join(tmpdir(), "terminay-recording-projection-"));
+  const storage = new NodeRecordingStorage({ homeDirectory: home, recordingRoot: join(home, "recordings") });
+  const append = storage.append.bind(storage);
+  let failWrite = false;
+  storage.append = (entry, line) => {
+    if (failWrite) throw new Error("simulated storage failure");
+    append(entry, line);
+  };
+  const writeMetadata = storage.writeMetadata.bind(storage);
+  let failMetadataWrite = false;
+  storage.writeMetadata = (entry, metadata) => {
+    if (failMetadataWrite && metadata.projectId === "project-b") throw new Error("simulated metadata failure");
+    writeMetadata(entry, metadata);
+  };
+  const service = new RecordingService({ storage, serverId: "wire-server", defaultRecordNewTerminals: true });
+  const adapter = new ServerRecordingAdapter(service, { serverId: "wire-server", isSessionRunning: () => true });
+  let persisted;
+  try {
+    await served(async ({ connect, store, commit }) => {
+      const recorder = await connect("recorder");
+      const viewer = await connect("viewer");
+      const outside = await connect("outside");
+      const initial = await viewer.snapshot();
+      assert.equal(initial.panels["panel-a1"].recording, undefined);
+      assert.equal(initial.panels["panel-b1"], undefined, "another project stays outside the view");
+      assert.equal((await outside.snapshot()).panels["panel-b1"].recording, undefined, "a supplied store clears stale active capture on composition startup");
+
+      const started = (await recorder.client.command("recordings.start", { sessionId: "session-a1", projectId: "project-a" })).result;
+      const revision = store.state.revision;
+      const record = parseWorkspaceChangeRecordDto((await viewer.event(revision)).record);
+      assert.equal(record.fromRevision, initial.revision);
+      assert.deepEqual(Object.keys(record.changed.panels), ["panel-a1"]);
+      assert.deepEqual(record.changed.panels["panel-a1"].recording, {
+        status: "recording", recordingId: started.recordingId,
+      });
+      assert.deepEqual((await viewer.delta(initial.revision)).records, [record]);
+      assert.deepEqual((await outside.event(revision)).record.changed, {});
+      assert.equal((await outside.snapshot()).panels["panel-a1"], undefined);
+      for (const operation of ["recordings.start", "recordings.stop"]) {
+        await assert.rejects(outside.client.command(operation, {
+          sessionId: "session-a1", projectId: "project-b",
+        }));
+      }
+      assert.equal(service.getState("session-a1").status, "recording");
+
+      assert.equal(adapter.start({ sessionId: "session-a1", projectId: "project-a", authorization: { serverId: "wire-server", scope: "write" } }).recordingId, started.recordingId);
+      service.appendOutput("session-a1", "normal output");
+      assert.equal(store.state.revision, revision, "progress and redundant start leave the workspace revision alone");
+
+      await assert.rejects(viewer.client.command("workspace.command", { command: {
+        type: "panel.update", panelId: "panel-a1", patch: { recording: { status: "failed", recordingId: started.recordingId } },
+      } }));
+      await assert.rejects(viewer.client.command("workspace.command", { command: {
+        type: "panel.update", panelId: "panel-a1", patch: { sessionId: "session-a2" },
+      } }));
+      await assert.rejects(viewer.client.command("workspace.command", { command: {
+        type: "panel.create", panel: { id: "new-a1", projectId: "project-a", sessionId: "session-a1", type: "terminal", recording: { status: "failed", recordingId: started.recordingId } },
+      } }));
+      assert.equal(store.state.revision, revision, "only the server can set recording presentation");
+
+      // Native and automation launch paths can start recording before their panel exists.
+      const automatic = service.startIfEnabled("session-auto", { projectId: "project-a" });
+      assert.equal(store.state.revision, revision);
+      const createdRevision = commit({ type: "terminal.createPanel", panelId: "panel-auto", sessionId: "session-auto", projectId: "project-a" });
+      const created = (await viewer.event(createdRevision)).record.changed.panels["panel-auto"];
+      assert.deepEqual(created.recording, { status: "recording", recordingId: automatic.recordingId });
+
+      const completed = service.start("session-a2", { projectId: "project-a" });
+      service.stop("session-a2");
+      assert.deepEqual((await viewer.snapshot()).panels["panel-a2"].recording, {
+        status: "idle", recordingId: completed.recordingId,
+      });
+      const active = service.start("session-a2", { projectId: "project-a" });
+      assert.equal((await viewer.snapshot()).panels["panel-a2"].recording.lastRecordingId, completed.recordingId);
+      const movedRevision = commit({ type: "panel.move", panelId: "panel-a2", targetProjectId: "project-b" });
+      const moved = (await outside.event(movedRevision)).record.changed.panels["panel-a2"];
+      assert.deepEqual(moved.recording, { status: "recording", recordingId: active.recordingId });
+      assert.deepEqual((await viewer.event(movedRevision)).record.removed.panels, ["panel-a2"]);
+      await assert.rejects(viewer.client.command("recordings.stop", { sessionId: "session-a2" }));
+      const stopped = (await outside.client.command("recordings.stop", { sessionId: "session-a2" })).result;
+      assert.equal(stopped.status, "idle");
+
+      failWrite = true;
+      service.appendOutput("session-a1", "this write fails");
+      const failed = (await viewer.event(store.state.revision)).record.changed.panels["panel-a1"];
+      assert.deepEqual(failed.recording, {
+        status: "failed",
+        recordingId: started.recordingId,
+        errorMessage: "The recording could not be written.",
+      });
+
+      // Reopen the snapshot from an instant where one recording was still active.
+      const restored = new WorkspaceRepository({ load: async () => persisted, commit: async () => undefined }, "wire-server");
+      const afterRestart = await restored.load();
+      assert.deepEqual(afterRestart.panels["panel-auto"].recording, {
+        status: "idle", recordingId: automatic.recordingId,
+      });
+      assert.equal(afterRestart.panels["panel-a1"].recording, undefined);
+      assert.equal(afterRestart.terminalSessions["session-auto"].status, "interrupted");
+
+      const movedFailure = commit({ type: "panel.move", panelId: "panel-a1", targetProjectId: "project-b" });
+      assert.deepEqual((await outside.event(movedFailure)).record.changed.panels["panel-a1"].recording, {
+        status: "failed", recordingId: null, errorMessage: failed.recording.errorMessage,
+      });
+      assert.equal((await outside.client.command("recordings.start", { sessionId: "session-a1", projectId: "project-b" })).result.status, "failed");
+
+      failMetadataWrite = true;
+      const beforeMove = store.state.revision;
+      await recorder.client.command("workspace.command", { command: {
+        type: "panel.move", panelId: "panel-auto", targetProjectId: "project-b",
+      } });
+      assert.equal(store.state.revision, beforeMove + 2);
+      await outside.event(beforeMove + 2);
+      const events = outside.events.filter((event) => event.revision > beforeMove);
+      assert.deepEqual(events.map((event) => [event.record.fromRevision, event.record.revision]), [
+        [beforeMove, beforeMove + 1],
+        [beforeMove + 1, beforeMove + 2],
+      ]);
+      assert.equal(events[0].record.changed.panels["panel-auto"].recording.status, "recording");
+      assert.equal(events[1].record.changed.panels["panel-auto"].recording.status, "failed");
+    }, {
+      recordings: adapter,
+      prepareStore: (store) => {
+        assert.equal(store.updateRecordingState({ sessionId: "session-b1", status: "recording", recordingId: "recording-before-restart" }), true);
+      },
+      claims: { viewer: { projectId: "project-a" }, outside: { projectId: "project-b" } },
+      storeOptions: { commit: (state) => { persisted = structuredClone(state); } },
+    });
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
 });

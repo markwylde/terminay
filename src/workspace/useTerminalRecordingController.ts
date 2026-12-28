@@ -17,7 +17,7 @@ type RecordingClient = {
 };
 
 type TerminalRecordingControllerOptions = {
-	applyState: (state: TerminalRecordingState) => void;
+	applyLegacyState: ((state: TerminalRecordingState) => void) | undefined;
 	getStartMetadata: (sessionId: string) => TerminalRecordingStartMetadata;
 	projectId: string;
 	serverClient?: RecordingClient;
@@ -41,7 +41,7 @@ export function requireRecordingClient(
 }
 
 export function useTerminalRecordingController({
-	applyState,
+	applyLegacyState,
 	getStartMetadata,
 	projectId,
 	serverClient,
@@ -51,33 +51,37 @@ export function useTerminalRecordingController({
 		async (sessionId: string) => {
 			try {
 				const client = requireRecordingClient(serverClient);
-				applyState(await client.start(sessionId, getStartMetadata(sessionId)));
+				const state = await client.start(
+					sessionId,
+					getStartMetadata(sessionId),
+				);
+				applyLegacyState?.(state);
+				if (state.status === 'failed')
+					throw new Error(state.errorMessage ?? 'Recording failed');
 			} catch (error) {
 				setErrorText(
 					`Unable to start recording: ${error instanceof Error ? error.message : String(error)}`,
 				);
 			}
 		},
-		[applyState, getStartMetadata, serverClient, setErrorText],
+		[applyLegacyState, getStartMetadata, serverClient, setErrorText],
 	);
 
 	const stopRecordingForSession = useCallback(
 		async (sessionId: string) => {
 			try {
 				const client = requireRecordingClient(serverClient);
-				applyState(
-					await client.stop(
-						sessionId,
-						{ projectId },
-					),
-				);
+				const state = await client.stop(sessionId, { projectId });
+				applyLegacyState?.(state);
+				if (state.status === 'failed')
+					throw new Error(state.errorMessage ?? 'Recording failed');
 			} catch (error) {
 				setErrorText(
 					`Unable to stop recording: ${error instanceof Error ? error.message : String(error)}`,
 				);
 			}
 		},
-		[applyState, projectId, serverClient, setErrorText],
+		[applyLegacyState, projectId, serverClient, setErrorText],
 	);
 
 	const revealRecording = useCallback(
@@ -93,13 +97,7 @@ export function useTerminalRecordingController({
 		[serverClient, setErrorText],
 	);
 
-	// Recording state is part of the selected server's canonical workspace
-	// projection. Hydration is therefore driven by workspace reconciliation,
-	// never by a second host-local subscription.
-	const hydrateRecordingStateForSession = useCallback((_sessionId: string) => {}, []);
-
 	return {
-		hydrateRecordingStateForSession,
 		revealRecording,
 		startRecordingForSession,
 		stopRecordingForSession,

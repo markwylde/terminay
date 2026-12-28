@@ -389,7 +389,7 @@ test('connected App plus paths do not synthesize project or terminal presentatio
   assert.doesNotMatch(app, /app\.workspace\.seed\./u)
   assert.doesNotMatch(app, /setTimeout\(\(\) => resolve\(addTerminal\(\{\}\)\)/u)
   assert.match(app, /for \(const session of Object\.values\(snapshot\.terminalSessions\)/u)
-  assert.match(app, /workspace\.acceptServerTerminal\(\s*panel\.id,\s*session\.id,\s*panel\.title,\s*panel\.cwd,\s*session\.status,\s*\)/u)
+  assert.match(app, /workspace\.acceptServerTerminal\(\s*panel,\s*session\.id,\s*session\.status,\s*\)/u)
 })
 
 // @covers terminal-workspace: Renderer does not invent terminal panel identity
