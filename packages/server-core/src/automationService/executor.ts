@@ -159,7 +159,9 @@ interface ActiveRun {
 	readonly requestedBy?: AutomationRunStartRequest['actor'];
 	entry: AutomationRunEntry;
 	sessionId?: string;
+	launching?: Promise<unknown>;
 	macroRunId?: string;
+	inputCancellation?: AbortController;
 	stopRequested: boolean;
 	timedOut: boolean;
 	/** Why the start failed, for a run that ends when its process exits. */
@@ -201,6 +203,7 @@ export class AutomationExecutor implements AutomationRunController {
 			if (waiter === undefined) return;
 			this.exitWaiters.delete(event.sessionId);
 			waiter(event);
+			this.stopObservingIfIdle();
 		});
 	}
 
@@ -353,21 +356,37 @@ export class AutomationExecutor implements AutomationRunController {
 		const run = this.running.get(runId);
 		if (run === undefined) return false;
 		run.stopRequested = true;
+		// The start continuation attaches the session and panel before this
+		// resumes. Pending lookups have not issued creation and need no join.
+		if (run.launching !== undefined)
+			await run.launching.catch(() => undefined);
+		await this.interrupt(run);
+		return true;
+	}
+
+	private async interrupt(run: ActiveRun): Promise<void> {
+		run.inputCancellation?.abort();
 		if (run.macroRunId !== undefined)
 			this.options.macros?.runner.cancel(run.macroRunId);
 		if (run.sessionId !== undefined)
 			await this.options.terminal.kill(run.sessionId).catch(() => undefined);
-		return true;
 	}
 
 	/** Stop timers and observers. Runs in progress are stopped. */
 	async dispose(): Promise<void> {
 		this.disposed = true;
 		await Promise.allSettled(
-			[...this.running.keys()].map((runId) => this.stop(runId)),
+			[...this.running.values()].map((run) => this.interrupt(run)),
 		);
 		for (const run of this.running.values()) this.clearRunTimer(run);
-		this.unsubscribeTerminal();
+		this.stopObservingIfIdle();
+	}
+
+	private stopObservingIfIdle(): void {
+		// Disposal does not join a pending spawn. Its eventual exit still
+		// has to complete the run and release the automation terminal.
+		if (this.disposed && this.exitWaiters.size === 0)
+			this.unsubscribeTerminal();
 	}
 
 	// -------------------------------------------------------------------------
@@ -389,10 +408,20 @@ export class AutomationExecutor implements AutomationRunController {
 		// run that armed the guard.
 		if (subjectSessionId !== undefined) this.guard(automation, subjectSessionId);
 		const run = await this.begin(request, slot);
-		if (this.disposed) return this.completeStopping(run);
-		const home = await (
-			this.options.homeDirectory ?? nodeTerminalLaunchPathAuthority.homeDirectory
-		)();
+		if (run.stopRequested || this.disposed) return this.completeStopping(run);
+		let home: string | null;
+		try {
+			home = await (
+				this.options.homeDirectory ?? nodeTerminalLaunchPathAuthority.homeDirectory
+			)();
+		} catch (error) {
+			if (run.stopRequested || this.disposed) return this.completeStopping(run);
+			return this.complete(run, {
+				outcome: 'failed',
+				reason: failureReason(error, 'a safe home folder could not be resolved on this server'),
+			});
+		}
+		if (run.stopRequested || this.disposed) return this.completeStopping(run);
 		if (home === null)
 			return this.complete(run, {
 				outcome: 'failed',
@@ -426,8 +455,7 @@ export class AutomationExecutor implements AutomationRunController {
 				explicitCwd: action.cwd ?? home,
 				...RUN_TERMINAL_DIMENSIONS,
 			});
-			// dispose() may have begun while the launch resolved: never spawn after it.
-			if (this.disposed) return this.completeStopping(run);
+			if (run.stopRequested || this.disposed) return this.completeStopping(run);
 			const launch = nonInteractiveLaunch(
 				resolved,
 				action.command,
@@ -441,21 +469,24 @@ export class AutomationExecutor implements AutomationRunController {
 			const recordingId = this.startRecording(run, sessionId, launch);
 			exited = new Promise((resolve) => this.exitWaiters.set(sessionId, resolve));
 			try {
-				await this.options.terminal.createResolvedSession(launch);
+				const launching = this.options.terminal.createResolvedSession(launch);
+				run.launching = launching;
+				await launching;
 			} catch (error) {
-				this.exitWaiters.delete(sessionId);
 				if (recordingId !== undefined)
 					safely(() =>
 						this.options.recordings?.finalize?.(sessionId, null, null, 'failed'),
 					);
 				throw error;
+			} finally {
+				delete run.launching;
 			}
 			run.sessionId = sessionId;
 			// Armed as soon as the command runs, so nothing that follows (the
 			// panel, a slow or failing log write) leaves it without its limit.
 			if (!this.disposed) {
 				run.timer = (this.options.setTimer ?? defaultSetTimer)(() => {
-					run.timedOut = true;
+					if (!run.stopRequested) run.timedOut = true;
 					// The normal terminal close path; its exit ends the run.
 					void this.options.terminal.kill(sessionId).catch(() => undefined);
 				}, action.maxDurationSeconds * 1000);
@@ -504,7 +535,7 @@ export class AutomationExecutor implements AutomationRunController {
 						},
 					),
 				);
-			if (run.stopRequested)
+			if (this.disposed && !run.stopRequested)
 				await this.options.terminal.kill(sessionId).catch(() => undefined);
 			run.entry = { ...run.entry, sessionId };
 			await this.update(run, {});
@@ -515,11 +546,10 @@ export class AutomationExecutor implements AutomationRunController {
 			);
 			if (run.sessionId === undefined) {
 				this.exitWaiters.delete(sessionId);
+				this.stopObservingIfIdle();
 				this.unmarkRunTerminal(sessionId);
-				return this.complete(run, {
-					outcome: run.stopRequested ? 'stopped' : 'failed',
-					reason,
-				});
+				if (run.stopRequested || this.disposed) return this.completeStopping(run);
+				return this.complete(run, { outcome: 'failed', reason });
 			}
 			// The command is running: close its terminal, and let its exit end
 			// the run, so it stays counted and stoppable until then.
@@ -548,7 +578,7 @@ export class AutomationExecutor implements AutomationRunController {
 			this.options.workspace.state.panels[panelIdFor(sessionId)] !== undefined;
 		const outcome: AutomationRunOutcome = run.timedOut
 			? 'timedOut'
-			: run.stopRequested
+			: run.stopRequested || this.disposed
 				? 'stopped'
 				: event.exitCode === 0 && run.failure === undefined
 					? 'succeeded'
@@ -568,7 +598,7 @@ export class AutomationExecutor implements AutomationRunController {
 						reason: `stopped after its maximum duration of ${launchesRunTerminal(run.automation.action) ? run.automation.action.maxDurationSeconds : 0} s`,
 					}
 				: outcome === 'stopped'
-					? { reason: 'stopped by a user' }
+					? { reason: run.stopRequested ? 'stopped by a user' : 'the server is stopping' }
 					: outcome === 'failed'
 						? { reason: run.failure ?? `exited with code ${event.exitCode}` }
 						: {}),
@@ -702,7 +732,8 @@ export class AutomationExecutor implements AutomationRunController {
 		// arrives while the run is being recorded must already be suppressed.
 		this.guard(automation, subject.sessionId);
 		const run = await this.begin(request, slot);
-		if (this.disposed) return this.completeStopping(run);
+		if (run.stopRequested || this.disposed) return this.completeStopping(run);
+		let deliveredInput = false;
 		try {
 			if (automation.action.kind === 'writeText') {
 				const text = renderMacroTemplate(
@@ -721,15 +752,30 @@ export class AutomationExecutor implements AutomationRunController {
 						skipReason: 'subjectGone',
 						reason: 'the subject terminal was gone',
 					});
-				if (text.length > 0)
-					await this.inputSources.write({ identity: target, clientId: AUTOMATION_PRINCIPAL.clientId, source: 'automation', data: text, authorization });
+				const cancellation = new AbortController();
+				run.inputCancellation = cancellation;
+				const input = {
+					identity: target,
+					clientId: AUTOMATION_PRINCIPAL.clientId,
+					source: 'automation' as const,
+					authorization,
+					signal: cancellation.signal,
+				};
+				if (text.length > 0) {
+					await this.inputSources.write({ ...input, data: text });
+					deliveredInput = true;
+				}
+				if (run.stopRequested || this.disposed)
+					return this.completeStopping(run, deliveredInput);
 				if (automation.action.submit) {
 					if (!this.subjectIsCurrent(request))
 						return this.complete(run, {
 							outcome: 'failed',
 							reason: 'the subject terminal went away before submit',
 						});
-					await this.inputSources.write({ identity: target, clientId: AUTOMATION_PRINCIPAL.clientId, source: 'automation', data: '\r', authorization });
+					await this.inputSources.write({ ...input, data: '\r' });
+					if (run.stopRequested || this.disposed)
+						return this.completeStopping(run, true);
 				}
 				return this.complete(run, { outcome: 'succeeded' });
 			}
@@ -745,12 +791,12 @@ export class AutomationExecutor implements AutomationRunController {
 			const macro = (await macros.repository.load()).macros.find(
 				(candidate) => candidate.id === macroId,
 			);
+			if (run.stopRequested || this.disposed) return this.completeStopping(run);
 			if (macro === undefined)
 				return this.complete(run, {
 					outcome: 'failed',
 					reason: 'the macro is no longer available',
 				});
-			if (this.disposed) return this.completeStopping(run);
 			const environment = macros.environmentFor(
 				automationPrincipalRequest(this.now()),
 				target,
@@ -787,6 +833,8 @@ export class AutomationExecutor implements AutomationRunController {
 				.catch(() => undefined);
 			return run.entry;
 		} catch (error) {
+			if (run.stopRequested || this.disposed)
+				return this.completeStopping(run, deliveredInput);
 			return this.complete(run, {
 				outcome: 'failed',
 				reason: failureReason(error, 'the action failed'),
@@ -941,9 +989,12 @@ export class AutomationExecutor implements AutomationRunController {
 		return run;
 	}
 
-	/** A start that reached the run log after `dispose()` began: it was not
-	 * among the runs dispose stopped, so it must not act. */
-	private completeStopping(run: ActiveRun): Promise<AutomationRunEntry> {
+	private completeStopping(run: ActiveRun, deliveredInput = false): Promise<AutomationRunEntry> {
+		if (run.stopRequested || deliveredInput)
+			return this.complete(run, {
+				outcome: 'stopped',
+				reason: run.stopRequested ? 'stopped by a user' : 'the server is stopping',
+			});
 		return this.complete(run, {
 			outcome: 'skipped',
 			skipReason: 'executorUnavailable',

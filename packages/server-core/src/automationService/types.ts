@@ -308,6 +308,9 @@ export interface AutomationRunController {
 	 * A failed initial write releases that start so later occurrences can run.
 	 * The scheduler keeps no copy of that state and delegates here. */
 	start(request: AutomationRunStartRequest): Promise<AutomationRunEntry>;
-	/** Stops a run in progress. Resolves false when no such run is running. */
+	/** Stops a run in progress. Resolves false when no such run is running.
+	 * After success, Write text cannot begin another write, a pending Macro
+	 * lookup cannot start the Macro, and a run terminal cannot start a process.
+	 * Bytes that already reached the terminal are kept. */
 	stop(runId: string): Promise<boolean>;
 }
