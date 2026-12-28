@@ -81,8 +81,12 @@ from `GET /api/v1/repos/issues/search`.
   refuses marks the account rejected.
 - **Scopes.** Needs my review, Mine, Assigned, and Mentioned map to one search
   flag each. Involved merges four searches (created, assigned, mentioned,
-  review requested); its cursor holds each search's page, so a later page
-  repeats nothing. All covers every repository the account can read.
+  review requested) and repeats nothing across pages. All covers every
+  repository the account can read.
+- **Order.** Pages run from the most recently updated item down. Gitea's search
+  orders by creation date, so the source reads the matches and sorts them
+  itself; above 500 it reads them in windows of update time (`since`,
+  `before`).
 - **Merged.** Gitea's search has no merged filter, so Merged asks for closed
   pull requests and keeps the merged ones. Such a page can be short and still
   continue.

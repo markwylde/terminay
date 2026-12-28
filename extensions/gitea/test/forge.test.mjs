@@ -186,16 +186,18 @@ test('merged narrows closed pull requests and may give a short page that continu
 	const merged = issue(7, '2026-11-10T02:00:00Z', { state: 'closed', pull_request: { merged: true }, html_url: `${A}/acme/app/pulls/7` });
 	const closed = issue(8, '2026-11-10T03:00:00Z', { state: 'closed', pull_request: { merged: false }, html_url: `${A}/acme/app/pulls/8` });
 	const { fetch } = fakeFetch([
-		[/^\/repos\/issues\/search\?.*page=1/u, [closed, merged]],
-		[/^\/repos\/issues\/search\?.*page=2/u, []],
+		[/^\/repos\/issues\/search\?/u, () => ({ body: [merged, closed], total: '2' })],
 		[/^\/repos\/acme\/app\/pulls\/\d+$/u, (key) => ({ number: Number(key.split('/').at(-1)), head: { ref: 'feat', sha: 'abc1234def', repo: { name: 'app', owner: { login: 'acme' } } }, base: { ref: 'main' } })],
 	]);
 	const source = createGiteaForgeSource({ fetch, probe, tea: tea(`logins:\n  - url: ${A}\n    token: t\n`), credentials: credentials() });
-	const page = await source.query({ kind: 'pullRequest', scope: 'authored', state: 'merged', origin: A, pageSize: 2 }, signal);
+	const query = { kind: 'pullRequest', scope: 'authored', state: 'merged', origin: A, pageSize: 1 };
+	const first = await source.query(query, signal);
+	assert.deepEqual(first.items, [], 'the newer item was closed unmerged');
+	assert.ok(first.nextCursor, 'a page the merged filter emptied still continues');
+	assert.equal(first.totalCount, undefined, 'a filtered page has no honest total');
+	const page = await source.query({ ...query, cursor: first.nextCursor }, signal);
 	assert.deepEqual(page.items.map((item) => [item.reference.number, item.state]), [[7, 'merged']]);
 	assert.equal(page.items[0].pullRequest.headBranch, 'feat');
-	assert.ok(page.nextCursor, 'a full upstream page continues even when the merged filter left one');
-	assert.equal(page.totalCount, undefined, 'a filtered page has no honest total');
 });
 
 test('an open pull request carries its head, base, and combined status', async () => {
@@ -227,4 +229,182 @@ test('detail reads the body and the ten most recent comments, oldest first', asy
 	assert.equal(detail.comments.length, 10);
 	assert.equal(detail.comments[0].body, 'comment 11');
 	assert.ok(calls.every((call) => call.url.startsWith(`${A}/api/v1/`)));
+});
+
+/**
+ * A search that behaves as Gitea's does: newest created first whatever was
+ * updated since, filtered by `since`/`before` on the update time, with the
+ * total in `X-Total-Count`.
+ */
+function giteaSearch(items, { maxItems = 50 } = {}) {
+	return fakeFetch([
+		[/^\/repos\/issues\/search\?/u, (key) => {
+			const params = new URLSearchParams(key.split('?')[1]);
+			const since = params.has('since') ? Date.parse(params.get('since')) : -Infinity;
+			const before = params.has('before') ? Date.parse(params.get('before')) : Infinity;
+			const found = items
+				.filter((item) => Date.parse(item.updated_at) >= since && Date.parse(item.updated_at) <= before)
+				.sort((left, right) => right.number - left.number);
+			const limit = Math.min(maxItems, Number(params.get('limit')));
+			const page = Number(params.get('page'));
+			return { body: found.slice((page - 1) * limit, page * limit), total: String(found.length) };
+		}],
+	]);
+}
+
+async function readAllPages(source, query) {
+	const pages = [];
+	let cursor;
+	do {
+		const page = await source.query({ ...query, ...(cursor === undefined ? {} : { cursor }) }, signal);
+		assert.equal(validateForgePage(page, query).value.dropped, 0);
+		pages.push(page.items.map((item) => item.reference.number));
+		cursor = page.nextCursor;
+		assert.ok(pages.length < 200, 'paging ends');
+	} while (cursor !== undefined);
+	return pages;
+}
+
+const signedIn = (fetch) => createGiteaForgeSource({ fetch, probe, tea: tea(`logins:\n  - url: ${A}\n    token: t\n`), credentials: credentials() });
+
+// @covers built-in-extensions: Gitea forge queries
+test('an old item updated today is on the first page, though Gitea lists by creation (#1468)', async () => {
+	// #1 is the oldest and was updated last; the rest were last updated as they were created.
+	const items = Array.from({ length: 30 }, (_, index) =>
+		issue(index + 1, index === 0 ? '2026-12-22T00:00:00Z' : new Date(Date.UTC(2026, 10, 1, index)).toISOString()));
+	const source = signedIn(giteaSearch(items).fetch);
+	const pages = await readAllPages(source, { kind: 'issue', scope: 'all', state: 'open', origin: A, pageSize: 20 });
+	assert.deepEqual(pages.flat(), [1, ...Array.from({ length: 29 }, (_, index) => 30 - index)]);
+});
+
+const HOUR = 3_600_000;
+const EPOCH = Date.UTC(2026, 10, 1);
+const at = (hours) => new Date(EPOCH + hours * HOUR).toISOString();
+
+/** Numbers in the order pages should give them: update time, then number. */
+const newestFirst = (items) =>
+	[...items].sort((left, right) => Date.parse(right.updated_at) - Date.parse(left.updated_at) || left.number - right.number).map((item) => item.number);
+
+const everyIssue = { kind: 'issue', scope: 'all', state: 'open', origin: A, pageSize: 50 };
+
+// @covers built-in-extensions: Gitea forge queries
+test('more matches than are read at once all arrive, in update order, once each', async () => {
+	// Update order unrelated to creation order, spread over about two months.
+	const items = Array.from({ length: 1_300 }, (_, index) => issue(index + 1, at((index * 7_919) % 1_300)));
+	const search = giteaSearch(items);
+	const source = signedIn(search.fetch);
+	const first = await source.query(everyIssue, signal);
+	assert.equal(first.totalCount, 1_300);
+	const second = await source.query({ ...everyIssue, cursor: first.nextCursor }, signal);
+	assert.equal(second.totalCount, 1_300, 'the total is the whole list, not what is left');
+	assert.ok(first.nextCursor.length <= 1_024);
+	search.calls.length = 0;
+	assert.deepEqual((await readAllPages(source, everyIssue)).flat(), newestFirst(items));
+	assert.ok(search.calls.some((call) => call.url.includes('since=')), 'older pages are reached by window');
+});
+
+// @covers built-in-extensions: Gitea forge queries
+test('a large Involved list stays in update order across its four searches', async () => {
+	const all = Array.from({ length: 900 }, (_, index) => issue(index + 1, at((index * 7_919) % 900)));
+	// Created is large enough to be windowed; the others are small and overlap it.
+	const sets = {
+		created: all.slice(0, 700),
+		assigned: all.slice(650, 900),
+		mentioned: all.slice(0, 30),
+		review_requested: [],
+	};
+	const searches = Object.fromEntries(Object.entries(sets).map(([flag, items]) => [flag, giteaSearch(items).fetch]));
+	const fetch = (url, init) => searches[Object.keys(sets).find((flag) => new URL(url).searchParams.get(flag) === 'true')](url, init);
+	const pages = await readAllPages(signedIn(fetch), { ...everyIssue, scope: 'involved' });
+	assert.deepEqual(pages.flat(), newestFirst(all));
+});
+
+// @covers built-in-extensions: Gitea forge queries
+test('more items in one second than a page holds are passed, on small and large lists', async () => {
+	for (const older of [10, 700]) {
+		const items = [
+			...Array.from({ length: 120 }, (_, index) => issue(index + 1, at(5_000))),
+			...Array.from({ length: older }, (_, index) => issue(index + 121, at(index))),
+		];
+		const pages = await readAllPages(signedIn(giteaSearch(items).fetch), { ...everyIssue, pageSize: 20 });
+		assert.deepEqual(pages.flat(), newestFirst(items));
+	}
+});
+
+// @covers built-in-extensions: Gitea forge queries
+test('an item updated between pages is not returned twice', async () => {
+	const items = Array.from({ length: 6 }, (_, index) => issue(index + 1, at(index)));
+	const source = signedIn(giteaSearch(items).fetch);
+	const query = { ...everyIssue, pageSize: 3 };
+	const first = await source.query(query, signal);
+	items[5] = issue(6, at(100));
+	const second = await source.query({ ...query, cursor: first.nextCursor }, signal);
+	assert.deepEqual([...first.items, ...second.items].map((item) => item.reference.number), [6, 5, 4, 3, 2, 1]);
+	assert.equal(second.nextCursor, undefined);
+});
+
+// @covers built-in-extensions: Gitea forge queries
+test('update times order as instants, and a server with smaller pages is read to the end', async () => {
+	const offsets = [issue(1, '2026-11-10T11:00:00+02:00'), issue(2, '2026-11-10T09:30:00Z'), issue(3, '2026-11-10T03:00:00-07:00')];
+	const source = signedIn(giteaSearch(offsets).fetch);
+	assert.deepEqual((await readAllPages(source, everyIssue)).flat(), [3, 2, 1]);
+	const many = Array.from({ length: 95 }, (_, index) => issue(index + 1, at((index * 31) % 95)));
+	const capped = signedIn(giteaSearch(many, { maxItems: 20 }).fetch);
+	assert.deepEqual((await readAllPages(capped, everyIssue)).flat(), newestFirst(many));
+});
+
+// @covers built-in-extensions: Gitea forge queries
+test('more items in one second than are read at once are all listed', async () => {
+	const items = [
+		...Array.from({ length: 600 }, (_, index) => issue(index + 1, at(5_000))),
+		...Array.from({ length: 10 }, (_, index) => issue(index + 601, at(index))),
+	];
+	const pages = await readAllPages(signedIn(giteaSearch(items).fetch), everyIssue);
+	assert.deepEqual(pages.flat(), newestFirst(items));
+});
+
+// @covers built-in-extensions: Gitea forge queries
+test('an item Terminay cannot place does not cost the items beside it', async () => {
+	const items = [
+		issue(1, at(10)),
+		issue(2, at(10), { number: 'two' }),
+		issue(3, at(10)),
+		issue(4, at(9), { repository: { full_name: `acme/${'x'.repeat(2_000)}` } }),
+		issue(5, 'never'),
+		issue(6, at(8)),
+	];
+	const { fetch } = fakeFetch([[/^\/repos\/issues\/search\?/u, () => ({ body: items, total: String(items.length) })]]);
+	const pages = await readAllPages(signedIn(fetch), { ...everyIssue, pageSize: 1 });
+	assert.deepEqual(pages.flat(), [1, 3, 6]);
+});
+
+// @covers built-in-extensions: Gitea forge queries
+test('without a total, a server with smaller pages is still read to the end', async () => {
+	const items = Array.from({ length: 95 }, (_, index) => issue(index + 1, at(index)));
+	for (const total of [null, '']) {
+		const { fetch } = fakeFetch([[/^\/repos\/issues\/search\?/u, (key) => {
+			const page = Number(new URLSearchParams(key.split('?')[1]).get('page'));
+			return { body: items.slice((page - 1) * 20, page * 20), total };
+		}]]);
+		assert.deepEqual((await readAllPages(signedIn(fetch), everyIssue)).flat(), newestFirst(items));
+	}
+});
+
+// @covers built-in-extensions: Gitea forge queries
+test('an item closed while the matches are being read does not hide another', async () => {
+	const items = Array.from({ length: 120 }, (_, index) => issue(index + 1, at(index)));
+	const open = [...items];
+	const search = giteaSearch(open);
+	let closed = false;
+	const fetch = async (url, init) => {
+		const answer = await search.fetch(url, init);
+		if (!closed && new URL(url).searchParams.get('page') === '1') {
+			closed = true;
+			open.pop();
+		}
+		return answer;
+	};
+	const pages = await readAllPages(signedIn(fetch), everyIssue);
+	const listed = new Set(pages.flat());
+	assert.ok(open.every((item) => listed.has(item.number)), 'every item still open is listed');
 });
