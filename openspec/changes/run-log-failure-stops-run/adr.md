@@ -8,7 +8,7 @@
 
 ## In-Force ADR Context Reviewed
 
-- openspec/adr/0207 (run controller owns per-automation no-overlap) - engaged: the run stays counted until its process is told to stop.
+- openspec/adr/0207 (run controller owns per-automation no-overlap) - engaged: the run stays counted until its process exits.
 - openspec/adr/0028 (no polling) - not affected: the limit is a one-off deadline.
 
 - openspec/adr/0030 (automation space, workspace-scoped MCP token) - engaged: a failed run's terminal is stopped, which revokes its token.

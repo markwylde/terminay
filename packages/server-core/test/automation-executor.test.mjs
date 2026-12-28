@@ -731,7 +731,9 @@ test("a failed finishing write does not leave a run counted in progress, so the 
 
 /** Settles once `check` holds. */
 async function until(check) {
-  while (!check()) await new Promise((resolve) => setImmediate(resolve));
+  const deadline = Date.now() + 5_000;
+  while (!check() && Date.now() < deadline) await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(check(), "the awaited state was never reached");
 }
 
 /** Whether `promise` settles within five seconds. */
@@ -774,6 +776,7 @@ for (const keepTerminalAfterRun of [false, true]) {
     const entry = await finished(h.runLog, started.runId);
     assert.equal(entry.outcome, "failed");
     assert.match(entry.reason, /ENOSPC/);
+    assert.equal(entry.exitCode, undefined);
     assert.equal(h.executor.isRunning(automation.id), false);
     const panels = Object.values(h.workspace.state.panels).filter((panel) => panel.sessionId === sessionId);
     assert.equal(panels.length, keepTerminalAfterRun ? 1 : 0);
@@ -801,6 +804,7 @@ test("a run is stopped and closed when the disk stays full", { skip: !posix, tim
   assert.ok(await settlesSoon(until(() => !h.executor.isRunning(automation.id))), "the run is still in progress");
   assert.equal(Object.values(h.workspace.state.panels).some((panel) => panel.sessionId === sessionId), false);
   assert.equal(h.executor.isRunTerminal(sessionId), false);
+  assert.equal(h.runLog.latest(automation.id).outcome, "failed");
 });
 
 // @covers automations: Run command action
@@ -814,6 +818,7 @@ test("a failed run stays in progress and stoppable until its process exits", { s
   assert.equal(h.executor.isRunning(automation.id), true);
   const second = await h.executor.start({ automation, startedBy: "trigger", firedAt: Date.now() });
   assert.equal(second.skipReason, "previousRunStillRunning");
+  assert.ok(Object.values(h.workspace.state.panels).some((panel) => panel.sessionId === h.marks[0][1]), "a running terminal stays on show");
   kills.obey();
   assert.equal(await h.executor.stop(started.runId), true);
   assert.equal((await finished(h.runLog, started.runId)).outcome, "stopped");

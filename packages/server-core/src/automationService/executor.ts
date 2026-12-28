@@ -446,6 +446,17 @@ export class AutomationExecutor implements AutomationRunController {
 				throw error;
 			}
 			run.sessionId = sessionId;
+			// Armed as soon as the command runs, so nothing that follows (the
+			// panel, a slow or failing log write) leaves it without its limit.
+			if (!this.disposed) {
+				run.timer = (this.options.setTimer ?? defaultSetTimer)(() => {
+					run.timedOut = true;
+					// The normal terminal close path; its exit ends the run.
+					void this.options.terminal.kill(sessionId).catch(() => undefined);
+				}, action.maxDurationSeconds * 1000);
+				// A command that has exited is past its limit's reach.
+				void exited.then(() => this.clearRunTimer(run));
+			}
 			if (recordingId !== undefined) run.entry = { ...run.entry, recordingId };
 			const created = this.options.workspaceOperations.applyHostCommand(
 				`auto-run:${sessionId}`.slice(0, 128),
@@ -490,15 +501,6 @@ export class AutomationExecutor implements AutomationRunController {
 				);
 			if (run.stopRequested)
 				await this.options.terminal.kill(sessionId).catch(() => undefined);
-			// Armed before the write, so a slow or failing log never leaves the
-			// command without its limit.
-			run.timer = (this.options.setTimer ?? defaultSetTimer)(() => {
-				run.timedOut = true;
-				// The normal terminal close path; its exit ends the run.
-				void this.options.terminal.kill(sessionId).catch(() => undefined);
-			}, action.maxDurationSeconds * 1000);
-			// A command that exits during the write is past its limit's reach.
-			void exited.then(() => this.clearRunTimer(run));
 			run.entry = { ...run.entry, sessionId };
 			await this.update(run, {});
 		} catch (error) {
@@ -551,7 +553,10 @@ export class AutomationExecutor implements AutomationRunController {
 		run.entry = keep ? run.entry : (rest as AutomationRunEntry);
 		await this.complete(run, {
 			outcome,
-			exitCode: event.exitCode,
+			// A failed start says why instead; its exit is only the close.
+			...(outcome === 'failed' && run.failure !== undefined
+				? {}
+				: { exitCode: event.exitCode }),
 			...(outputTail === undefined ? {} : { outputTail }),
 			...(outcome === 'timedOut'
 				? {

@@ -12,7 +12,7 @@ stopping it narrows that authority.
 ## Goals / Non-Goals
 
 **Goals:** a failed start leaves no command running; the limit applies from the
-moment the panel exists.
+moment the command is running.
 
 **Non-Goals:** retrying run log writes; making the run log transactional; the
 scheduler's handling of failed writes.
@@ -29,7 +29,7 @@ scheduler's handling of failed writes.
 - **The mark and panel are released on exit,** by the same path as any run, so a
   running terminal stays on show (ADR-0071) and fires no triggers.
 - **A terminal that never got its panel is never kept or linked.**
-- **Arm the timer before the write,** and clear it as soon as the command exits,
+- **Arm the timer right after the spawn,** and clear it as soon as the command exits,
   so a slow write cannot turn a finished command into a timed-out one.
   Bounding a write that never returns is out of scope: the command is stopped
   at its limit, but the run stays in progress until the write settles.
