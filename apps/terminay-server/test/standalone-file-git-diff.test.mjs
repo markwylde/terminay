@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import {
 	FILE_VIEWER_OPERATIONS,
@@ -18,6 +19,7 @@ import {
 	TerminayClient,
 	TerminayClientFacade,
 	WebSocketByteTransport,
+	WorkspaceClient,
 } from '@terminay/client-core';
 import { WebSocket } from 'ws';
 import {
@@ -187,6 +189,63 @@ test('the standalone server answers file Git diff, mutation revision and sparse 
 		await server?.client.close().catch(() => undefined);
 		await server?.stop();
 		await rm(root, { recursive: true, force: true });
+	}
+});
+
+// @covers file-viewer: Server file surface registration
+test('the standalone server diffs a linked folder of a subfolder project', {
+	timeout: 90000,
+}, async (t) => {
+	const root = await realpath(
+		await mkdtemp(join(tmpdir(), 'terminay-linked-diff-')),
+	);
+	let server;
+	try {
+		const repository = join(root, 'repo');
+		const projectRoot = join(repository, 'packages', 'app');
+		const worktreeRoot = join(root, 'linked');
+		const file = 'packages/app/a.txt';
+		await mkdir(projectRoot, { recursive: true });
+		await git(repository, 'init', '--quiet', '--initial-branch=main');
+		await writeFile(join(repository, file), 'base\n');
+		await git(repository, 'add', '--', file);
+		await git(repository, 'commit', '--quiet', '-m', 'initial');
+		await git(repository, 'worktree', 'add', '-b', 'linked', worktreeRoot);
+		await writeFile(join(worktreeRoot, file), 'linked change\n');
+
+		server = await startServer(t, root, projectRoot);
+		const workspace = new WorkspaceClient(server.client);
+		let folder;
+		const deadline = Date.now() + 10_000;
+		while (Date.now() < deadline && folder === undefined) {
+			const snapshot = await workspace.snapshot();
+			folder = Object.values(snapshot.folders ?? {}).find(
+				(candidate) =>
+					candidate.projectId === 'default' &&
+					candidate.worktree?.path === worktreeRoot,
+			);
+			if (folder === undefined) await delay(50);
+		}
+		assert.ok(folder, 'the linked worktree is presented as a project folder');
+
+		const diff = await server.files
+			.forFolder(folder.id)
+			.getGitDiff(file, 'default');
+		assert.equal(diff.isTracked, true);
+		assert.equal(
+			diff.hasDiff,
+			true,
+			'the modified linked-folder file has a diff',
+		);
+		assert.equal(diff.hunks.length, 1);
+		assert.equal(
+			diff.hunks[0].lines.find(({ type }) => type === 'add')?.value,
+			'linked change',
+		);
+	} finally {
+		await server?.client.close().catch(() => undefined);
+		await server?.stop();
+		await rm(root, { recursive: true, force: true, maxRetries: 5 });
 	}
 });
 

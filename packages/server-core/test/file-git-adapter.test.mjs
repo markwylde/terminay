@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import {
 	lstat,
 	mkdir,
@@ -7,14 +8,17 @@ import {
 	realpath,
 	rm,
 	stat,
+	symlink,
 	writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { promisify } from 'node:util';
 import {
 	CanonicalProjectPathResolver,
 	FILE_GIT_OPERATIONS,
+	GitService,
 	ServerFileGitAdapter,
 } from '../dist/index.js';
 
@@ -110,6 +114,148 @@ test('the diff answers for a file in the named project', async (t) => {
 	);
 	assert.equal(diffJson(answer).isTracked, true);
 	assert.deepEqual(diffs, [{ projectId: 'project-a', path: 'file.txt' }]);
+});
+
+// @covers file-viewer: Server file surface registration
+test('the linked folder diff returns hunks for a project opened at a repository subfolder', async (t) => {
+	const base = await realpath(
+		await mkdtemp(join(tmpdir(), 'terminay-linked-folder-diff-')),
+	);
+	t.after(() => rm(base, { recursive: true, force: true }));
+	const repository = join(base, 'repo');
+	const projectRoot = join(repository, 'packages', 'app');
+	const worktreesRoot = join(base, 'worktrees');
+	const alias = join(base, 'alias');
+	const worktreeRoot = join(worktreesRoot, 'linked');
+	const projectId = 'project';
+	const relativePath = 'packages/app/a.txt';
+	const exec = promisify(execFile);
+	const git = (...args) => exec('git', args, { cwd: repository });
+
+	await mkdir(projectRoot, { recursive: true });
+	await git('init', '-b', 'main');
+	await git('config', 'user.email', 'test@example.invalid');
+	await git('config', 'user.name', 'Terminay Test');
+	await writeFile(join(repository, relativePath), 'base\n');
+	await writeFile(join(repository, 'a.txt'), 'root file\n');
+	await git('add', '--', relativePath, 'a.txt');
+	await git('commit', '-m', 'initial');
+	await mkdir(worktreesRoot);
+	await symlink(worktreesRoot, alias, 'junction');
+	await git('worktree', 'add', '-b', 'linked', join(alias, 'linked'));
+	await writeFile(join(worktreeRoot, relativePath), 'linked base\n');
+	await exec('git', ['commit', '-am', 'linked base'], { cwd: worktreeRoot });
+	await writeFile(join(worktreeRoot, 'a.txt'), 'linked root change\n');
+	await symlink(
+		join(repository, relativePath),
+		join(worktreeRoot, 'outside.txt'),
+	);
+	await writeFile(join(worktreeRoot, relativePath), 'linked change\n');
+	await writeFile(join(repository, relativePath), 'project change\n');
+
+	const service = new GitService();
+	await service.bindProject(projectId, projectRoot);
+	const listing = await service.worktrees(projectId);
+	const linked = listing.worktrees.find(({ path }) => path === worktreeRoot);
+	assert.ok(linked, 'the linked worktree is listed for the subfolder project');
+	const status = await service.status({ projectId, worktreeId: linked.id });
+	assert.ok(
+		status.entries.some(
+			({ path, kind }) => path === relativePath && kind === 'modified',
+		),
+		'Changes lists the modified linked-folder file',
+	);
+
+	const adapter = new ServerFileGitAdapter({
+		projects: new Map([
+			[
+				projectId,
+				{
+					projectId,
+					resolver: new CanonicalProjectPathResolver(projectRoot, storage),
+				},
+			],
+		]),
+		folderScope: async (id, folderId) =>
+			id === projectId && folderId === 'linked'
+				? {
+						projectId,
+						resolver: new CanonicalProjectPathResolver(worktreeRoot, storage),
+					}
+				: undefined,
+		git: service,
+	});
+	const operation = FILE_GIT_OPERATIONS.gitDiff;
+	const diff = (payload) =>
+		adapter.operations().queries[operation](
+			request(
+				operation,
+				{ projectId, ...payload },
+				{
+					scope: 'read',
+					claims: { projectId },
+				},
+			),
+		);
+	const normal = diffJson(await diff({ path: 'a.txt' }));
+	assert.equal(normal.hasDiff, true);
+	assert.equal(
+		normal.hunks[0].lines.find(({ type }) => type === 'add')?.value,
+		'project change',
+	);
+	const gitDiff = await service.diff({
+		projectId,
+		worktreeId: linked.id,
+		path: 'a.txt',
+	});
+	assert.match(gitDiff.patch, /\+linked change/);
+	assert.doesNotMatch(gitDiff.patch, /\+linked root change/);
+	const missingWorktreeId = await service.diff({
+		projectId,
+		pathBase: 'worktree',
+		path: 'a.txt',
+	});
+	assert.match(missingWorktreeId.patch, /\+project change/);
+
+	const result = diffJson(
+		await diff({ folderId: 'linked', path: relativePath }),
+	);
+	assert.equal(result.isTracked, true);
+	assert.equal(
+		result.hasDiff,
+		true,
+		'the listed linked-folder change has a diff',
+	);
+	assert.equal(result.hunks.length, 1);
+	assert.equal(
+		result.hunks[0].lines.find(({ type }) => type === 'add')?.value,
+		'linked change',
+	);
+	assert.equal(
+		result.hunks[0].lines.find(({ type }) => type === 'delete')?.value,
+		'linked base',
+	);
+
+	const rootFile = diffJson(await diff({ folderId: 'linked', path: 'a.txt' }));
+	assert.equal(
+		rootFile.hunks[0].lines.find(({ type }) => type === 'add')?.value,
+		'linked root change',
+	);
+	for (const path of ['../repo/packages/app/a.txt', 'outside.txt']) {
+		await assert.rejects(
+			diff({ folderId: 'linked', path }),
+			(error) => error.code === 'path_escape',
+		);
+		await assert.rejects(
+			service.diff({
+				projectId,
+				worktreeId: linked.id,
+				pathBase: 'worktree',
+				path,
+			}),
+			(error) => error.code === 'path-escape',
+		);
+	}
 });
 
 // @covers file-viewer: File Git operations honour the connection's authorization

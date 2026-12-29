@@ -101,6 +101,13 @@ export class NodeGitPathAdapter implements GitPathAdapter {
 
 type GitTargetRequest = Omit<GitReadOnlyRequest, 'operation'>;
 
+// The file adapter has already resolved the folder to a listed worktree.
+type GitDiffTargetRequest = GitTargetRequest &
+	(
+		| { readonly pathBase?: 'project' }
+		| { readonly pathBase: 'worktree'; readonly worktreeId: GitWorktreeId }
+	);
+
 /**
  * Everything watched for one repository, shared by every project bound to it.
  * The cached listing is trusted only while the Git directory watch is live and
@@ -488,7 +495,7 @@ export class GitService {
 	}
 
 	async diff(
-		request: GitTargetRequest | string,
+		request: GitDiffTargetRequest | string,
 		signal?: AbortSignal,
 	): Promise<GitDiffResult> {
 		const target = normalizeTarget(request, signal);
@@ -512,10 +519,13 @@ export class GitService {
 		const path =
 			target.path === undefined
 				? undefined
-				: await this.resolveProjectRelativePath(
+				: await this.resolveDiffPath(
 						target.path,
 						discovery.worktreeRoot,
 						target.projectId,
+						typeof request !== 'string' &&
+							request.pathBase === 'worktree' &&
+							request.worktreeId !== undefined,
 					);
 		const args = [
 			'diff',
@@ -2633,10 +2643,11 @@ export class GitService {
 		}
 	}
 
-	private async resolveProjectRelativePath(
+	private async resolveDiffPath(
 		path: string,
 		worktreeRoot: string,
 		projectId: string,
+		worktreeRelative: boolean,
 	): Promise<string> {
 		validateRelativePath(path, this.limits.maxPathBytes);
 		const binding = this.bindings.get(projectId);
@@ -2645,29 +2656,31 @@ export class GitService {
 				'invalid-project',
 				'project is not bound to this server',
 			);
-		const candidate = resolve(binding.projectRoot, path);
-		if (!isWithin(binding.projectRoot, candidate))
+		const root = worktreeRelative ? worktreeRoot : binding.projectRoot;
+		const candidate = resolve(root, path);
+		if (!isWithin(root, candidate))
 			throw new GitServiceError(
 				'path-escape',
-				'Git path is outside the project binding',
+				'Git path is outside the selected root',
 			);
 		try {
 			const canonical = await this.pathAdapter.realpath(candidate);
-			if (!isWithin(binding.projectRoot, canonical))
+			if (!isWithin(root, canonical))
 				throw new GitServiceError(
 					'path-escape',
-					'Git path resolves outside the project binding',
+					'Git path resolves outside the selected root',
 				);
 		} catch (error) {
 			if (error instanceof GitServiceError) throw error;
 			// Deleted files remain valid Git diff selectors. Lexical containment was
 			// checked above, and Git receives only the relative selector.
 		}
-		// Git's cwd is the selected worktree root, while the request path is
-		// relative to the bound project root. Translate only after containment
-		// checks; the resulting selector remains relative and cannot escape.
-		const repositoryRoot = binding.repositoryRoot ?? worktreeRoot;
-		const gitPath = relative(repositoryRoot, candidate).replace(/\\/gu, '/');
+		// Project-relative requests keep their offset within the repository.
+		// A linked-folder request is already relative to Git's cwd.
+		const gitRoot = worktreeRelative
+			? worktreeRoot
+			: (binding.repositoryRoot ?? worktreeRoot);
+		const gitPath = relative(gitRoot, candidate).replace(/\\/gu, '/');
 		if (
 			gitPath.length === 0 ||
 			gitPath.startsWith('../') ||

@@ -20,6 +20,7 @@ test("Git protocol adapter exposes status and diff as project-scoped read querie
     context: { connectionId: "connection-a", clientId: "client-a", authScope: "read", claims: { projectId: "project-a" }, signal: new AbortController().signal },
   });
   assert.deepEqual(await query(GIT_OPERATIONS.status, { repositoryId: "repo-a", worktreeId: "worktree-a" }), { operation: "status", projectId: "project-a", repositoryId: "repo-a", worktreeId: "worktree-a", path: null });
-  assert.deepEqual(await query(GIT_OPERATIONS.diff, { repositoryId: "repo-a", worktreeId: "worktree-a", path: "src/file.ts" }), { operation: "diff", projectId: "project-a", repositoryId: "repo-a", worktreeId: "worktree-a", path: "src/file.ts" });
+  assert.deepEqual(await query(GIT_OPERATIONS.diff, { repositoryId: "repo-a", worktreeId: "worktree-a", path: "src/file.ts", pathBase: "worktree" }), { operation: "diff", projectId: "project-a", repositoryId: "repo-a", worktreeId: "worktree-a", path: "src/file.ts" });
+  assert.equal(Object.hasOwn(calls[1], "pathBase"), false);
   assert.equal(calls.every((request) => !Object.hasOwn(request, "cwd")), true);
 });
