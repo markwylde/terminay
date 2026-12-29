@@ -51,7 +51,9 @@ Terminay Server core SHALL own the language surface. `language.capabilities`, `l
 
 ### Requirement: Document text comes from the editor, project state from disk
 
-A client SHALL send a document's full text with a revision when it opens the document and when it changes. A request SHALL name the revision it was made against, a result SHALL carry that revision back, and a client SHALL drop a result whose revision is stale. The language session SHALL read every other file of the project from disk, and a change to a file on disk SHALL reach the session through the server's watch registry.
+Clients SHALL send full text and a revision on open and change. Requests and results SHALL carry that revision. Clients SHALL discard stale results. The session SHALL read other files from disk and receive disk changes from the watch registry.
+
+Each connection SHALL hold one reference per document it opens or changes successfully. Close SHALL release the sender's reference. Disconnect SHALL release all the connection's references. The final release SHALL close the shared document.
 
 #### Scenario: Document changes while a query is in flight
 
@@ -62,6 +64,26 @@ A client SHALL send a document's full text with a revision when it opens the doc
 
 - **WHEN** a project file the editor has not opened changes on disk
 - **THEN** the watch registry informs the language session so subsequent results reflect the change
+
+#### Scenario: Two connections open the same document
+
+- **WHEN** two connections open the same project document and one closes it
+- **THEN** the other connection continues to receive language help without editing or reopening the document, and the language server closes the document when the final holder closes it
+
+#### Scenario: Repeated opens and closes
+
+- **WHEN** a connection opens the same document repeatedly or sends a close for a document it does not hold
+- **THEN** it holds at most one open reference, and a close releases only a reference held by the sending connection
+
+#### Scenario: Connection disconnects
+
+- **WHEN** a connection disconnects with open documents or document updates in flight
+- **THEN** all its open references are released, documents held by other connections remain open, and documents with no remaining holder close and no longer keep the session from going idle
+
+#### Scenario: An edit needs to open a document
+
+- **WHEN** a connection successfully supplies a document's full text in a change command
+- **THEN** it holds an open reference to the document, including when the change opens it in the language session
 
 ### Requirement: Every language path is resolved by the canonical project resolver
 
