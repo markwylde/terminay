@@ -366,7 +366,11 @@ symlink SHALL remove the link itself and MUST NOT follow or remove its target;
 the link SHALL be addressed through its canonicalized parent so a path whose
 parent chain leaves the project is still rejected. Search and size traversal
 SHALL enforce entry, depth, and byte caps, honour ignored-directory patterns,
-and accept cancellation.
+and accept cancellation. Listing, search, and size traversal SHALL skip
+entries whose names contain a literal backslash and continue processing
+addressable entries within their bounds. Listing totals and pagination
+SHALL exclude those entries. Recursive traversal SHALL skip an omitted
+directory's contents and count the omitted entry toward its traversal budget.
 
 #### Scenario: Escaped symlink
 
@@ -407,6 +411,13 @@ and accept cancellation.
 - **WHEN** a directory read does not report whether an entry is a symbolic link
 - **THEN** the catalog determines link-ness itself before describing the entry
 
+#### Scenario: Folder entry with a literal backslash
+
+- **WHEN** a POSIX folder contains files and a directory with literal backslashes in their names alongside addressable files
+- **THEN** listing the folder counts and paginates only the addressable entries
+- **AND** project search still returns matching addressable paths elsewhere in the project and skips descendants of the omitted directory
+- **AND** the catalog size walk counts only addressable file bytes
+
 ### Requirement: Creating a file works for every name and gets the default mode
 
 Creating a file from the file explorer SHALL succeed for every file name the filesystem accepts, and SHALL leave no temporary file beside it. A created file SHALL get the permissions a newly created file gets for the server's user: read and write for everyone, less the server's umask.
@@ -438,8 +449,8 @@ large-file fallback without returning file bytes.
 
 Recursive Markdown task aggregation SHALL be server-owned. It SHALL canonicalize
 each project-relative child before reading, skip configured ignored directories
-and symlinks, parse checkbox tasks outside fenced code, and return heading and
-file metadata with deterministic progress statistics. Traversal, decoded bytes,
+and symlinks, skip entries whose names contain a literal backslash and their descendants, parse
+checkbox tasks outside fenced code, and return heading and file metadata with deterministic progress statistics. Traversal, decoded bytes,
 files, labels, and task output SHALL be bounded; ranged reads SHALL be
 sequential and cancellable. The application protocol SHALL carry the complete
 bounded aggregate outside the small JSON envelope, so normal folder task views
@@ -461,6 +472,11 @@ byte, file, label, task, or cancellation bound MAY mark the result partial.
 
 - **WHEN** a traversal, byte, file, label, task, or cancellation bound is reached
 - **THEN** the result is marked partial and remains responsive
+
+#### Scenario: Task scan encounters a name with a literal backslash
+
+- **WHEN** a POSIX folder contains a Markdown file and a subfolder with literal backslashes in their names alongside addressable Markdown files
+- **THEN** aggregation counts each omitted entry toward its traversal budget and returns the tasks from the addressable Markdown files without entering the omitted subfolder
 
 ### Requirement: Server-owned watch delivery
 
