@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import test from "node:test";
 import { mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -82,20 +83,21 @@ test("POSIX discovery keeps the account shell spelling and deduplicates by canon
   assert.equal(result.discoveredProfiles[0].id, canonicalResult.discoveredProfiles[0].id);
 });
 
+const bashExecutable = "/bin/bash";
+
 // @covers shell-profiles-and-terminal-launch: POSIX discovery and fallback order
 test("System default launches a configured rbash symlink in restricted mode and deduplicates Bash aliases", {
-  skip: process.platform === "win32",
+  skip: !existsSync(bashExecutable) && "Requires /bin/bash",
 }, async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "terminay-shells-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const rbash = join(directory, "rbash");
-  const bash = "/bin/bash";
-  await symlink(bash, rbash);
-  const host = await createNodeShellDiscoveryHost({ SHELL: bash });
+  await symlink(bashExecutable, rbash);
+  const host = await createNodeShellDiscoveryHost({ SHELL: bashExecutable }, "linux");
   const service = new ShellProfileDiscoveryService({
     ...host,
     accountShell: rbash,
-    readEtcShells: () => `${rbash}\n${bash}\n`,
+    readEtcShells: () => `${rbash}\n${bashExecutable}\n`,
   });
   const result = await service.discover();
   const target = await service.resolveTarget(profile({ target: { kind: "system" } }), result);
@@ -106,7 +108,7 @@ test("System default launches a configured rbash symlink in restricted mode and 
 
   assert.equal(mode, "restricted", "System default must launch Bash under the configured rbash name");
   assert.equal(target.executable, rbash);
-  const bashPath = await realpath(bash);
+  const bashPath = await realpath(bashExecutable);
   const bashProfiles = [];
   for (const entry of result.discoveredProfiles) {
     if (await realpath(entry.target.executable) === bashPath) bashProfiles.push(entry);
