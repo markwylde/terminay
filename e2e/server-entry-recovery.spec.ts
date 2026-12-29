@@ -1,6 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/browser-workspace';
+import {
+	advanceRendererClock,
+	holdRendererClock,
+	releaseRendererClock,
+} from './support/renderer-clock';
 import { reviewImage } from './support/review-images';
 
 const recoveryHeading = 'Terminay couldn’t load';
@@ -72,33 +77,121 @@ for (const outcome of ['loads', 'fails'] as const) {
 			else await route.abort('failed');
 		});
 
+		await holdRendererClock(page);
 		const progress = page.getByRole('status');
 		try {
 			await page.goto(url, { waitUntil: 'commit', timeout: 15_000 });
 			await expect(
 				page.getByRole('progressbar', { name: 'Loading Terminay' }),
 			).toBeVisible();
+			await advanceRendererClock(page, 9_999);
 			await expect(progress).toBeEmpty();
-			await expect(progress).toHaveText(progressMessage, { timeout: 13_000 });
+			await advanceRendererClock(page, 1);
+			await expect(progress).toHaveText(progressMessage);
 			await expect(page.getByRole('button', { name: 'Reload' })).toBeHidden();
 			if (outcome === 'loads')
 				await reviewImage(page, testInfo, 'slow-entry-progress');
 		} finally {
 			releaseEntry.resolve();
+			await releaseRendererClock(page);
+		}
+
+		await expectEntryOutcome(page, outcome);
+	});
+}
+
+const lateMarkupCases = [
+	[
+		'slow entry progress appears when the status markup arrives after the deadline',
+		'fails',
+	],
+	['late startup progress clears when the entry loads', 'loads'],
+	[
+		'an early entry failure keeps late startup progress empty',
+		'fails before markup',
+	],
+] as const;
+
+for (const [name, outcome] of lateMarkupCases) {
+	// @covers connections-and-client-hosts: Startup failure recovery
+	test(name, async ({ browserWorkspace, page }) => {
+		const { url, entry } = await prepareStartup(page, browserWorkspace);
+		const gate = new URL('./hold-entry-markup.js', url).href;
+		const releaseMarkup = Promise.withResolvers<void>();
+		const releaseEntry = Promise.withResolvers<void>();
+		await page.route(url, async (route) => {
+			const response = await route.fetch();
+			const html = await response.text();
+			await route.fulfill({
+				response,
+				body: html.replace(
+					'<body>',
+					`<body><span data-testid="before-entry-markup"></span><script src="${gate}"></script>`,
+				),
+			});
+		});
+		await page.route(gate, async (route) => {
+			await releaseMarkup.promise;
+			await route.fulfill({ contentType: 'text/javascript', body: '' });
+		});
+		await page.route(entry, async (route) => {
+			await releaseEntry.promise;
+			if (outcome === 'loads') {
+				// This case exercises the native module load event. The normal
+				// document above also verifies that the workspace connects.
+				await route.fulfill({
+					contentType: 'text/javascript',
+					body: 'export {};',
+				});
+			} else {
+				await route.abort('failed');
+			}
+		});
+
+		await holdRendererClock(page);
+		const progress = page.getByRole('status');
+		try {
+			await page.goto(url, { waitUntil: 'commit' });
+			// The observer has run. The parser is held before the loading markup.
+			await expect(page.getByTestId('before-entry-markup')).toBeAttached();
+			await expect(progress).toHaveCount(0);
+			await advanceRendererClock(page, 10_000);
+			if (outcome === 'fails before markup') {
+				// Dispatch the module's load error while the parser is still held.
+				await page
+					.locator('#terminay-entry-observer ~ script[type="module"][src]')
+					.dispatchEvent('error');
+			}
+			releaseMarkup.resolve();
+			if (outcome === 'fails before markup') await expect(progress).toBeEmpty();
+			else await expect(progress).toHaveText(progressMessage);
+		} finally {
+			releaseMarkup.resolve();
+			releaseEntry.resolve();
+			await releaseRendererClock(page);
 		}
 
 		if (outcome === 'loads') {
-			await expect(page.locator('.project-tabbar')).toBeVisible({
-				timeout: 15_000,
-			});
+			await expect(progress).toBeEmpty();
+			await expect(page.getByRole('button', { name: 'Reload' })).toBeHidden();
 		} else {
-			await expect(
-				page.getByRole('alert').getByRole('heading', { name: recoveryHeading }),
-			).toBeVisible();
-			await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible();
+			await expectEntryOutcome(page, 'fails');
 		}
-		await expect(page.getByText(progressMessage)).toBeHidden();
 	});
+}
+
+async function expectEntryOutcome(page: Page, outcome: 'loads' | 'fails') {
+	if (outcome === 'loads') {
+		await expect(page.locator('.project-tabbar')).toBeVisible({
+			timeout: 15_000,
+		});
+	} else {
+		await expect(
+			page.getByRole('alert').getByRole('heading', { name: recoveryHeading }),
+		).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible();
+	}
+	await expect(page.getByText(progressMessage)).toBeHidden();
 }
 
 test.describe('phone entry recovery', () => {
