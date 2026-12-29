@@ -22,6 +22,9 @@ test('Electron before-quit delegates authority teardown through the graceful gat
   assert.doesNotMatch(quitHandler, /deadlineMs:/u)
   assert.match(quitHandler, /error instanceof GracefulQuitDeadlineError/u)
   assert.match(quitHandler, /onDeadline: \(\) =>\s*abandonDesktopShutdown\(\{ endTerminals: endTerminalsOnQuit, mcpHost \}\)/u)
+  assert.match(quitHandler, /appUpdater\.finishQuit\(\(\) => app\.quit\(\)\)/u)
+  assert.match(main, /app\.on\('will-quit', \(\) => appUpdater\?\.notifyWillQuit\(\)\)/u)
+  assert.match(main, /nativeMacUpdater: process\.platform === 'darwin' \? nativeAutoUpdater : undefined/u)
 })
 
 test('a quit closes auxiliary windows before it marks Desktop quitting or shuts down (#1037)', async () => {

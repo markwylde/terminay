@@ -1,4 +1,5 @@
 import { win32 } from 'node:path';
+import type { AutoUpdater } from 'electron';
 import type { AppUpdater as ElectronAppUpdater } from 'electron-updater';
 import type {
 	AppChannelLatest,
@@ -37,6 +38,7 @@ const CHANNEL_NAMES: Readonly<Record<AppUpdateChannel, string>> =
 export const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 /** A forced check (the hourly timer, a retry after failure) still waits this long between network checks. */
 const MIN_RECHECK_MS = 10 * 60 * 1000;
+export const UPDATE_QUIT_DEADLINE_MS = 5_000;
 const MAX_RELEASE_NOTE_BYTES = 64 * 1024;
 const MAX_RELEASE_NOTES = 50;
 
@@ -83,6 +85,8 @@ export interface AppUpdaterOptions {
 	isWritable: (path: string) => boolean;
 	channel: AppUpdateChannel;
 	loadUpdater: () => Promise<UpdaterLike>;
+	/** On macOS, the ZIP still needs native preparation before it can install. */
+	nativeMacUpdater?: Pick<AutoUpdater, 'on'> | undefined;
 	fetch: FetchLike;
 	now?: () => number;
 	log?: (message: string, error?: unknown) => void;
@@ -131,6 +135,8 @@ export interface AppUpdater {
 	 * restart to update was requested, and otherwise (or on failure) calls `quit`.
 	 */
 	finishQuit(quit: () => void): void;
+	/** Electron has accepted the final quit. */
+	notifyWillQuit(): void;
 }
 
 // ---------------------------------------------------------------------------
@@ -436,6 +442,14 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 	let inFlight: Promise<AppUpdateStatus> | null = null;
 	let updaterPromise: Promise<UpdaterLike> | null = null;
 	let notesPromise: Promise<void> | null = null;
+	let preparingMacUpdate: {
+		version: string;
+		source: UpdateSource;
+		info: UpdateInfoLike;
+	} | null = null;
+	let deferredChannelCheck = false;
+	let settleUpdateQuit: ((failure?: { error: unknown }) => void) | null = null;
+	let callingInstaller = false;
 
 	function status(): AppUpdateStatus {
 		// While a newer release downloads over a waiting one, name the newer.
@@ -514,12 +528,102 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 			});
 	}
 
+	function markUpdateReady(
+		version: string,
+		source: UpdateSource,
+		info: UpdateInfoLike,
+	): void {
+		downloadedVersion = version;
+		latestVersion = version;
+		offeredSource = source;
+		downloadPercent = 100;
+		failure = null;
+		state = 'ready';
+		loadNotes(version, source, info);
+		const restart = installingLatest === version;
+		if (restart) {
+			installingLatest = null;
+			restartRequested = true;
+		}
+		options.onStatusChanged?.();
+		if (restart) options.onRestartRequested?.();
+	}
+
+	function resumeChannelCheck(): void {
+		if (!deferredChannelCheck) return;
+		deferredChannelCheck = false;
+		void (async () => {
+			if (inFlight) await inFlight.catch(() => {});
+			await check({ force: true });
+		})();
+	}
+
+	function updateFailed(error: unknown): void {
+		if (settleUpdateQuit !== null) {
+			// BaseUpdater reports install errors inside quitAndInstall. A later
+			// wrapper error may belong to an unrelated background download.
+			if (callingInstaller) settleUpdateQuit({ error });
+			return;
+		}
+		log('[updater] update failed', error);
+		failure = errorMessage(error);
+		installingLatest = null;
+		if (preparingMacUpdate !== null) {
+			// Squirrel refused the ZIP. A wrapper error may follow for the same
+			// failure, so remove the candidate from both update states.
+			preparingMacUpdate = null;
+			downloadedVersion = null;
+			latestVersion = null;
+			offeredSource = null;
+			restartRequested = false;
+			notesVersion = null;
+			releaseNotes = null;
+			releaseNotesError = null;
+		}
+		if (downloadedVersion !== null) {
+			// A feed or download failure leaves the waiting update installable.
+			state = 'ready';
+			latestVersion = downloadedVersion;
+			downloadPercent = 100;
+		} else {
+			downloadPercent = null;
+			// A newer release whose download failed can still link its release page.
+			state = latestVersion !== null ? 'available' : 'error';
+		}
+		options.onStatusChanged?.();
+		resumeChannelCheck();
+	}
+
+	function quitAfterFailedUpdate(quit: () => void, error: unknown): void {
+		log('[updater] restart to update failed', error);
+		try {
+			quit();
+		} catch (quitError) {
+			log('[updater] fallback quit failed', quitError);
+		}
+	}
+
 	async function getUpdater(): Promise<UpdaterLike> {
 		if (!updaterPromise) {
 			updaterPromise = options.loadUpdater().then((updater) => {
+				const nativeMacUpdater = options.nativeMacUpdater;
 				updater.autoDownload = true;
 				updater.autoInstallOnAppQuit = true;
 				updater.fullChangelog = false;
+				nativeMacUpdater?.on('update-downloaded', () => {
+					const prepared = preparingMacUpdate;
+					if (prepared === null) return;
+					preparingMacUpdate = null;
+					markUpdateReady(prepared.version, prepared.source, prepared.info);
+					resumeChannelCheck();
+				});
+				nativeMacUpdater?.on('error', (error) => {
+					settleUpdateQuit?.({ error });
+				});
+				nativeMacUpdater?.on('update-not-available', () => {
+					if (preparingMacUpdate !== null)
+						updateFailed(new Error('macOS could not prepare the downloaded update.'));
+				});
 				updater.on('checking-for-update', () => {
 					// A downloaded update stays ready while the feed is re-read.
 					if (state !== 'downloading' && downloadedVersion === null)
@@ -555,40 +659,22 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 				updater.on('update-downloaded', (info: UpdateInfoLike) => {
 					const version = versionString(info.version);
 					if (!version) return;
-					downloadedVersion = version;
-					latestVersion = version;
-					offeredSource = checkSource;
-					downloadPercent = 100;
-					failure = null;
-					state = 'ready';
-					loadNotes(version, checkSource, info);
-					if (installingLatest === version) {
-						// The user confirmed this build: go straight to it.
-						installingLatest = null;
-						restartRequested = true;
-						options.onStatusChanged?.();
-						options.onRestartRequested?.();
+					if (nativeMacUpdater === undefined) {
+						markUpdateReady(version, checkSource, info);
 						return;
 					}
-					options.onStatusChanged?.();
-				});
-				updater.on('error', (error: unknown) => {
-					log('[updater] update failed', error);
-					failure = errorMessage(error);
-					installingLatest = null;
-					if (downloadedVersion !== null) {
-						// The update already waiting is still the one to install.
-						state = 'ready';
-						latestVersion = downloadedVersion;
-						downloadPercent = 100;
-					} else {
-						downloadPercent = null;
-						// A newer release we could not install in place is still worth
-						// surfacing: fall back to linking its release page.
-						state = latestVersion !== null ? 'available' : 'error';
+					// The wrapper is about to serve the ZIP to Squirrel. Only its
+					// native completion event can make this payload installable.
+					preparingMacUpdate = { version, source: checkSource, info };
+					latestVersion = version;
+					downloadPercent = 100;
+					if (downloadedVersion !== version) {
+						downloadedVersion = null;
+						state = 'downloading';
 					}
 					options.onStatusChanged?.();
 				});
+				updater.on('error', updateFailed);
 				return updater;
 			});
 		}
@@ -747,6 +833,8 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 	async function runInstallLatest(
 		expectedVersion: string,
 	): Promise<AppUpdateStatus> {
+		if (preparingMacUpdate !== null)
+			throw new Error('macOS is preparing an update. Try again when it finishes.');
 		const updater = await getUpdater();
 		const selected = await selectSource();
 		noteChannelLatest(selected.version, selected.source);
@@ -809,6 +897,9 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 		manual?: boolean;
 	}): Promise<AppUpdateStatus> {
 		if (inFlight) return inFlight;
+		// The native result has no version we can match to a concurrent check.
+		if (preparingMacUpdate !== null || restartRequested || settleUpdateQuit !== null)
+			return Promise.resolve(status());
 		const elapsed = now() - lastCheckStartedAt;
 		const due =
 			checkOptions?.manual === true ||
@@ -844,6 +935,10 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 			}
 			if (inFlight) await inFlight.catch(() => {});
 			lastCheckStartedAt = Number.NEGATIVE_INFINITY;
+			if (preparingMacUpdate !== null) {
+				deferredChannelCheck = true;
+				return status();
+			}
 			return check({ force: true });
 		},
 		requestRestartToUpdate() {
@@ -863,12 +958,40 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 				return;
 			}
 			restartRequested = false;
-			void updaterPromise
-				.then((updater) => updater.quitAndInstall(false, true))
-				.catch((error) => {
-					log('[updater] restart to update failed', error);
-					quit();
-				});
+			void updaterPromise.then(
+				(updater) => {
+					const deadline = setTimeout(() => {
+						settle({ error: new Error('The updater did not quit Terminay.') });
+					}, UPDATE_QUIT_DEADLINE_MS);
+					deadline.unref?.();
+
+					function settle(result?: { error: unknown }): void {
+						if (settleUpdateQuit !== settle) return;
+						settleUpdateQuit = null;
+						clearTimeout(deadline);
+						if (result === undefined) return;
+						updater.autoInstallOnAppQuit = false;
+						quitAfterFailedUpdate(quit, result.error);
+					}
+
+					settleUpdateQuit = settle;
+					// BaseUpdater can retry installation from its ordinary quit
+					// handler. This quit already has one explicit install attempt.
+					if (options.platform !== 'darwin') updater.autoInstallOnAppQuit = false;
+					callingInstaller = true;
+					try {
+						updater.quitAndInstall(false, true);
+					} catch (error) {
+						settle({ error });
+					} finally {
+						callingInstaller = false;
+					}
+				},
+				(error) => quitAfterFailedUpdate(quit, error),
+			);
+		},
+		notifyWillQuit() {
+			settleUpdateQuit?.();
 		},
 	};
 }

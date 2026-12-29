@@ -49,6 +49,7 @@ import {
 } from '@terminay/protocol';
 import {
 	app,
+	autoUpdater as nativeAutoUpdater,
 	BrowserWindow,
 	clipboard,
 	contentTracing,
@@ -3317,6 +3318,7 @@ function getAppUpdater(): AppUpdater {
 				const { default: electronUpdater } = await import('electron-updater');
 				return electronUpdater.autoUpdater;
 			},
+			nativeMacUpdater: process.platform === 'darwin' ? nativeAutoUpdater : undefined,
 			fetch: (url, init) => fetch(url, { ...init, redirect: 'follow' }),
 			log: (message, error) => console.warn(message, error ?? ''),
 			onStatusChanged: () => broadcastAppUpdateStatusChanged(),
@@ -6912,6 +6914,8 @@ const handleBeforeQuit = createGracefulQuitHandler({
 		console.error('[shutdown] graceful cleanup failed', error);
 	},
 });
+
+app.on('will-quit', () => appUpdater?.notifyWillQuit());
 
 app.on('before-quit', (event) => {
 	const runningTerminalCount = getRunningTerminalCount();
