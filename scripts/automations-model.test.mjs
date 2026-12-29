@@ -204,7 +204,7 @@ test('a time of day is read on the 24-hour clock, with or without its colon', ()
 
 // @covers automations: Schedule trigger
 test('a time that is not one is refused only while the schedule asks for it', () => {
-	const form = { ...emptyAutomationForm(), timeText: '25:00' };
+	const form = { ...emptyAutomationForm(), name: 'Morning report', timeText: '25:00' };
 	const refused = {
 		ok: false,
 		error: 'Write the time as hours and minutes, such as 09:00.',
@@ -217,14 +217,14 @@ test('a time that is not one is refused only while the schedule asks for it', ()
 	assert.equal(formToDraft({ ...form, triggerKind: 'event' }).ok, true);
 	assert.equal(formToDraft({ ...form, cron: '0 * * * *' }).ok, true);
 	// A valid time is already in the schedule; only a refused one is an edit.
-	const untouched = formContent(emptyAutomationForm());
+	const untouched = formContent({ ...form, timeText: undefined });
 	assert.equal(formContent({ ...form, timeText: '9:00' }), untouched);
 	assert.notEqual(formContent(form), untouched);
 });
 
 // @covers automations: Schedule trigger
 test('an incomplete minute draft is refused only while editing an interval', () => {
-	const original = { ...emptyAutomationForm(), cron: '* * * * *' };
+	const original = { ...emptyAutomationForm(), name: 'Minute interval', cron: '* * * * *' };
 	const draft = { ...original, minuteIntervalText: '' };
 	const refused = {
 		ok: false,
@@ -416,7 +416,19 @@ test('a saved automation becomes a form and back into the same draft', () => {
 	assert.equal(copy.name, 'Nightly copy');
 });
 
-test('the form refuses only what it cannot express; the server judges the rest', () => {
+// @covers automations: The editor's Save always answers
+test('a blank automation name is refused on Name before other fields', () => {
+	const form = { ...emptyAutomationForm(), command: 'echo report' };
+	const refusal = { ok: false, field: 'name', error: 'Enter a name for this automation.' };
+	assert.deepEqual(formToDraft(form), refusal);
+	assert.deepEqual(formToDraft({ ...form, name: '  ', timeText: '25:00' }), refusal);
+	const corrected = formToDraft({ ...form, name: '  Daily report  ' });
+	assert.equal(corrected.ok, true);
+	assert.equal(corrected.draft.name, '  Daily report  ');
+	assert.equal(corrected.draft.action.command, 'echo report');
+});
+
+test('the server judges unsupported trigger and action combinations', () => {
 	const form = { ...emptyAutomationForm(), name: 'x', command: 'true' };
 	assert.equal(formToDraft({ ...form, maxDurationMinutes: 'soon' }).ok, false);
 	assert.equal(formToDraft({ ...form, cooldownSeconds: '-1' }).ok, false);

@@ -1,9 +1,8 @@
 /**
  * Create or edit one automation.
  *
- * The form is the editor's; the definition is the server's. Saving sends a
- * draft and the server validates the trigger and action together, so the
- * reason a save is refused is always the server's own, shown beside the form.
+ * The editor checks its fields before sending a draft. The server validates
+ * the complete definition, including the trigger and action together.
  */
 
 import {
@@ -33,7 +32,7 @@ import {
 	Section,
 	SwitchRow,
 } from '@terminay/design-system';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
 	ACTION_LABELS,
 	AUTOMATION_EVENT_LABELS,
@@ -92,6 +91,7 @@ export type AutomationEditorProps = Readonly<{
 
 /** The form's own refusals, each on the field it names. */
 const FIELD_ATTRIBUTE: Readonly<Record<DraftField, string>> = {
+	name: 'name',
 	minuteInterval: 'minute-interval',
 	time: 'time',
 	maxDuration: 'max-duration',
@@ -215,6 +215,20 @@ export function AutomationEditor({
 	const [timeLeft, setTimeLeft] = useState(false);
 	const { macros, profiles } = useServerCatalogues(applicationClient);
 	const root = useRef<HTMLElement>(null);
+	useLayoutEffect(() => {
+		if (wrong === undefined) return;
+		const field = root.current?.querySelector<HTMLElement>(
+			`[data-terminay-automation-field="${FIELD_ATTRIBUTE[wrong.field]}"]`,
+		);
+		if (!field) return;
+		if (wrong.field === 'name') {
+			// The label, input and message all need room inside the scrollable form.
+			(field.closest('.tds-field') ?? field).scrollIntoView({ block: 'center' });
+			field.focus({ preventScroll: true });
+		} else {
+			field.focus();
+		}
+	}, [wrong]);
 	// Save stays on screen while the form scrolls, so the notice is brought to it.
 	useEffect(() => {
 		if (changed !== undefined)
@@ -317,13 +331,6 @@ export function AutomationEditor({
 			setError(undefined);
 			setWrong({ field: result.field, message: result.error });
 			if (result.field === 'time') setTimeLeft(true);
-			window.requestAnimationFrame(() =>
-				root.current
-					?.querySelector<HTMLElement>(
-						`[data-terminay-automation-field="${FIELD_ATTRIBUTE[result.field]}"]`,
-					)
-					?.focus(),
-			);
 			return;
 		}
 		setSaving(true);
@@ -400,6 +407,7 @@ export function AutomationEditor({
 						<Field
 							label="Name"
 							value={form.name}
+							error={errorFor('name')}
 							placeholder="Fix conflicted pull requests"
 							onChange={(name) => update({ name })}
 							data={{ 'data-terminay-automation-field': 'name' }}
