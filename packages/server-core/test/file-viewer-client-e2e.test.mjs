@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, lstat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, lstat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -62,6 +62,80 @@ function mergeOperationRecords(...records) {
     commands: { ...merged.commands, ...record.commands },
   }), { queries: {}, commands: {} });
 }
+
+// @covers file-explorer-and-folder-tabs: Bounded directory catalog, search, and size traversal
+// @covers file-explorer-and-folder-tabs: Bounded recursive Markdown task aggregation
+test("backslashes in on-disk names do not break file catalog operations", { skip: process.platform === "win32" }, async (t) => {
+  const projectRoot = await mkdtemp(join(tmpdir(), "terminay-backslash-names-"));
+  t.after(() => rm(projectRoot, { recursive: true, force: true }));
+  const units = join(projectRoot, "units");
+  const unsupportedFolder = String.raw`notes\draft`;
+  const unsupportedFile = String.raw`dev-disk-by\x2duuid.swap`;
+  const unsupportedMarkdown = String.raw`a\tasks.md`;
+  const unsupportedLink = String.raw`link\to-visible.md`;
+  const taskMarkdown = "- [ ] visible task\n";
+  await mkdir(join(units, unsupportedFolder), { recursive: true });
+  await writeFile(join(projectRoot, "readme.md"), "# Project\n");
+  await writeFile(join(units, unsupportedFile), "swap");
+  await writeFile(join(units, unsupportedMarkdown), "- [ ] skipped file task\n");
+  await writeFile(join(units, unsupportedFolder, "readme.md"), "- [ ] skipped task\n");
+  await writeFile(join(units, "visible.md"), taskMarkdown);
+  await writeFile(join(units, "z.txt"), "z");
+  await symlink("visible.md", join(units, unsupportedLink));
+  const storage = createFilesystemStorage();
+  const catalog = new FileCatalog(new CanonicalProjectPathResolver(projectRoot, storage), storage);
+
+  await t.test("folder listing paginates addressable siblings", async () => {
+    const first = await catalog.list("units", { limit: 1 });
+    assert.deepEqual(first.entries.map((entry) => entry.relativePath), ["units/visible.md"]);
+    assert.equal(first.total, 2);
+    assert.equal(first.nextOffset, 1);
+    assert.equal(first.truncated, true);
+
+    const second = await catalog.list("units", { limit: 1, offset: first.nextOffset });
+    assert.deepEqual(second.entries.map((entry) => entry.relativePath), ["units/z.txt"]);
+    assert.equal(second.total, 2);
+    assert.equal(second.truncated, false);
+  });
+  await t.test("project search still finds the root readme", async () => {
+    const page = await catalog.search(".", "readme");
+    assert.deepEqual(page.results.map((entry) => entry.relativePath), ["readme.md"]);
+    assert.equal(page.truncated, false);
+
+    const siblings = await catalog.search("units", "visible");
+    assert.deepEqual(siblings.results.map((entry) => entry.relativePath), ["units/visible.md"]);
+  });
+  await t.test("folder size counts the addressable file bytes", async () => {
+    const size = await catalog.size("units");
+    assert.equal(size.bytes, Buffer.byteLength(taskMarkdown) + 1);
+    assert.equal(size.truncated, false);
+  });
+  await t.test("task aggregation reads the addressable Markdown file", async () => {
+    const result = await catalog.aggregateMarkdownTasks("units");
+    assert.deepEqual(result.files.map((file) => file.relativePath), ["units/visible.md"]);
+    assert.deepEqual(result.tasks.map((task) => task.label), ["visible task"]);
+    assert.equal(result.truncated, false);
+  });
+  await t.test("traversal budgets count skipped entries", async () => {
+    const options = { maxEntries: 4 };
+    const [search, size, tasks] = await Promise.all([
+      catalog.search("units", "visible", options),
+      catalog.size("units", options),
+      catalog.aggregateMarkdownTasks("units", options),
+    ]);
+    assert.equal(search.truncated, true);
+    assert.equal(size.truncated, true);
+    assert.equal(tasks.truncated, true);
+  });
+  await t.test("a direct request for an omitted path is rejected", async () => {
+    const path = `units/${unsupportedFolder}`;
+    const invalid = { code: "invalid_path" };
+    await assert.rejects(catalog.list(path), invalid);
+    await assert.rejects(catalog.search(path, "readme"), invalid);
+    await assert.rejects(catalog.size(path), invalid);
+    await assert.rejects(catalog.aggregateMarkdownTasks(path), invalid);
+  });
+});
 
 // @covers file-viewer: Server-owned file authority
 // @covers file-explorer-and-folder-tabs: A directory listing shows every item up to its limit

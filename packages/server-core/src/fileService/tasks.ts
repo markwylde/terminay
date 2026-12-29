@@ -1,4 +1,5 @@
 import type { FileCatalogStorage, FileDirectoryEntry } from './catalog.js';
+import { addressableEntryName } from './directoryEntry.js';
 import {
 	DEFAULT_IGNORED_DIRECTORIES,
 	isIgnoredPath,
@@ -212,7 +213,8 @@ export async function aggregateMarkdownTasks(
 				stopTraversal = true;
 				break;
 			}
-			const name = validEntryName(raw.name);
+			const name = addressableEntryName(raw.name);
+			if (name === undefined) continue;
 			const relativePath =
 				current.relativePath.length === 0
 					? name
@@ -678,23 +680,7 @@ function normalizeRelative(value: string): string {
 		);
 	return parts.join('/');
 }
-function validEntryName(name: string): string {
-	if (
-		typeof name !== 'string' ||
-		name.length === 0 ||
-		name.length > 4096 ||
-		name.includes('\0') ||
-		name.includes('/') ||
-		name.includes('\\') ||
-		name === '.' ||
-		name === '..'
-	)
-		throw new FileServiceError(
-			'invalid_path',
-			'directory entry name is invalid',
-		);
-	return name;
-}
+
 function indentWidth(indent: string): number {
 	let width = 0;
 	for (const character of indent) width += character === '\t' ? 2 : 1;

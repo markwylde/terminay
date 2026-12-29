@@ -1,3 +1,4 @@
+import { addressableEntryName } from './directoryEntry.js';
 import {
 	DEFAULT_IGNORED_DIRECTORIES,
 	isIgnoredDirectoryName,
@@ -278,7 +279,8 @@ export class FileCatalog {
 		const entries: FileCatalogEntry[] = [];
 		for (const raw of rawEntries) {
 			throwIfAborted(options.signal);
-			const name = validEntryName(raw.name);
+			const name = addressableEntryName(raw.name);
+			if (name === undefined) continue;
 			const relativePath = root.length === 0 ? name : `${root}/${name}`;
 			if (!options.includeIgnored && this.isIgnored(name, relativePath, []))
 				continue;
@@ -372,7 +374,8 @@ export class FileCatalog {
 					truncated = true;
 					break;
 				}
-				const name = validEntryName(raw.name);
+				const name = addressableEntryName(raw.name);
+				if (name === undefined) continue;
 				if (isIgnoredDirectoryName(name, ignored)) continue;
 				const relativePath =
 					current.relativePath.length === 0
@@ -476,7 +479,8 @@ export class FileCatalog {
 					truncated = true;
 					break;
 				}
-				const name = validEntryName(raw.name);
+				const name = addressableEntryName(raw.name);
+				if (name === undefined) continue;
 				if (
 					isIgnoredDirectoryName(name, ignored) ||
 					raw.isSymbolicLink === true
@@ -1211,24 +1215,6 @@ function normalizeRelative(value: string): string {
 			{ requested: value },
 		);
 	return parts.join('/');
-}
-
-function validEntryName(name: string): string {
-	if (
-		typeof name !== 'string' ||
-		name.length === 0 ||
-		name.length > 4096 ||
-		name.includes('\0') ||
-		name.includes('/') ||
-		name.includes('\\') ||
-		name === '.' ||
-		name === '..'
-	)
-		throw new FileServiceError(
-			'invalid_path',
-			'directory entry name is invalid',
-		);
-	return name;
 }
 
 /** Never let a platform-specific read error escape the file-service boundary.
