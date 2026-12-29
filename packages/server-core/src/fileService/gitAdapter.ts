@@ -115,14 +115,11 @@ export class ServerFileGitAdapter {
 		if (!(await stat(canonicalPath)).isFile())
 			throw new FileServiceError('not_file', 'file diff target is not a file');
 		const relativePath = relative(scope.root, canonicalPath);
+		const target = { projectId, path: relativePath };
 		const result = await this.options.git.diff(
-			{
-				projectId,
-				path: relativePath,
-				...(scope.worktreeId === undefined
-					? {}
-					: { worktreeId: scope.worktreeId }),
-			},
+			scope.worktreeId === undefined
+				? target
+				: { ...target, worktreeId: scope.worktreeId, pathBase: 'worktree' },
 			request.context.signal,
 		);
 		this.options.onDiffResult?.({
