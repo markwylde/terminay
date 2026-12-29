@@ -11,7 +11,11 @@ import {
 	WebSocketByteTransport,
 } from '@terminay/client-core';
 import { WebSocket } from 'ws';
-import { standaloneStartArgs, startStandaloneServer } from './fixtures/standalone-server.mjs';
+import {
+	removeRootAfter,
+	standaloneStartArgs,
+	startStandaloneServer,
+} from './fixtures/standalone-server.mjs';
 import { withoutServerDesktop } from './fixtures/without-server-desktop.mjs';
 
 // A restored project's files stay reachable after the server restarts: the
@@ -195,6 +199,52 @@ test('a restored project whose root is gone stays refused until repaired, withou
 	} finally {
 		await stopServer(server);
 		await rm(root, { recursive: true, force: true });
+	}
+});
+
+// @covers file-viewer: Performant text engine behaviour
+test('indexed text queries follow a standalone project root change', {
+	timeout: 90000,
+}, async (t) => {
+	const root = await mkdtemp(join(tmpdir(), 'terminay-text-root-update-'));
+	removeRootAfter(t, root);
+	const previousRoot = join(root, 'previous');
+	const currentRoot = join(root, 'current');
+	await mkdir(join(root, 'default'));
+	await mkdir(previousRoot);
+	await mkdir(currentRoot);
+	await writeFile(join(previousRoot, 'shared.txt'), 'old root\n'.repeat(120_000));
+	await writeFile(join(previousRoot, 'old.txt'), 'old only\n');
+	await writeFile(join(currentRoot, 'shared.txt'), 'new root\nsecond line\n');
+	await writeFile(join(currentRoot, 'new.txt'), 'new only\n');
+
+	const server = await startServer(t, root);
+	const { facade, files } = server;
+	const projectId = 'project-text-root-update';
+	try {
+		await createProject(facade, projectId, previousRoot);
+		const first = await files.getServerTextMetadata('shared.txt', projectId);
+		const next = await files.getServerTextMetadata('shared.txt', projectId);
+		assert.equal(first.isComplete, false);
+		assert.ok(next.indexedByteLength > first.indexedByteLength);
+		const previous = await files.readServerTextLines('shared.txt', 0, 1, projectId);
+		assert.equal(previous.lines[0].text, 'old root');
+
+		await facade.command('project.root.update', { projectId, root: currentRoot });
+
+		const metadata = await files.getServerTextMetadata('shared.txt', projectId);
+		assert.equal(metadata.lineCount, 3);
+		assert.equal(metadata.isComplete, true);
+		const current = await files.readServerTextLines('shared.txt', 0, 2, projectId);
+		assert.deepEqual(current.lines.map((line) => line.text), ['new root', 'second line']);
+		const newFile = await files.readServerTextLines('new.txt', 0, 1, projectId);
+		assert.equal(newFile.lines[0].text, 'new only');
+		await assert.rejects(
+			files.getServerTextMetadata('old.txt', projectId),
+			(error) => error.cause?.code === 'not_found',
+		);
+	} finally {
+		await stopServer(server);
 	}
 });
 
