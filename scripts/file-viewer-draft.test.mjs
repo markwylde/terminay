@@ -66,6 +66,21 @@ test('preserves the original revision while converting text drafts to byte edits
   assert.equal(draft.isDirty(), false)
 })
 
+// @covers file-viewer: HEX mode
+test('a BOM changed in HEX stays changed through a text edit', () => {
+  const draft = createFileDraftBuffer({ text: '' })
+  draft.replaceText('hello', true)
+  assert.equal(draft.getBase64(), Buffer.from('\uFEFFhello').toString('base64'))
+  draft.setByte(2, 0xbe)
+
+  assert.deepEqual(draft.getTextContent(), { text: '\uFEFEhello', byteOrderMark: false })
+  draft.setText('hello')
+  assert.equal(draft.isDirty(), true)
+  assert.deepEqual(draft.getPayload(), { kind: 'text', text: 'hello' })
+  draft.markSaved(draft.getPayload())
+  assert.equal(draft.isDirty(), false)
+})
+
 // @covers file-viewer: Edits made while a save is in flight are kept
 test('a save marks only what it wrote as saved and keeps text typed since', () => {
   const draft = createFileDraftBuffer({ text: 'original\n' })

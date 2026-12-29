@@ -1,4 +1,5 @@
 import { FileViewerClient, type FileObservationClient } from '@terminay/client-core'
+import type { JsonValue } from '@terminay/protocol'
 import type {
   FileInfo,
   FileRangeRequest,
@@ -125,27 +126,34 @@ export function createServerFileGateway(options: Readonly<{
       return { endLine: lineCount, lineEndOffset: range.offset + bytes.byteLength, lineStartOffset: range.offset, startLine: 0, text }
     },
     async saveFile(path: string, payload: FileSavePayload, base?: FileSaveBase): Promise<FileInfo> {
-      if (payload.kind !== 'text') throw new Error('Server-backed binary saves are not available yet.')
-      const draft = withByteOrderMark(payload.text, payload.byteOrderMark)
-      let session = await options.client.openFile(relative(path), options.projectId)
+      const draft = payload.kind === 'text'
+        ? withByteOrderMark(payload.text, payload.byteOrderMark)
+        : base64ToBytes(payload.base64)
+      const openCleanSession = async () => {
+        const opened = await options.client.openFile(relative(path), options.projectId)
+        if (opened.metadata.dirty) {
+          throw new Error('Another window has unsaved changes to this file. Save or discard them there, then try again.')
+        }
+        return opened
+      }
+      let session = await openCleanSession()
       let edited: Awaited<ReturnType<typeof options.client.editSession>>
       try {
-        edited = await options.client.editSession(session.sessionId, draft)
+        edited = await options.client.editSession(session.sessionId, draft, session.metadata.draftRevision)
       } catch (error) {
         // A clean session can be evicted between its open and this edit
         // (ADR-0205): open the file once more.
         if (!isFileSessionGone(error)) throw error
-        session = await options.client.openFile(relative(path), options.projectId)
-        edited = await options.client.editSession(session.sessionId, draft)
+        session = await openCleanSession()
+        edited = await options.client.editSession(session.sessionId, draft, session.metadata.draftRevision)
       }
-      throwIfRefused(edited)
-      // The panel keeps the draft and sends it whole with the next save, so the
-      // shared server session drops a draft it could not save, refused or
-      // failed: a draft left there could never be evicted (ADR-0205).
-      const dropDraft = () => options.client.reloadSession(session.sessionId).catch(() => undefined)
+      const expectedDraftRevision = editedDraftRevision(edited)
+      // The panel retains its draft. Drop only our server draft on failure,
+      // so it can be evicted and a peer's newer draft stays intact (ADR-0205).
+      const dropDraft = () => options.client.reloadSession(session.sessionId, { expectedDraftRevision }).catch(() => undefined)
       let saved: Awaited<ReturnType<typeof options.client.saveSession>>
       try {
-        saved = await options.client.saveSession(session.sessionId, undefined, undefined, base)
+        saved = await options.client.saveSession(session.sessionId, undefined, expectedDraftRevision, base)
       } catch (error) {
         await dropDraft()
         throw error
@@ -275,11 +283,23 @@ function isRefused(result: unknown): boolean {
   return typeof result === 'object' && result !== null && (result as { ok?: unknown }).ok === false
 }
 
+function editedDraftRevision(result: JsonValue): number {
+  throwIfRefused(result)
+  const state = result && typeof result === 'object' && !Array.isArray(result) && result.ok === true ? result.value : null
+  if (state && typeof state === 'object' && !Array.isArray(state) && typeof state.draftRevision === 'number' && Number.isSafeInteger(state.draftRevision) && state.draftRevision >= 0) {
+    return state.draftRevision
+  }
+  throw new Error('The file session returned an invalid draft revision.')
+}
+
 function throwIfRefused(result: unknown): void {
   if (!isRefused(result)) return
   const error = (result as { error?: { code?: unknown; message?: unknown; details?: { reason?: unknown } } }).error
   const message = typeof error?.message === 'string' ? error.message : 'The server refused the save.'
-  // A disk the server could not check is a failure to report, not a change.
-  if (error?.code === 'save_precondition' && error.details?.reason !== 'disk_unchecked') throw new FileSaveConflictError(message)
+  const reason = error?.details?.reason
+  if (error?.code === 'revision_conflict' || reason === 'draft_revision') {
+    throw new Error('The file draft changed in another window. Your edits are still here. Try saving again.')
+  }
+  if (error?.code === 'save_precondition' && reason !== 'disk_unchecked') throw new FileSaveConflictError(message)
   throw new Error(message)
 }

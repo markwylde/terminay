@@ -65,6 +65,25 @@ function holdOn(storage, method, suffix) {
   return { reached, release: () => release() };
 }
 
+// @covers file-viewer: Authoritative draft revisions
+test("save cleanup cannot discard an edit made during its disk check", async () => {
+  const project = projectWithFiles(1);
+  const path = `${project.root}/file-0.txt`;
+  const session = new FileSession(path, project.context.storage);
+  const first = session.applyDraft(encode("original draft"));
+  assert.equal(first.ok, true);
+  const stat = holdOn(project.context.storage, "stat", "file-0.txt");
+  const cleanup = session.reload({ confirm: true, expectedDraftRevision: first.value.draftRevision });
+  await stat.reached;
+  assert.equal(session.applyDraft(encode("newer draft")).ok, true);
+  stat.release();
+
+  const result = await cleanup;
+  assert.equal(result.ok, false);
+  assert.equal(result.error.code, "revision_conflict");
+  assert.equal(text((await session.readRange(0, 11)).bytes), "newer draft");
+});
+
 // @covers file-viewer: Idle file sessions do not limit saves
 test("a full table evicts the least recently used clean session and keeps every draft", async () => {
   const project = projectWithFiles(5);

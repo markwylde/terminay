@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { expect, test } from './support/browser-workspace'
 import { activateDockTab, fileExplorerItem, openFileExplorer, selectFileView, setMonacoValue, setProjectRoot } from './support/ui'
 
@@ -176,7 +178,7 @@ test('yaml and yml files are highlighted in preview and text modes', async ({ cr
 })
 
 // @covers file-viewer: HEX mode
-test('binary files fall back to hex when preview is unavailable', async ({ createWorkspace, mainWindow }) => {
+test('binary files fall back to HEX and save edited bytes', async ({ createWorkspace, mainWindow }) => {
   const workspace = await createWorkspace({
     name: 'file-viewer-binary',
     seed: {
@@ -192,6 +194,46 @@ test('binary files fall back to hex when preview is unavailable', async ({ creat
   await fileExplorerItem(mainWindow, 'payload.bin').dblclick()
   await expect(mainWindow.locator('.file-hex-viewer')).toBeVisible()
   await expect(mainWindow.locator('.file-hex-viewer__header')).toContainText('Offset')
+  const byte = mainWindow.getByLabel('Byte 00000001')
+  await expect(byte).toHaveValue('41')
+  await byte.fill('FE')
+  await expect(mainWindow.locator('.file-panel')).toHaveAttribute('data-dirty', 'true')
+  await activateDockTab(mainWindow, 'payload.bin')
+  await mainWindow.keyboard.press('ControlOrMeta+s')
+  await expect.poll(() => readFile(join(workspace.rootDir, 'payload.bin'))).toEqual(Buffer.from([0x00, 0xfe, 0xff, 0x42]))
+  await expect(mainWindow.locator('.file-panel')).toHaveAttribute('data-dirty', 'false')
+})
+
+// @covers file-viewer: HEX mode
+test('HEX uses byte offsets that include the text file BOM', async ({ createWorkspace, mainWindow }) => {
+  const workspace = await createWorkspace({
+    name: 'file-viewer-hex-bom',
+    seed: { files: { 'bom.txt': '\uFEFFhello\n' } },
+  })
+
+  await setProjectRoot(mainWindow, workspace.rootDir)
+  await openFileExplorer(mainWindow)
+  await fileExplorerItem(mainWindow, 'bom.txt').dblclick()
+  await expect(mainWindow.locator('.monaco-editor')).toBeVisible()
+  await expect.poll(() => getActiveMonacoText(mainWindow)).toBe('hello\n')
+  await selectFileView(mainWindow, 'HEX')
+  await expect(mainWindow.getByLabel('Byte 00000000')).toHaveValue('EF')
+  const byte = mainWindow.getByLabel('Byte 00000003')
+  await expect(byte).toHaveValue('68')
+  await byte.fill('48')
+  await activateDockTab(mainWindow, 'bom.txt')
+  await mainWindow.keyboard.press('ControlOrMeta+s')
+  await expect.poll(() => workspace.readText('bom.txt')).toBe('\uFEFFHello\n')
+  await expect(mainWindow.locator('.file-panel')).toHaveAttribute('data-dirty', 'false')
+
+  await mainWindow.getByLabel('Byte 00000002').fill('BE')
+  await mainWindow.getByRole('tab', { name: 'Text', exact: true }).click()
+  await expect.poll(() => getActiveMonacoText(mainWindow)).toBe('\uFEFEHello\n')
+  await setMonacoValue(mainWindow, 'Hello\n')
+  await expect(mainWindow.locator('.file-panel')).toHaveAttribute('data-dirty', 'true')
+  await mainWindow.keyboard.press('ControlOrMeta+s')
+  await expect.poll(() => workspace.readText('bom.txt')).toBe('Hello\n')
+  await expect(mainWindow.locator('.file-panel')).toHaveAttribute('data-dirty', 'false')
 })
 
 test('unknown extensions with text content open in Text and keep HEX in the More views menu', async ({

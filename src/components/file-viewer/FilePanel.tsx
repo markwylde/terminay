@@ -911,7 +911,8 @@ function CanonicalFilePanel(
 			const currentText = currentTextGetterRef.current?.();
 			// Only the draft: writing the panel's text prop here could put this
 			// text back into an editor the user is still typing in.
-			if (currentText !== undefined) draftBufferRef.current.setText(currentText);
+			if (currentText !== undefined && currentText !== draftBufferRef.current.getText())
+				draftBufferRef.current.setText(currentText);
 		}
 		const draftPayload = draftBufferRef.current.getPayload();
 		const payload =
@@ -1370,6 +1371,7 @@ function CanonicalFilePanel(
 			draftBaseRef.current = fileSaveBase(currentInfo) ?? null;
 		draftBufferRef.current.replaceText(
 			textByteOrderMarkRef.current ? original.text : originalText,
+			textByteOrderMarkRef.current,
 		);
 		draftBufferRef.current.setText(projectedText);
 		setDraftText(projectedText);
@@ -1606,7 +1608,9 @@ function CanonicalFilePanel(
 				}
 				textByteOrderMarkRef.current = content.byteOrderMark;
 				setDraftText(content.text);
-				draftBufferRef.current.replaceText(content.text);
+				draftBufferRef.current.replaceText(content.text, content.byteOrderMark);
+				if (modeRef.current === 'hex' && fileInfo.size <= LARGE_FILE_THRESHOLD_BYTES)
+					setHexDraftBase64(draftBufferRef.current.getBase64());
 				draftBaseRef.current = fileSaveBase(fileInfo) ?? null;
 				markContentLoaded();
 			} else {
@@ -1654,9 +1658,9 @@ function CanonicalFilePanel(
 			return;
 		}
 
-		const nextText = draftBufferRef.current.getText();
-		setDraftText(nextText);
-		draftBufferRef.current.setText(nextText);
+		const content = draftBufferRef.current.getTextContent();
+		textByteOrderMarkRef.current = content.byteOrderMark;
+		setDraftText(content.text);
 	}, [fileInfo, hexDraftBase64, mode]);
 
 	useEffect(() => {
@@ -1809,9 +1813,9 @@ function CanonicalFilePanel(
 			nextInfo &&
 			nextInfo.size <= LARGE_FILE_THRESHOLD_BYTES
 		) {
-			const nextText = draftBufferRef.current.getText();
-			setDraftText(nextText);
-			draftBufferRef.current.setText(nextText);
+			const content = draftBufferRef.current.getTextContent();
+			textByteOrderMarkRef.current = content.byteOrderMark;
+			setDraftText(content.text);
 		}
 		setMode(nextMode);
 		sessionStoreRef.current?.setMode(nextMode);
@@ -2034,7 +2038,9 @@ function CanonicalFilePanel(
 								textByteOrderMarkRef.current = content.byteOrderMark;
 								setDraftText(content.text);
 								// The discarded draft must not read as unsaved.
-								draftBufferRef.current.replaceText(content.text);
+								draftBufferRef.current.replaceText(content.text, content.byteOrderMark);
+								if (modeRef.current === 'hex' && shownInfo.size <= LARGE_FILE_THRESHOLD_BYTES)
+									setHexDraftBase64(draftBufferRef.current.getBase64());
 								draftBaseRef.current = fileSaveBase(shownInfo) ?? null;
 								// Already read: the content load need not read it again.
 								ownSaveFileInfoRef.current = shownInfo;
