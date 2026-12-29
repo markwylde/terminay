@@ -1,6 +1,7 @@
 import {
 	assertJsonValue,
 	BOT_EVENTS,
+	BOT_REASONING_EFFORTS,
 	BOTS_CAPABILITY,
 	type BotAgent,
 	type BotDraft,
@@ -17,6 +18,7 @@ import {
 	type BotTriggerFiring,
 	type BotUpcomingCursor,
 	type BotUpcomingPage,
+	isBotReasoningEffort,
 	type JsonValue,
 	BOT_OPERATIONS as op,
 } from '@terminay/protocol';
@@ -52,11 +54,18 @@ function validModels(
 		typeof models.available === 'boolean' &&
 		Array.isArray(models.value) &&
 		models.value.length <= 64 &&
-		models.value.every(
-			(model) =>
-				typeof record(model).id === 'string' &&
-				typeof record(model).displayName === 'string',
-		)
+		models.value.every((model) => {
+			const entry = record(model);
+			const levels = entry.reasoningEfforts;
+			return (
+				typeof entry.id === 'string' &&
+				typeof entry.displayName === 'string' &&
+				(levels === undefined ||
+					(Array.isArray(levels) &&
+						levels.length <= BOT_REASONING_EFFORTS.length &&
+						levels.every(isBotReasoningEffort)))
+			);
+		})
 	);
 }
 function profile(value: unknown): BotProfile {

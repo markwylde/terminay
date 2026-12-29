@@ -34,6 +34,7 @@ A bot SHALL have:
 - a description of at most 200 characters;
 - instructions of at most 32 KiB of UTF-8;
 - one agent and one model;
+- a reasoning level when offered by the selected model, or Default;
 - a sign-in (see bot-environment);
 - an approval mode;
 - an **Investigate failures** setting, on unless the user turns it off (see bot-failure-follow-up);
@@ -266,7 +267,7 @@ A bot's settings SHALL be shown in a bot settings tab of their own (see Bot sett
 
 ### Requirement: Chatting with a bot
 
-Each bot SHALL have one durable shared message log independent of executions. Every user post SHALL start a fresh provider execution, including when another execution is active. Only explicit bot-runtime chat posts SHALL appear as replies; provider output, thoughts, tools and plans SHALL remain execution diagnostics. The bot SHALL start its container on demand. The complete bounded communication and coordination contract is specified by `bot-message-log`.
+Each bot SHALL have one durable shared message log independent of executions. Every user post SHALL start a fresh provider execution, including when another execution is active. Only explicit bot-runtime chat posts SHALL appear as replies; provider messages, tools and plans SHALL remain execution diagnostics. Native private reasoning follows the bot CLI runtime privacy contract. The bot SHALL start its container on demand. The complete bounded communication and coordination contract is specified by `bot-message-log`.
 
 #### Scenario: A correction arrives during work
 
@@ -1709,14 +1710,14 @@ The CPUs, Memory and Processes limits SHALL have no Save button. A changed limit
 A bot's settings SHALL be divided between two Configure tabs:
 
 - **Profile**: who the bot is and how it behaves. It SHALL hold an Identity card (name, avatar, description, instructions), a Behaviour card (Investigate failures, Remember rules), and Delete. It SHALL have no Save button.
-- **Agent**: how the bot's agent runs. It SHALL hold an Agent card (agent, model, approval mode), the Sign-in card (see bot-environment), and an Access card (Terminay MCP access, Other bots). While the bot signs in with a Custom Provider, the model setting SHALL be in the Sign-in card instead of the Agent card.
+- **Agent**: how the bot's agent runs. It SHALL hold an Agent card (agent, model, reasoning for native model catalogs, approval mode), the Sign-in card (see bot-environment), and an Access card (Terminay MCP access, Other bots). While the bot signs in with a Custom Provider, the model setting SHALL be in the Sign-in card instead of the Agent card.
 
 No setting SHALL appear on both tabs. In the list of Configure's places, Agent SHALL name the bot's agent and model, or say that no model is chosen.
 
 #### Scenario: Agent settings are not on Profile
 
 - **WHEN** a user opens a bot's Profile
-- **THEN** it shows Identity, Behaviour and Delete, and no Save button and no agent, model, approval mode, sign-in, Terminay MCP access or Other bots setting
+- **THEN** it shows Identity, Behaviour and Delete, and no Save button and no agent, model, reasoning, approval mode, sign-in, Terminay MCP access or Other bots setting
 
 #### Scenario: Agent tab holds the agent's settings
 
@@ -1741,7 +1742,7 @@ No setting SHALL appear on both tabs. In the list of Configure's places, Agent S
 #### Scenario: Model with a Custom Provider
 
 - **WHEN** a user opens the Agent tab of a bot that signs in with a Custom Provider
-- **THEN** the model setting is in the Sign-in card and the Agent card shows no model setting
+- **THEN** the model setting is in the Sign-in card and the Agent card shows neither Model nor Reasoning
 
 ### Requirement: Bot chat follows content zoom
 
@@ -3032,3 +3033,39 @@ Saving an existing memory or the memory index SHALL NOT discard text typed while
 
 - **WHEN** the user then saves again and that save answers
 - **THEN** the whole text is written and nothing is left unsaved
+
+### Requirement: A bot's reasoning level follows its model
+
+The Agent tab SHALL put a shared Reasoning choice below Model. For an explicitly selected native model with verified reasoning levels, the choice SHALL offer Default and only the levels the native driver reports and accepts for that model. Default SHALL leave effort to the native agent. An unavailable native choice SHALL explain why it cannot be used. If a model catalog confirms a saved level is no longer offered, Reasoning SHALL show that saved level and offer Default and any other verified levels so the user can clear it. Loading or failing to read the catalog SHALL preserve the saved label and explain the read state. A Custom Provider or agent without a native model catalog SHALL offer no Reasoning choice.
+
+Reasoning SHALL save on selection and apply to new work executions. A work execution SHALL use its snapshotted selection. A change of agent, model or sign-in catalog source SHALL reset Reasoning to Default. The server SHALL refuse a Reasoning edit if its expected agent, model or sign-in has changed or the requested level cannot be verified for the saved configuration. The control SHALL show its saved value and the reason.
+
+#### Scenario: Choose an advertised level
+
+- **WHEN** a bot's selected Codex model lists Low, Medium and High and the user chooses High
+- **THEN** the choice shows only Default, Low, Medium and High, and shows High on reopening the Agent tab
+
+#### Scenario: Choose another model
+
+- **WHEN** a bot with High selected changes to a model that also offers High
+- **THEN** the new model starts on Default
+
+#### Scenario: Model capability is unavailable
+
+- **WHEN** a native model exposes no verified levels or the bot's model is Default
+- **THEN** the Reasoning setting explains what is unavailable and offers no effort values
+
+#### Scenario: A client sends an unsupported value
+
+- **WHEN** a client asks for a level that its model does not advertise
+- **THEN** the server refuses the save and keeps the saved choice
+
+#### Scenario: A catalog drops a bot's saved level
+
+- **WHEN** a catalog read confirms a bot's model no longer lists any reasoning levels and the bot has High saved
+- **THEN** Reasoning shows High with the reason and offers Default to clear it
+
+#### Scenario: The model changed before a reasoning reset
+
+- **WHEN** a stale Agent tab tries to reset Reasoning after another device changes the bot's model
+- **THEN** the server refuses the stale edit and preserves the newer model

@@ -889,3 +889,63 @@ test('work launches leave built-in web search and fetch enabled; only a remember
 		['--tools', ''],
 	);
 });
+
+// @covers bot-cli-runtime: Communication and coordination remain independent of CLI output
+for (const driver of ['claude-code-cli', 'codex-cli'])
+	test(`${driver} keeps private reasoning frames out of diagnostics`, async () => {
+		const f = fixture('autonomous', driver);
+		const updates = [];
+		f.client.on('update', (update) => updates.push(update));
+		const { turn } = await start(f);
+		if (driver === 'claude-code-cli') {
+			f.receive({
+				type: 'stream_event',
+				event: {
+					type: 'content_block_delta',
+					delta: {
+						type: 'thinking_delta',
+						thinking: 'synthetic-private-marker',
+					},
+				},
+			});
+			f.receive({
+				type: 'assistant',
+				message: { content: [{ type: 'text', text: 'Normal message' }] },
+			});
+			f.receive(success);
+		} else {
+			f.receive({
+				type: 'item.completed',
+				item: { type: 'reasoning', text: 'synthetic-private-marker' },
+			});
+			f.receive({
+				type: 'item.completed',
+				item: { type: 'agent_message', text: 'Normal message' },
+			});
+			f.receive({ type: 'turn.completed' });
+		}
+		f.process.emit('close', 0);
+		await turn;
+		assert.ok(
+			updates.some((update) => update.content?.text === 'Normal message'),
+		);
+		assert.ok(
+			!updates.some((update) => update.sessionUpdate === 'agent_thought_chunk'),
+		);
+		assert.ok(!JSON.stringify(updates).includes('synthetic-private-marker'));
+	});
+
+// @covers bot-cli-runtime: Native work launches apply supported reasoning levels
+test('work launches apply only a driver-supported explicit reasoning level', () => {
+	const claude = (model, effort, pinned = {}, purpose = 'work') =>
+		nativeArguments('claude-code-cli', model, 'ask', [], false, [], purpose, pinned, effort);
+	const codex = (model, effort) =>
+		nativeArguments('codex-cli', model, 'autonomous', [], false, [], 'work', {}, effort);
+	assert.deepEqual(claude('sonnet', 'xhigh').slice(-2), ['--effort', 'xhigh']);
+	assert.ok(codex('gpt', 'high').includes('model_reasoning_effort="high"'));
+	assert.equal(codex('gpt').some((arg) => arg.startsWith('model_reasoning_effort=')), false);
+	assert.equal(claude('sonnet', 'ultra').includes('--effort'), false);
+	assert.equal(claude('sonnet', 'high', { provider: 'https://api.example' }).includes('--effort'), false);
+	assert.equal(claude('sonnet', 'high', {}, 'remember').includes('--effort'), false);
+	assert.equal(claude(null, 'high').includes('--effort'), false);
+});

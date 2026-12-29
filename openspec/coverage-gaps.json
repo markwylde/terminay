@@ -33,7 +33,6 @@
 	],
 	"bot-cli-runtime": [
 		"Native CLI executions are host-owned and bot-scoped",
-		"Communication and coordination remain independent of CLI output",
 		"Credentials stay with their owning bot",
 		"The approval mode is set by Terminay"
 	],

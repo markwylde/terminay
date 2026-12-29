@@ -3,10 +3,12 @@
 import { randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { StringDecoder } from 'node:string_decoder';
-import type {
-	BotApprovalMode,
-	BotPermission,
-	JsonValue,
+import {
+	type BotApprovalMode,
+	type BotPermission,
+	type BotReasoningEffort,
+	isBotReasoningEffort,
+	type JsonValue,
 } from '@terminay/protocol';
 import {
 	type BotAgentStream,
@@ -17,6 +19,21 @@ import { customCodexArguments } from './customProvider.js';
 import { BotError, object } from './store.js';
 
 export type BotNativeDriver = 'codex-cli' | 'claude-code-cli';
+
+export function acceptsNativeEffort(
+	driver: BotNativeDriver,
+	level: unknown,
+): level is BotReasoningEffort {
+	return (
+		isBotReasoningEffort(level) &&
+		(driver === 'codex-cli' ||
+			level === 'low' ||
+			level === 'medium' ||
+			level === 'high' ||
+			level === 'xhigh' ||
+			level === 'max')
+	);
+}
 /** Variables a server receives from the agent process rather than its config. */
 function isForwarded(name: string): boolean {
 	return (
@@ -130,8 +147,17 @@ export function nativeArguments(
 	images: readonly string[] = [],
 	purpose: BotNativePurpose = 'work',
 	pinned: BotNativePinned = {},
+	reasoningEffort?: BotReasoningEffort,
 ): string[] {
 	const remember = purpose === 'remember';
+	const effort =
+		!remember &&
+		!pinned.provider &&
+		model &&
+		model !== 'default' &&
+		acceptsNativeEffort(driver, reasoningEffort)
+			? reasoningEffort
+			: undefined;
 	if (remember && !canDisableAllTools(driver))
 		throw new BotError('unavailable', BOT_REMEMBER_UNAVAILABLE_REASON);
 	// A remember execution gets no MCP server at all, whatever it is handed.
@@ -192,6 +218,7 @@ export function nativeArguments(
 			// Every built-in tool off: the pass can only answer (ADR-0152).
 			...(remember ? ['--tools', ''] : []),
 			...(model ? ['--model', model] : []),
+			...(effort ? ['--effort', effort] : []),
 		];
 	if (mode !== 'autonomous')
 		throw new BotError(
@@ -202,13 +229,13 @@ export function nativeArguments(
 		? customCodexArguments(pinned.provider)
 		: token
 			? [
-				'-c',
-				'model_providers.openai.env_key="CODEX_API_KEY"',
-				'-c',
-				'model_providers.openai.requires_openai_auth=false',
-				'-c',
-				'cli_auth_credentials_store="ephemeral"',
-			]
+					'-c',
+					'model_providers.openai.env_key="CODEX_API_KEY"',
+					'-c',
+					'model_providers.openai.requires_openai_auth=false',
+					'-c',
+					'cli_auth_credentials_store="ephemeral"',
+				]
 			: [];
 	for (const [name, value] of Object.entries(mcp)) {
 		if (!/^[a-zA-Z0-9_-]+$/.test(name))
@@ -238,6 +265,9 @@ export function nativeArguments(
 		'--dangerously-bypass-approvals-and-sandbox',
 		...(model ? ['--model', model] : []),
 		...config,
+		...(effort
+			? ['-c', `model_reasoning_effort=${JSON.stringify(effort)}`]
+			: []),
 		...images.flatMap((path) => ['--image', path]),
 		'-',
 	];
@@ -349,7 +379,6 @@ export class BotNativeClient extends EventEmitter {
 	private readonly stderr = new StringDecoder('utf8');
 	private readonly runner;
 	private readonly message;
-	private readonly thought;
 	private buffer = '';
 	private active = false;
 	private expired = false;
@@ -415,7 +444,6 @@ export class BotNativeClient extends EventEmitter {
 		super();
 		this.runner = credential.stream();
 		this.message = credential.stream();
-		this.thought = credential.stream();
 		process.stdout.on('data', (chunk: Buffer) =>
 			this.receive(this.stdout.write(chunk)),
 		);
@@ -619,45 +647,23 @@ export class BotNativeClient extends EventEmitter {
 		}
 		if (Buffer.byteLength(this.buffer) > NATIVE_FRAME_LIMIT) this.fail();
 	}
-	private text(value: string, thought = false): void {
-		const safe = (thought ? this.thought : this.message).push(value);
-		if (safe)
+	private emitMessage(text: string): void {
+		if (text)
 			this.emit('update', {
-				sessionUpdate: thought ? 'agent_thought_chunk' : 'agent_message_chunk',
-				content: { type: 'text', text: safe },
+				sessionUpdate: 'agent_message_chunk',
+				content: { type: 'text', text },
 			});
 	}
-	/**
-	 * Mid-session: the held-back end of the agent's text goes in now, before
-	 * whatever comes next (a tool call, a prompt, the next turn). The
-	 * redactors stay open.
-	 */
-	private releaseText(): void {
-		for (const [redactor, type] of [
-			[this.message, 'agent_message_chunk'],
-			[this.thought, 'agent_thought_chunk'],
-		] as const) {
-			const text = redactor.flush?.();
-			if (text)
-				this.emit('update', {
-					sessionUpdate: type,
-					content: { type: 'text', text },
-				});
-		}
+	private text(value: string): void {
+		this.emitMessage(this.message.push(value));
 	}
-	/** At process close: the last of the text, and the redactors close. */
+	/** End a known message before a tool call, prompt or next turn. */
+	private releaseText(): void {
+		this.emitMessage(this.message.flush?.() ?? '');
+	}
+	/** At process close the redactor releases the last of the text. */
 	private flushText(): void {
-		for (const [redactor, type] of [
-			[this.message, 'agent_message_chunk'],
-			[this.thought, 'agent_thought_chunk'],
-		] as const) {
-			const text = redactor.finish();
-			if (text)
-				this.emit('update', {
-					sessionUpdate: type,
-					content: { type: 'text', text },
-				});
-		}
+		this.emitMessage(this.message.finish());
 	}
 	private update(value: Record<string, unknown>): void {
 		// A tool call ends the text before it, so that text's held-back end
@@ -744,11 +750,17 @@ export class BotNativeClient extends EventEmitter {
 				const event = object(e.event);
 				if (event.type === 'content_block_delta') {
 					const delta = object(event.delta);
+					// Structured private thinking and signatures never become diagnostics.
+					if (
+						delta.type === 'thinking_delta' ||
+						delta.type === 'signature_delta' ||
+						typeof delta.thinking === 'string'
+					)
+						return;
 					if (typeof delta.text === 'string') {
 						this.textDelta = true;
 						this.text(delta.text);
-					} else if (typeof delta.thinking === 'string')
-						this.text(delta.thinking, true);
+					}
 				}
 			} else if (
 				e.type === 'system' &&
@@ -952,12 +964,6 @@ export class BotNativeClient extends EventEmitter {
 							};
 						}),
 					});
-				else if (
-					item.type === 'reasoning' &&
-					done &&
-					typeof item.text === 'string'
-				)
-					this.text(item.text, true);
 				else if (item.type !== 'agent_message' && item.type !== 'reasoning')
 					this.update({
 						sessionUpdate:

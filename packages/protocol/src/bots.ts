@@ -73,6 +73,11 @@ export type BotSignIn =
 	  }
 	| { readonly kind: 'custom'; readonly baseUrl: string }
 	| { readonly kind: 'none' };
+export function botSignInIdentity(signIn: BotSignIn): string {
+	if (signIn.kind === 'token') return `token:${signIn.environmentVariable}`;
+	if (signIn.kind === 'custom') return `custom:${signIn.baseUrl}`;
+	return signIn.kind;
+}
 export const BOT_CUSTOM_PROVIDER_URL_LIMIT = 2048;
 /**
  * The address of a Custom Provider as it is stored and compared: `http` or
@@ -82,7 +87,10 @@ export const BOT_CUSTOM_PROVIDER_URL_LIMIT = 2048;
 export function botCustomProviderUrl(value: unknown): string | null {
 	if (typeof value !== 'string') return null;
 	const text = value.trim();
-	if (!/^https?:\/\//i.test(text) || text.length > BOT_CUSTOM_PROVIDER_URL_LIMIT)
+	if (
+		!/^https?:\/\//i.test(text) ||
+		text.length > BOT_CUSTOM_PROVIDER_URL_LIMIT
+	)
 		return null;
 	let url: URL;
 	try {
@@ -102,6 +110,25 @@ export const BOT_OTHER_BOTS: readonly BotOtherBots[] = Object.freeze([
 	'read',
 	'post',
 ]);
+export const BOT_REASONING_EFFORTS = [
+	'none',
+	'minimal',
+	'low',
+	'medium',
+	'high',
+	'xhigh',
+	'max',
+	'ultra',
+	'persistent',
+] as const;
+export type BotReasoningEffort = (typeof BOT_REASONING_EFFORTS)[number];
+
+export function isBotReasoningEffort(
+	value: unknown,
+): value is BotReasoningEffort {
+	return BOT_REASONING_EFFORTS.some((effort) => effort === value);
+}
+
 export type BotAvatarStyle = 'critter' | 'character';
 export interface BotProfile {
 	readonly enabled?: boolean;
@@ -115,7 +142,11 @@ export interface BotProfile {
 	readonly instructions: string;
 	readonly agentId: string;
 	readonly modelId: string | null;
+	/** Missing and null both read as the agent's default. */
+	readonly reasoningEffort?: BotReasoningEffort | null;
 	readonly signIn: BotSignIn;
+	/** Server-owned revision of this bot’s device login. */
+	readonly deviceSignInRevision?: number;
 	/**
 	 * The address of the Custom Provider saved for this bot, whether or not it
 	 * is the sign-in in use. Only the server sets it.
@@ -146,7 +177,19 @@ export interface BotProfile {
 	readonly updatedAt: number;
 }
 export type BotDraft = Pick<BotProfile, 'name' | 'agentId'> &
-	Partial<Omit<BotProfile, 'createdAt' | 'updatedAt'>>;
+	Partial<Omit<BotProfile, 'createdAt' | 'updatedAt' | 'deviceSignInRevision'>> & {
+		/** The configuration a standalone Reasoning edit was made for. */
+		readonly expectedReasoningContext?: string;
+	};
+
+export function botReasoningContext(bot: Pick<BotProfile, 'agentId' | 'modelId' | 'signIn' | 'deviceSignInRevision'>): string {
+	return JSON.stringify([
+		bot.agentId,
+		bot.modelId,
+		botSignInIdentity(bot.signIn),
+		bot.deviceSignInRevision ?? 0,
+	]);
+}
 export type BotSessionState =
 	| 'queued'
 	| 'running'
@@ -279,6 +322,7 @@ export interface BotRememberMarker {
 export interface BotSessionSnapshot {
 	readonly agentId: string;
 	readonly modelId: string | null;
+	readonly reasoningEffort?: BotReasoningEffort | null;
 	readonly signIn: BotSignIn;
 	readonly approvalMode: BotApprovalMode;
 	readonly instructions: string;
@@ -625,6 +669,7 @@ export interface BotAgent {
 		readonly value: readonly {
 			readonly id: string;
 			readonly displayName: string;
+			readonly reasoningEfforts?: readonly BotReasoningEffort[];
 		}[];
 	};
 	/**

@@ -59,7 +59,7 @@ export type BotAgentOption = Readonly<{
 	/** Whether the agent can resume its own sessions. */
 	canLoad: boolean;
 	signInMethods: readonly ('device' | 'token')[];
-	models: readonly Readonly<{ id: string; displayName: string }>[];
+	models: BotAgent['models']['value'];
 	modelsAvailable: boolean;
 	nativeModels?: boolean;
 	status: Readonly<{

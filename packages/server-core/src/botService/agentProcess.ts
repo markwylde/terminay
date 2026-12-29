@@ -115,7 +115,9 @@ export class BotAgentProcess {
 				...o.sessionEnvironment,
 				...providerEnvironment,
 				[CREDENTIAL_VARIABLES]: [
-					...(o.agent.credentialSecrets ?? []).map((s) => s.environmentVariable),
+					...(o.agent.credentialSecrets ?? []).map(
+						(s) => s.environmentVariable,
+					),
 					...(provider === null
 						? []
 						: [customKeyEnvironmentName(o.agent.nativeDriver)]),
@@ -163,6 +165,9 @@ export class BotAgentProcess {
 						? { nativeMemory: o.agent.nativeMemory.directory }
 						: {}),
 				},
+				o.agent.modelSource === 'native-cli' && model === o.snapshot.modelId
+					? (o.snapshot.reasoningEffort ?? undefined)
+					: undefined,
 			);
 			const command = [
 				'terminay-run',
