@@ -55,6 +55,7 @@ import {
 	deleteLabel,
 	fullMessage,
 	fullMessages,
+	isNotFound,
 	messageItem,
 	observedThrough,
 	shownThread,
@@ -164,6 +165,7 @@ export function BotChat({
 		[floor, setFloor] = useState<number>(),
 		[loading, setLoading] = useState(true),
 		[error, setError] = useState<string>(),
+		[eventReadError, setEventReadError] = useState<string>(),
 		[mutating, setMutating] = useState(false),
 		[recovering, setRecovering] = useState<string>();
 	// The open thread's root, and each thread's draft while this tab lives.
@@ -393,20 +395,26 @@ export function BotChat({
 						) {
 							try {
 								const message = await full(event.subjectId);
-								if (!live) continue;
+								if (!live) return;
 								setMessages((current) =>
 									message.threadId || (known && !current.has(message.id))
 										? current
 										: new Map(current).set(message.id, message),
 								);
-							} catch {
-								if (live)
-									setMessages((current) => {
-										if (!current.has(event.subjectId)) return current;
-										const next = new Map(current);
-										next.delete(event.subjectId);
-										return next;
-									});
+							} catch (error) {
+								if (!live) return;
+								// Keep the last row and replay this page on the next read.
+								if (!isNotFound(error)) {
+									setEventReadError(refusalText(error));
+									setLoading(false);
+									return;
+								}
+								setMessages((current) => {
+									if (!current.has(event.subjectId)) return current;
+									const next = new Map(current);
+									next.delete(event.subjectId);
+									return next;
+								});
 							}
 						}
 					}
@@ -415,6 +423,7 @@ export function BotChat({
 				}
 				if (live) {
 					setLoading(false);
+					setEventReadError(undefined);
 				}
 			} catch (cause) {
 				if (live) {
@@ -438,6 +447,7 @@ export function BotChat({
 		const showing = `${server.serverId}/${bot.id}`;
 		// What a read cut off by a dropped connection said no longer holds.
 		setError(undefined);
+		setEventReadError(undefined);
 		if (shownBot.current === showing && cursor.current !== undefined)
 			initialized = true;
 		else {
@@ -1474,17 +1484,18 @@ export function BotChat({
 						onRecover={(m, action) => void recover(m, action)}
 					/>
 				</div>
-				{error && !editing ? (
+				{(error ?? eventReadError) && !editing ? (
 					<div
 						className="bots-note bots-note--error bots-chat-error"
 						role="alert"
 						data-terminay-bot-chat-error="true"
 					>
-						<span>{error}</span>
+						<span>{error ?? eventReadError}</span>
 						<Button
 							kind="quiet"
 							onClick={() => {
 								setError(undefined);
+								setEventReadError(undefined);
 								reload.current();
 							}}
 						>

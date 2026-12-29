@@ -6360,6 +6360,200 @@ test('a reconnect keeps the chat, its open thread, an unsent message and a new m
 	}
 });
 
+// @covers terminay-bots: Bot Chat recovers from failed message event reads
+test('chat keeps a message after its read fails and replays its edit on reconnect', async () => {
+	const page = await open(TAB({ messages: { [BIRD]: [{}, {}, {}] } }));
+	try {
+		const original = page.getByText('Message 2', { exact: true });
+		await original.waitFor();
+		await page.getByText('Message 3', { exact: true }).waitFor();
+		const getEvents = () =>
+			page.evaluate(() =>
+				window.__calls
+					.filter(
+						(c) =>
+							c.op === 'transport.query' &&
+							c.args[0] === 'bots.messages.events',
+					)
+					.map((c) => c.args[1].cursor),
+			);
+		const beforeEdit = await getEvents();
+
+		await page.evaluate((botId) => {
+			window.__failMessageRead = 'm2';
+			window.__botEdits(botId, 'm2', { text: 'Edited message 2' });
+		}, BIRD);
+		await page.waitForFunction(() => window.__failMessageRead === undefined);
+		// Let the rejected request settle and React paint before swapping clients.
+		await page.evaluate(
+			() =>
+				new Promise((resolve) =>
+					requestAnimationFrame(() => requestAnimationFrame(resolve)),
+				),
+		);
+		const visibleAfterFailure = await original.count();
+
+		const beforeReconnect = (await getEvents()).length;
+		await page.evaluate(() => window.__harness.reconnect());
+		await page.waitForFunction(
+			(count) =>
+				window.__calls.filter(
+					(c) =>
+						c.op === 'transport.query' && c.args[0] === 'bots.messages.events',
+				).length > count,
+			beforeReconnect,
+		);
+		assert.deepEqual(
+			{
+				visibleAfterFailure,
+				reconnectCursor: (await getEvents())[beforeReconnect],
+			},
+			{ visibleAfterFailure: 1, reconnectCursor: beforeEdit.at(-1) },
+			'the existing message stays visible and reconnect can replay the failed edit',
+		);
+		await page.getByText('Edited message 2', { exact: true }).waitFor();
+		assert.equal(await original.count(), 0);
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers terminay-bots: Bot Chat recovers from failed message event reads
+test('chat replays a new post whose first read failed', async () => {
+	const page = await open(TAB({ messages: { [BIRD]: [{}] } }));
+	try {
+		await page.getByText('Message 1', { exact: true }).waitFor();
+		await page.evaluate((botId) => {
+			window.__failMessageRead = window.__botPosts(botId, 'A new post');
+		}, BIRD);
+		const post = page.getByText('A new post', { exact: true });
+		await page.getByRole('button', { name: 'Reload messages' }).waitFor();
+		assert.equal(await post.count(), 0);
+		await page.evaluate(() => window.__harness.reconnect());
+		await post.waitFor();
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers terminay-bots: Bot Chat recovers from failed message event reads
+test('chat retries a failed thread summary read on the next notification', async () => {
+	const page = await open(TAB({ messages: { [BIRD]: [{}] } }));
+	try {
+		const root = page.getByText('Message 1', { exact: true });
+		const summary = page.locator('[data-terminay-bot-thread-actions="1"]');
+		await root.waitFor();
+		await page.evaluate((botId) => {
+			window.__failMessageRead = 'm1';
+			window.__botActs(botId, 'm1');
+		}, BIRD);
+		const reload = page.getByRole('button', { name: 'Reload messages' });
+		await reload.waitFor();
+		assert.equal(await root.count(), 1);
+		assert.equal(await summary.count(), 0);
+
+		await page.evaluate(
+			(botId) => window.__botPosts(botId, 'Later post'),
+			BIRD,
+		);
+		await summary.waitFor();
+		await page.getByText('Later post', { exact: true }).waitFor();
+		await reload.waitFor({ state: 'detached' });
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers terminay-bots: Bot Chat recovers from failed message event reads
+test('chat can reload after a message read fails without reconnecting', async () => {
+	const page = await open(TAB({ messages: { [BIRD]: [{}] } }));
+	try {
+		await page.getByText('Message 1', { exact: true }).waitFor();
+		await page.evaluate((botId) => {
+			window.__failMessageRead = 'm1';
+			window.__botEdits(botId, 'm1', { text: 'Edited message' });
+		}, BIRD);
+		const reload = page.getByRole('button', { name: 'Reload messages' });
+		await reload.click();
+		await page.getByText('Edited message', { exact: true }).waitFor();
+		await reload.waitFor({ state: 'detached' });
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers terminay-bots: Bot Chat recovers from failed message event reads
+test('chat drops a confirmed missing message and applies later events', async () => {
+	const page = await open(TAB({ messages: { [BIRD]: [{}, {}] } }));
+	try {
+		const original = page.getByText('Message 2', { exact: true });
+		await original.waitFor();
+		await page.evaluate((botId) => {
+			window.__holdMessageRead = 'm1';
+			window.__botEdits(botId, 'm1', { text: 'Held edit' });
+		}, BIRD);
+		await page.waitForFunction(() => window.__releaseMessageRead !== undefined);
+		await page.evaluate((botId) => {
+			// Queue the edit and later post in the same event page.
+			window.__botEdits(botId, 'm2', { text: 'Edited before deletion' });
+			window.__deleteElsewhere(botId, 'm2', false);
+			window.__botPosts(botId, 'Posted after deletion');
+			window.__releaseMessageRead();
+		}, BIRD);
+		await page.getByText('Posted after deletion', { exact: true }).waitFor();
+		assert.equal(await original.count(), 0);
+	} finally {
+		await page.close();
+	}
+});
+
+for (const outcome of ['resolves', 'rejects']) {
+	// @covers terminay-bots: Bot Chat recovers from failed message event reads
+	test(`chat keeps its reconnect progress when an old message read ${outcome} late`, async () => {
+		const page = await open(TAB({ messages: { [BIRD]: [{}] } }));
+		try {
+			await page.getByText('Message 1', { exact: true }).waitFor();
+			await page.evaluate((botId) => {
+				window.__holdMessageRead = 'm1';
+				window.__botEdits(botId, 'm1', { text: 'Old connection edit' });
+			}, BIRD);
+			await page.waitForFunction(
+				() => window.__releaseMessageRead !== undefined,
+			);
+			await page.evaluate((botId) => {
+				window.__botEdits(botId, 'm1', { text: 'New connection edit' });
+				window.__harness.reconnect();
+			}, BIRD);
+			const updated = page.getByText('New connection edit', { exact: true });
+			await updated.waitFor();
+
+			await page.evaluate(
+				({ botId, fail }) => {
+					window.__releaseMessageRead(fail);
+					// Issue the next notification after the old read has settled.
+					return new Promise((resolve) =>
+						setTimeout(() => resolve(window.__botPosts(botId, 'Next post')), 0),
+					);
+				},
+				{ botId: BIRD, fail: outcome === 'rejects' },
+			);
+			await page.getByText('Next post', { exact: true }).waitFor();
+			const queries = await calls(page, 'transport.query');
+			const events = queries.filter(
+				(c) => c.args[0] === 'bots.messages.events',
+			);
+			assert.equal(events.at(-1).args[1].cursor, '2');
+			assert.equal(await updated.count(), 1);
+			assert.equal(
+				await page.getByRole('button', { name: 'Reload messages' }).count(),
+				0,
+			);
+		} finally {
+			await page.close();
+		}
+	});
+}
+
 test('composing Enter preserves the grown composer and sends nothing', async () => {
 	const page = await open(TAB());
 	try {
