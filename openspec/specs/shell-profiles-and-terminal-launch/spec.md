@@ -177,12 +177,12 @@ executed.
 
 ### Requirement: POSIX discovery and fallback order
 
-On macOS and Linux, Terminay SHALL prefer the server account's configured login
-shell, then a valid absolute `SHELL` value, then executable entries from
-`/etc/shells`. If none is usable, macOS SHALL try zsh, then bash, then sh; Linux
-SHALL try bash, then zsh, then sh. Every candidate MUST exist and be executable.
-Terminay SHALL canonicalize and deduplicate executable paths. The inherited
-Electron or service environment is not by itself proof of the account default.
+Terminay SHALL try the account's configured login shell, an absolute `SHELL`,
+then entries from `/etc/shells`. Each candidate MUST exist and be executable.
+The inherited environment alone does not identify the account default. The
+macOS fallbacks are zsh, bash, then sh. The Linux fallbacks are bash, zsh, then
+sh. Terminay SHALL deduplicate candidates by canonical path and retain the
+first usable spelling for launch.
 
 #### Scenario: No configured login shell is usable
 
@@ -194,7 +194,15 @@ Electron or service environment is not by itself proof of the account default.
 #### Scenario: Duplicate paths collapse
 
 - **WHEN** discovery finds the same executable through different path spellings
-- **THEN** the paths are canonicalized and deduplicated into one candidate
+- **THEN** discovery returns one candidate with the first usable path in
+  discovery order
+
+#### Scenario: Configured login shell selects a mode by name
+
+- **WHEN** the server account's configured login shell is an `rbash` symlink
+  to Bash and a terminal uses System default
+- **THEN** the shell launches using the configured `rbash` path and runs in
+  restricted mode, and the discovered profile is named `rbash`
 
 ### Requirement: Windows discovery and system default order
 
@@ -764,16 +772,24 @@ and MUST NOT send a local executable path as another server's default.
 ### Requirement: Launch targets
 
 A launch target SHALL be one of `system`, resolved from the server account at
-launch time; `executable`, containing a native executable path or a
-platform-valid executable name; or `wsl`, containing a Windows Subsystem for
+launch time, `executable`, containing a native executable path or a
+platform-valid executable name, or `wsl`, containing a Windows Subsystem for
 Linux distribution and optional shell path. The WSL target's fields MUST NOT be
-encoded into one command string.
+encoded into one command string. On POSIX, an executable target configured with
+an absolute path SHALL launch with that path after validation.
 
 #### Scenario: Executable target
 
 - **WHEN** a profile uses an `executable` target
 - **THEN** the server validates that native executable path or platform-valid
   name before spawn
+
+#### Scenario: POSIX executable symlink
+
+- **WHEN** a selected profile has an absolute POSIX executable path that is a
+  symlink
+- **THEN** the server spawns the shell using that path so the alias determines
+  the invocation name
 
 #### Scenario: WSL target stays structured
 
@@ -798,6 +814,13 @@ behaviour.
 - **THEN** an interactive login zsh starts in the project or inherited working
   directory, with the login-file environment available for discovering
   user-installed commands
+
+#### Scenario: macOS default uses a login shell through a symlink
+
+- **WHEN** System default selects a configured macOS shell path that is a
+  symlink to a supported shell
+- **THEN** the server launches the symlink path using the supported shell
+  family's login argument
 
 #### Scenario: Custom profile is not silently upgraded to login
 

@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import test from "node:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   ShellProfileDiscoveryError,
   ShellProfileDiscoveryService,
 } from "../dist/shellProfiles/discovery.js";
-import { readBoundedEtcShells } from "../dist/shellProfiles/nodeHost.js";
+import { createNodeShellDiscoveryHost, readBoundedEtcShells } from "../dist/shellProfiles/nodeHost.js";
 
 function profile(overrides = {}) {
   return {
@@ -47,7 +48,7 @@ function fixtureHost(options) {
 }
 
 // @covers shell-profiles-and-terminal-launch: POSIX discovery and fallback order
-test("POSIX discovery prefers the account shell and canonicalizes and deduplicates candidates", async () => {
+test("POSIX discovery keeps the account shell spelling and deduplicates by canonical path", async () => {
   const fixture = fixtureHost({
     platform: "darwin",
     accountShell: "/usr/local/bin/zsh",
@@ -62,15 +63,56 @@ test("POSIX discovery prefers the account shell and canonicalizes and deduplicat
   });
   const result = await new ShellProfileDiscoveryService(fixture.host).discover();
 
-  assert.equal(result.systemExecutable, "/bin/zsh");
+  assert.equal(result.systemExecutable, "/usr/local/bin/zsh");
   assert.equal(result.systemProfile.id, "system");
   assert.equal(result.systemProfile.availability.available, true);
   assert.deepEqual(result.systemProfile.projectReferences, []);
   assert.equal("environment" in result.systemProfile, false);
-  assert.deepEqual(result.discoveredProfiles.map((entry) => entry.target.executable), ["/bin/zsh", "/bin/bash", "/bin/sh"]);
+  assert.deepEqual(result.discoveredProfiles.map((entry) => entry.target.executable), ["/usr/local/bin/zsh", "/bin/bash", "/bin/sh"]);
   assert.equal(result.discoveredProfiles[0].source, "account");
   assert.equal(new Set(result.discoveredProfiles.map((entry) => entry.id)).size, 3);
   assert.equal(fixture.probes.includes("relative-shell"), false);
+
+  const canonicalFixture = fixtureHost({
+    platform: "darwin",
+    accountShell: "/bin/zsh",
+    executables: [["/bin/zsh", "/bin/zsh"]],
+  });
+  const canonicalResult = await new ShellProfileDiscoveryService(canonicalFixture.host).discover();
+  assert.equal(result.discoveredProfiles[0].id, canonicalResult.discoveredProfiles[0].id);
+});
+
+// @covers shell-profiles-and-terminal-launch: POSIX discovery and fallback order
+test("System default launches a configured rbash symlink in restricted mode and deduplicates Bash aliases", {
+  skip: process.platform === "win32",
+}, async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "terminay-shells-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const rbash = join(directory, "rbash");
+  const bash = "/bin/bash";
+  await symlink(bash, rbash);
+  const host = await createNodeShellDiscoveryHost({ SHELL: bash });
+  const service = new ShellProfileDiscoveryService({
+    ...host,
+    accountShell: rbash,
+    readEtcShells: () => `${rbash}\n${bash}\n`,
+  });
+  const result = await service.discover();
+  const target = await service.resolveTarget(profile({ target: { kind: "system" } }), result);
+  const mode = execFileSync(target.executable, [
+    "--noprofile", "--norc", "-c",
+    "if shopt -q restricted_shell; then printf restricted; else printf unrestricted; fi",
+  ], { cwd: directory, env: {}, encoding: "utf8", timeout: 5_000 });
+
+  assert.equal(mode, "restricted", "System default must launch Bash under the configured rbash name");
+  assert.equal(target.executable, rbash);
+  const bashPath = await realpath(bash);
+  const bashProfiles = [];
+  for (const entry of result.discoveredProfiles) {
+    if (await realpath(entry.target.executable) === bashPath) bashProfiles.push(entry);
+  }
+  assert.deepEqual(bashProfiles.map((entry) => [entry.source, entry.target.executable]), [["account", rbash]]);
+  assert.equal(bashProfiles[0].name, "rbash");
 });
 
 test("Node host bounds /etc/shells before allocating or returning hostile file content", async () => {
@@ -97,9 +139,9 @@ test("Linux ignores a relative inherited SHELL and follows its documented fallba
   });
   const result = await new ShellProfileDiscoveryService(fixture.host).discover();
 
-  assert.equal(result.systemExecutable, "/usr/bin/bash");
+  assert.equal(result.systemExecutable, "/bin/bash");
   assert.equal(fixture.probes.includes("attacker-shell"), false);
-  assert.deepEqual(result.discoveredProfiles.map((entry) => entry.target.executable), ["/usr/bin/bash", "/usr/bin/zsh", "/usr/bin/sh"]);
+  assert.deepEqual(result.discoveredProfiles.map((entry) => entry.target.executable), ["/bin/bash", "/bin/zsh", "/bin/sh"]);
 });
 
 test("an unavailable POSIX host reports System default unavailable without inventing a shell", async () => {
@@ -216,10 +258,19 @@ test("validation and launch share startup-mode support for PowerShell executable
   assert.equal(result.valid, true);
 });
 
-test("launch resolution revalidates executable availability and returns bounded metadata-only errors", async () => {
-  const fixture = fixtureHost({ platform: "darwin", executables: [["/bin/zsh", "/private/canonical/zsh"]] });
+// @covers shell-profiles-and-terminal-launch: Launch targets
+test("launch resolution preserves an absolute POSIX executable after revalidating it", async () => {
+  const fixture = fixtureHost({ platform: "darwin", executables: [["/bin/rbash", "/bin/bash"]] });
   const service = new ShellProfileDiscoveryService(fixture.host);
-  assert.deepEqual(await service.resolveTarget(profile()), { kind: "executable", executable: "/private/canonical/zsh" });
+  const target = { kind: "executable", executable: "/bin/rbash" };
+  for (const startupMode of ["default", "login", "non-login"]) {
+    assert.deepEqual(await service.resolveTarget(profile({ target, startupMode })), target);
+  }
+
+  await assert.rejects(
+    service.resolveTarget(profile({ target: { kind: "executable", executable: "/missing/shell" } })),
+    (error) => error instanceof ShellProfileDiscoveryError && error.code === "target-unavailable",
+  );
 
   await assert.rejects(
     service.resolveTarget(profile({ target: { kind: "executable", executable: "/missing/shell" }, environment: { API_TOKEN: "never-log-this" } })),

@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
-import { basename, isAbsolute } from 'node:path';
+import { basename, isAbsolute, posix } from 'node:path';
 import { isProtectedTerminalEnvironmentName } from './normalize.js';
-import { supportsShellStartupMode } from './startupMode.js';
+import {
+	type ShellStartupModeFamily,
+	shellStartupModeFamily,
+} from './startupMode.js';
 import {
 	MAX_SHELL_PROFILE_ARGS,
 	MAX_SHELL_PROFILE_ENVIRONMENT,
@@ -54,8 +57,9 @@ export interface ShellDiscoveryServiceOptions {
 export interface ShellDiscoveryResult {
 	readonly systemProfile: ShellProfileCatalogueEntry;
 	readonly discoveredProfiles: readonly ShellProfileCatalogueEntry[];
-	/** Canonical executable selected by the documented System default chain. */
+	/** Invocation path selected by the documented System default chain. */
 	readonly systemExecutable: string | null;
+	readonly systemStartupModeFamily: ShellStartupModeFamily | null;
 }
 
 export interface ShellProfileCollectionValidationResult
@@ -174,10 +178,9 @@ export class ShellProfileDiscoveryService {
 		const issues = validateProfileShape(profile);
 		if (isStructurallyRecognizableProfile(profile)) {
 			const typed = profile as ShellProfileDefinition;
-			const executable = executableForStartupValidation(typed, discovery);
 			if (
 				typed.startupMode !== 'default' &&
-				(executable === null || !supportsShellStartupMode(executable))
+				startupModeFamilyForProfile(typed, discovery) === null
 			) {
 				issues.push(
 					issue(
@@ -314,22 +317,36 @@ export class ShellProfileDiscoveryService {
 			);
 		}
 		if (profile.target.kind === 'system') {
-			const executable = await this.resolveSystemExecutable();
+			const {
+				systemExecutable: executable,
+				systemStartupModeFamily: startupModeFamily,
+			} = await this.discover();
 			if (executable === null)
 				throw new ShellProfileDiscoveryError(
 					'target-unavailable',
 					'The System default shell is unavailable on this server.',
 				);
-			return Object.freeze({ kind: 'executable', executable });
+			return Object.freeze({
+				kind: 'executable',
+				executable,
+				...(startupModeFamily === null ? {} : { startupModeFamily }),
+			});
 		}
 		if (profile.target.kind === 'executable') {
-			const executable = await this.probe(profile.target.executable);
-			if (executable === null)
+			const requested = profile.target.executable;
+			const canonical = await this.probe(requested);
+			if (canonical === null)
 				throw new ShellProfileDiscoveryError(
 					'target-unavailable',
 					'The shell profile executable is unavailable on this server.',
 				);
-			return Object.freeze({ kind: 'executable', executable });
+			return Object.freeze({
+				kind: 'executable',
+				executable:
+					this.host.platform !== 'win32' && posix.isAbsolute(requested)
+						? requested
+						: canonical,
+			});
 		}
 
 		const wslExecutable = await this.probe('wsl.exe');
@@ -361,12 +378,12 @@ export class ShellProfileDiscoveryService {
 		// login. As a terminal program it exits at once, so it is no candidate
 		// and discovery falls through to a real shell.
 		if (
-			isAbsoluteSafePath(this.host.accountShell) &&
+			isAbsolutePosixPath(this.host.accountShell) &&
 			!refusesLogin(this.host.accountShell)
 		)
 			addCandidate(candidates, this.host.accountShell, 'account', true);
 		if (
-			isAbsoluteSafePath(this.host.environmentShell) &&
+			isAbsolutePosixPath(this.host.environmentShell) &&
 			!refusesLogin(this.host.environmentShell)
 		)
 			addCandidate(candidates, this.host.environmentShell, 'environment', true);
@@ -467,6 +484,7 @@ export class ShellProfileDiscoveryService {
 		return boundedDiscoveryResult(
 			executableResult.systemProfile,
 			executableResult.systemExecutable,
+			executableResult.systemStartupModeFamily,
 			uniqueProfileNames(discoveredProfiles),
 		);
 	}
@@ -475,6 +493,7 @@ export class ShellProfileDiscoveryService {
 		candidates: readonly Candidate[],
 		systemCandidates: readonly Candidate[] = candidates,
 	): Promise<ShellDiscoveryResult> {
+		const windows = this.host.platform === 'win32';
 		const available: AvailableCandidate[] = [];
 		const byCanonical = new Set<string>();
 		const uniqueCandidates: string[] = [];
@@ -496,38 +515,40 @@ export class ShellProfileDiscoveryService {
 		for (const candidate of candidates) {
 			const canonical = resolvedByCandidate.get(candidate.candidate) ?? null;
 			if (canonical === null) continue;
-			const key = hostPathKey(canonical, this.host.platform === 'win32');
+			const key = hostPathKey(canonical, windows);
 			if (byCanonical.has(key)) continue;
 			byCanonical.add(key);
 			available.push({ ...candidate, canonical });
 		}
 
 		let systemExecutable: string | null = null;
+		let systemStartupModeFamily: ShellStartupModeFamily | null = null;
 		for (const candidate of systemCandidates) {
 			const canonical = resolvedByCandidate.get(candidate.candidate) ?? null;
 			if (canonical !== null) {
-				systemExecutable = canonical;
+				systemExecutable = windows ? canonical : candidate.candidate;
+				systemStartupModeFamily =
+					shellStartupModeFamily(canonical) ??
+					shellStartupModeFamily(systemExecutable);
 				break;
 			}
 		}
 		const systemProfile = systemDefaultProfile(systemExecutable !== null);
-		const profiles = available.map((entry) =>
-			discoveredProfile(
-				{ kind: 'executable', executable: entry.canonical },
-				entry.name ?? displayName(entry.canonical),
+		const profiles = available.map((entry) => {
+			const executable = windows ? entry.canonical : entry.candidate;
+			return discoveredProfile(
+				{ kind: 'executable', executable },
+				entry.name ?? displayName(executable),
 				entry.source,
-			),
-		);
+				entry.canonical,
+			);
+		});
 		return boundedDiscoveryResult(
 			systemProfile,
 			systemExecutable,
+			systemStartupModeFamily,
 			uniqueProfileNames(profiles),
 		);
-	}
-
-	private async resolveSystemExecutable(): Promise<string | null> {
-		const result = await this.discover();
-		return result.systemExecutable;
 	}
 
 	private async probe(candidate: string): Promise<string | null> {
@@ -824,14 +845,17 @@ function rejectUnknownSecretFields(
 	}
 }
 
-function executableForStartupValidation(
+function startupModeFamilyForProfile(
 	profile: ShellProfileDefinition,
 	discovery?: ShellDiscoveryResult,
-): string | null {
-	if (profile.target.kind === 'executable') return profile.target.executable;
+): ShellStartupModeFamily | null {
 	if (profile.target.kind === 'system')
-		return discovery?.systemExecutable ?? null;
-	return profile.target.shellPath ?? null;
+		return discovery?.systemStartupModeFamily ?? null;
+	return shellStartupModeFamily(
+		profile.target.kind === 'executable'
+			? profile.target.executable
+			: (profile.target.shellPath ?? ''),
+	);
 }
 
 function parseEtcShells(value: string | null): readonly string[] {
@@ -850,7 +874,7 @@ function parseEtcShells(value: string | null): readonly string[] {
 	) {
 		const rawLine = lines[index] ?? '';
 		const line = rawLine.trim();
-		if (line.length === 0 || line.startsWith('#') || !isAbsoluteSafePath(line))
+		if (line.length === 0 || line.startsWith('#') || !isAbsolutePosixPath(line))
 			continue;
 		result.push(line);
 		if (result.length >= MAX_ETC_SHELLS_CANDIDATES) break;
@@ -883,9 +907,10 @@ function discoveredProfile(
 	target: ShellProfileDefinition['target'],
 	name: string,
 	source: ShellProfileSource,
+	canonicalExecutable?: string,
 ): ShellProfileCatalogueEntry {
 	return Object.freeze({
-		id: stableDiscoveredId(target),
+		id: stableDiscoveredId(target, canonicalExecutable),
 		name,
 		target: Object.freeze(target),
 		args: Object.freeze([]),
@@ -901,12 +926,15 @@ function discoveredProfile(
 	});
 }
 
-function stableDiscoveredId(target: ShellProfileDefinition['target']): string {
+function stableDiscoveredId(
+	target: ShellProfileDefinition['target'],
+	canonicalExecutable?: string,
+): string {
 	const identity =
 		target.kind === 'wsl'
 			? `wsl\0${target.distribution}\0${target.shellPath ?? ''}`
 			: target.kind === 'executable'
-				? `executable\0${target.executable}`
+				? `executable\0${canonicalExecutable ?? target.executable}`
 				: 'system';
 	return `discovered-${createHash('sha256').update(identity).digest('hex').slice(0, 24)}`;
 }
@@ -986,6 +1014,7 @@ function boundedCandidates(values: readonly string[]): readonly string[] {
 function boundedDiscoveryResult(
 	systemProfile: ShellProfileCatalogueEntry,
 	systemExecutable: string | null,
+	systemStartupModeFamily: ShellStartupModeFamily | null,
 	profiles: readonly ShellProfileCatalogueEntry[],
 ): ShellDiscoveryResult {
 	const discoveredProfiles: ShellProfileCatalogueEntry[] = [];
@@ -995,6 +1024,7 @@ function boundedDiscoveryResult(
 			systemProfile,
 			discoveredProfiles: [...discoveredProfiles, profile],
 			systemExecutable,
+			systemStartupModeFamily,
 		};
 		if (
 			new TextEncoder().encode(JSON.stringify(candidate)).byteLength >
@@ -1007,6 +1037,7 @@ function boundedDiscoveryResult(
 		systemProfile,
 		discoveredProfiles: Object.freeze(discoveredProfiles),
 		systemExecutable,
+		systemStartupModeFamily,
 	});
 }
 
@@ -1024,8 +1055,8 @@ function validDistribution(value: unknown): value is string {
 	);
 }
 
-function isAbsoluteSafePath(value: unknown): value is string {
-	return safeTrimmedText(value, MAX_PATH_LENGTH) && isAbsolute(value);
+function isAbsolutePosixPath(value: unknown): value is string {
+	return safeTrimmedText(value, MAX_PATH_LENGTH) && posix.isAbsolute(value);
 }
 
 function safeText(value: unknown, max: number): value is string {
