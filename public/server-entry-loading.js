@@ -1,13 +1,43 @@
 (() => {
 	// server.html and Vite's generated document put the workspace module after the observer.
 	const entrySelector = '#terminay-entry-observer ~ script[type="module"][src]';
+	let progressObserver;
 	const timer = window.setTimeout(() => {
-		const progress = document.getElementById('terminay-entry-progress');
-		if (progress) progress.textContent = 'Still loading the workspace…';
+		if (publishProgress() || document.readyState !== 'loading') return;
+
+		// The observer runs in the head, before the status element is parsed.
+		progressObserver = new MutationObserver(publishProgress);
+		progressObserver.observe(document.documentElement, {
+			childList: true,
+			subtree: true,
+		});
+		document.addEventListener('readystatechange', finishProgressLookup, {
+			once: true,
+		});
 	}, 10_000);
 
-	window.addEventListener('load', settleEntry, true);
-	window.addEventListener('error', settleEntry, true);
+	// Listen on the document so a script's load event reaches the observer.
+	document.addEventListener('load', settleEntry, true);
+	document.addEventListener('error', settleEntry, true);
+
+	function publishProgress() {
+		const status = document.getElementById('terminay-entry-progress');
+		if (!status) return false;
+
+		stopProgressLookup();
+		status.textContent = 'Still loading the workspace…';
+		return true;
+	}
+
+	function finishProgressLookup() {
+		if (!publishProgress()) stopProgressLookup();
+	}
+
+	function stopProgressLookup() {
+		progressObserver?.disconnect();
+		progressObserver = undefined;
+		document.removeEventListener('readystatechange', finishProgressLookup);
+	}
 
 	function settleEntry(event) {
 		if (
@@ -17,8 +47,9 @@
 			return;
 
 		window.clearTimeout(timer);
-		window.removeEventListener('load', settleEntry, true);
-		window.removeEventListener('error', settleEntry, true);
+		stopProgressLookup();
+		document.removeEventListener('load', settleEntry, true);
+		document.removeEventListener('error', settleEntry, true);
 		const progress = document.getElementById('terminay-entry-progress');
 		if (progress) progress.textContent = '';
 		if (event.type !== 'error') return;
