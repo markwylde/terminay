@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { access, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { promisify } from "node:util";
+import { createFakeWatcher, createReportLog, createRepository } from "./fixtures/git-observation.mjs";
 
 const execFileAsync = promisify(execFile);
 
@@ -89,6 +90,114 @@ test("GitService keeps read-only worktree listing project-bound", async () => {
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+async function bareWorktreeFixture(t) {
+  const { GitService } = await import("../dist/gitService/index.js");
+  const { root, main: seed } = await createRepository("terminay-server-git-bare-worktrees-");
+  const watcher = createFakeWatcher();
+  const log = createReportLog();
+  const service = new GitService({ watcher, onObservation: log.onObservation, refreshRampMs: [0] });
+  t.after(async () => {
+    service.close();
+    await rm(root, { recursive: true, force: true });
+  });
+
+  const bare = join(root, ".bare");
+  const checkouts = join(root, "checkouts");
+  const main = join(checkouts, "main");
+  await git(["clone", "--bare", seed, bare], root);
+  await git(["worktree", "add", main, "main"], bare);
+  await git(["worktree", "add", join(checkouts, "f1"), "-b", "f1"], bare);
+  await git(["worktree", "add", join(checkouts, "f2"), "-b", "f2"], bare);
+
+  // Bind to the last entry so the actual first linked checkout can be removed.
+  const { stdout } = await execFileAsync("git", ["worktree", "list", "--porcelain", "-z"], { cwd: bare });
+  const checkout = stdout.split("\0").findLast((field) => field.startsWith("worktree ")).slice("worktree ".length);
+  const { repositoryId } = await service.bindProject("project", checkout);
+  await watcher.opened(bare);
+  const target = { projectId: "project", repositoryId };
+  const list = () => service.worktrees({ ...target, fresh: true });
+  const before = await list();
+  assert.equal(before.state, "ready");
+  const [bareEntry, first] = before.worktrees;
+  assert.equal(bareEntry.isBare, true);
+  assert.equal(first.isBare, false);
+  const request = (worktree) => ({ ...target, worktreeId: worktree.id, expectedHead: worktree.head });
+  return { bare, first, bareEntry, main, before, list, request, service, watcher, log };
+}
+
+// @covers git-worktrees-and-quick-push: Server-owned worktree removal
+// @covers git-worktrees-and-quick-push: Server-owned clean-only worktree removal
+test("GitService treats checkouts of a bare repository as linked worktrees", async (t) => {
+  await t.test("lists linked checkout roles and attributes Git metadata changes", async (t) => {
+    const { bare, first, before, watcher, log } = await bareWorktreeFixture(t);
+    assert.deepEqual(before.worktrees.slice(1).map((worktree) => worktree.branch).sort(), ["f1", "f2", "main"]);
+    assert.deepEqual(before.worktrees.filter((worktree) => worktree.isMain).map((worktree) => worktree.branch), []);
+    const measurement = log.reports.findLast((report) => report.kind === "measurement.completed");
+    assert.deepEqual(measurement.worktrees.slice(1).map(({ role }) => role), ["linked", "linked", "linked"]);
+
+    const commonChange = log.next("measurement.completed");
+    watcher.emit(bare, "HEAD");
+    assert.equal((await commonChange).claim, "all");
+
+    const checkoutChange = log.next("measurement.completed");
+    watcher.emit(bare, `worktrees/${basename(first.path)}/HEAD`);
+    const measured = await checkoutChange;
+    assert.equal(measured.claim, "scoped");
+    assert.deepEqual(measured.worktrees.map(({ listIndex }) => listIndex), [1]);
+  });
+
+  await t.test("removes the first locked checkout and protects the bare entry", async (t) => {
+    const { bare, first, bareEntry, before, list, request, service } = await bareWorktreeFixture(t);
+    await assert.rejects(() => service.removeWorktree(request(bareEntry)), { code: "worktree-bare" });
+    await assert.rejects(
+      () => service.removeCleanWorktree({ ...request(bareEntry), expectedHead: first.head }),
+      { code: "worktree-bare" },
+    );
+    await git(["worktree", "lock", first.path], bare);
+    assert.equal((await service.removeWorktree(request(first))).state, "removed");
+    await assert.rejects(() => access(first.path), { code: "ENOENT" });
+    const remaining = before.worktrees.filter((worktree) => worktree.id !== first.id);
+    assert.deepEqual((await list()).worktrees.map(({ id }) => id).sort(), remaining.map(({ id }) => id).sort());
+  });
+
+  await t.test("removes the first locked checkout of the default branch with clean-only removal", async (t) => {
+    const { bare, first, main, list, request, service } = await bareWorktreeFixture(t);
+    if (first.branch !== "main") {
+      await git(["switch", "--detach"], main);
+      await git(["switch", "main"], first.path);
+    }
+    await git(["worktree", "lock", first.path], bare);
+    const checkout = (await list()).worktrees[1];
+    assert.equal(checkout.id, first.id);
+    assert.equal(checkout.branch, "main");
+    assert.equal((await service.removeCleanWorktree(request(checkout))).state, "removed");
+    await assert.rejects(() => access(checkout.path), { code: "ENOENT" });
+    assert.ok(!(await list()).worktrees.some((entry) => entry.id === checkout.id));
+  });
+
+  await t.test("refuses clean-only removal of a dirty first checkout", async (t) => {
+    const { first, request, service } = await bareWorktreeFixture(t);
+    const untracked = join(first.path, "untracked.txt");
+    await writeFile(untracked, "keep this\n");
+    await assert.rejects(() => service.removeCleanWorktree(request(first)), { code: "worktree-dirty" });
+    await access(untracked);
+  });
+
+  await t.test("prunes the first locked checkout when its directory disappears", async (t) => {
+    const { bare, first, before, list, request, service } = await bareWorktreeFixture(t);
+    await git(["worktree", "lock", first.path], bare);
+    await rm(first.path, { recursive: true });
+    const missing = (await list()).worktrees[1];
+    assert.equal(missing.id, first.id);
+    assert.equal(missing.isPrunable, true);
+    await assert.rejects(() => service.removeCleanWorktree(request(missing)), { code: "invalid-operation" });
+    assert.equal((await service.removeWorktree(request(missing))).state, "removed");
+    const remaining = before.worktrees.filter((worktree) => worktree.id !== first.id);
+    assert.deepEqual((await list()).worktrees.map(({ id }) => id).sort(), remaining.map(({ id }) => id).sort());
+    await git(["rev-parse", "--verify", `refs/heads/${first.branch}`], bare);
+  });
 });
 
 // @covers git-worktrees-and-quick-push: Effective worktree cleanliness

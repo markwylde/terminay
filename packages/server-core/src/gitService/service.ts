@@ -785,7 +785,6 @@ export class GitService {
 			discovery.repositoryRoot,
 			target.signal,
 		);
-		const mainPath = records.find((record) => !record.isBare)?.path;
 		const summaries: GitWorktreeSummary[] = [];
 		// The observation only speaks for the repository it watches; a project
 		// whose discovery moved to another repository is measured in full.
@@ -810,7 +809,6 @@ export class GitService {
 			observed.layout = await this.observedLayout(
 				observed.repositoryId,
 				defaultBranch,
-				mainPath,
 				selected,
 			);
 			// A worktree newly watched has never been measured under its watch.
@@ -880,7 +878,7 @@ export class GitService {
 			);
 			const diagnostic = this.diagnosticWorktree(
 				id,
-				mainPath !== undefined && samePath(mainPath, record.path),
+				record.isMain,
 				listIndex,
 			);
 			if (carry(id)) {
@@ -986,7 +984,7 @@ export class GitService {
 				branch: record.branch,
 				detached: record.detached,
 				head: record.head,
-				isMain: mainPath !== undefined && samePath(mainPath, record.path),
+				isMain: record.isMain,
 				isBare: record.isBare,
 				isPrunable: record.isPrunable,
 				locked: record.locked,
@@ -2345,7 +2343,6 @@ export class GitService {
 			};
 		}
 		const records = await this.worktreeRecords(result.stdout);
-		const mainPath = records.find((record) => !record.isBare)?.path;
 		const worktrees: GitWorktreeIdentity[] = [];
 		for (const record of records.slice(0, this.limits.maxWorktrees)) {
 			const path = await this.canonicalWorktreePath(record.path);
@@ -2355,7 +2352,7 @@ export class GitService {
 				branch: record.branch,
 				detached: record.detached,
 				head: record.head,
-				isMain: mainPath !== undefined && samePath(mainPath, record.path),
+				isMain: record.isMain,
 				isBare: record.isBare,
 				isPrunable: record.isPrunable,
 				locked: record.locked,
@@ -2611,13 +2608,16 @@ export class GitService {
 	 * has nowhere status can run, so without this it could be neither inspected
 	 * nor removed. An agent session that dies holding its lock leaves these.
 	 */
-	private async worktreeRecords(stdout: string): Promise<ParsedWorktree[]> {
+	private async worktreeRecords(
+		stdout: string,
+	): Promise<(ParsedWorktree & { isMain: boolean })[]> {
 		const records = parseWorktreeList(stdout);
-		const mainIndex = records.findIndex((record) => !record.isBare);
 		return Promise.all(
-			records.map(async (record, index) => {
+			records.map(async (parsed, index) => {
+				// Git lists the primary entry first, including for bare repositories.
+				const record = { ...parsed, isMain: index === 0 && !parsed.isBare };
 				if (
-					index === mainIndex ||
+					record.isMain ||
 					!record.locked ||
 					record.isBare ||
 					record.isPrunable
@@ -3917,10 +3917,10 @@ export class GitService {
 	private async observedLayout(
 		repositoryId: GitRepositoryId,
 		defaultBranch: string | null,
-		mainPath: string | undefined,
 		records: readonly {
 			readonly path: string;
 			readonly branch: string | null;
+			readonly isMain: boolean;
 			readonly isBare: boolean;
 			readonly isPrunable: boolean;
 		}[],
@@ -3930,11 +3930,10 @@ export class GitService {
 		for (const record of records) {
 			const path = await this.canonicalWorktreePath(record.path);
 			const id = worktreeId(repositoryId, path);
-			const isMain = mainPath !== undefined && samePath(mainPath, record.path);
-			if (isMain) mainWorktreeId = id;
+			if (record.isMain) mainWorktreeId = id;
 			const hasWorkingTree = !record.isBare && !record.isPrunable;
 			let gitDirName: string | null = null;
-			if (!isMain && hasWorkingTree) {
+			if (!record.isMain && hasWorkingTree) {
 				gitDirName = await readFile(resolve(path, '.git'), 'utf8')
 					.then(linkedGitDirName)
 					.catch(() => null);
