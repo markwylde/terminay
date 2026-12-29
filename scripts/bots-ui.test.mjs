@@ -994,6 +994,41 @@ test('shared chat shows communication without provider traces; sessions open sep
 		await page.close();
 	}
 });
+// @covers terminay-bots: A session can be opened again
+// @covers terminay-bots: Sessions list keeps up with streaming sessions
+test('Chat can reopen the same session after another session was selected', async () => {
+	const page = await open(
+		TAB({
+			keepBotTabsMounted: true,
+			sessionPages: true,
+			sessions: { [BIRD]: [session('s1', BIRD), session('s2', BIRD)] },
+		}),
+	);
+	try {
+		const openFromChat = page.locator('[data-terminay-bot-sess-open="s1"]');
+		const detail = page.locator('[data-terminay-bot-session="s1"]');
+		await openFromChat.click();
+		await detail.waitFor();
+
+		await page.locator('[data-terminay-bot-session-row="s2"]').click();
+		await page.locator('[data-terminay-bot-session="s2"]').waitFor();
+		const reads = (await calls(page, 'sessionPage')).length;
+		await page.getByRole('button', { name: 'Back to messages' }).click();
+		await openFromChat.click();
+
+		await detail.waitFor({ timeout: 2_000 });
+		await page.waitForFunction(
+			(before) =>
+				window.__calls.filter((call) => call.op === 'sessionPage').length > before,
+			reads,
+			{ timeout: 2_000 },
+		);
+		assert.equal((await calls(page, 'sessionPage')).length, reads + 1);
+	} finally {
+		await page.close();
+	}
+});
+
 test('sending remains available while another execution is running', async () => {
 	const page = await open(
 		TAB({ sessions: { [BIRD]: [session('s1', BIRD, { state: 'running' })] } }),
@@ -3251,6 +3286,47 @@ test('A long Sessions list loads older pages as it scrolls, without repeating a 
 
 const PHONE = { width: 390, height: 844 };
 
+// @covers terminay-bots: A session can be opened again
+test('Needs you can reopen the same waiting session after going back on a phone', async () => {
+	const page = await open(
+		TAB({
+			keepBotTabsMounted: true,
+			sessions: { [BIRD]: [session('s1', BIRD, { state: 'needs-you' })] },
+		}),
+		PHONE,
+	);
+	try {
+		const openWaitingSession = () =>
+			page.evaluate((botId) => {
+				window.__harness.openBot({ serverId: 'local', botId, sessionId: 's1' });
+			}, BIRD);
+		const detail = page.locator('[data-terminay-bot-session="s1"]');
+		const list = page.locator('[data-terminay-bot-panes="list"]');
+		const backToSessions = page.getByRole('button', {
+			name: 'Sessions',
+			exact: true,
+		});
+
+		await page.locator('[data-terminay-bot-mode="chat"]').waitFor();
+		await openWaitingSession();
+		await detail.waitFor();
+		await backToSessions.click();
+		await list.waitFor();
+
+		await openWaitingSession();
+		await detail.waitFor({ timeout: 2_000 });
+
+		await backToSessions.click();
+		await page.getByRole('button', { name: 'Bird', exact: true }).click();
+		await page.locator('[data-terminay-bot-config-tab="sessions"]').click();
+		await list.waitFor();
+		await page.locator('[data-terminay-bot-session-row="s1"]').waitFor();
+		assert.equal(await detail.isVisible(), false);
+	} finally {
+		await page.close();
+	}
+});
+
 /** A bot's Sessions tab on a phone, where the list fills the page. */
 async function phoneSessions(patch) {
 	const page = await open(TAB(patch), PHONE);
@@ -3876,13 +3952,16 @@ test('a remember session about a message older than the loaded history loads thr
 	}
 });
 
+// @covers terminay-bots: A session can be opened again
 test('opening a remember session by request shows it without the Remember filter', async () => {
 	const page = await configure('sessions', REMEMBER_SESSIONS);
 	try {
 		await page.locator('[data-terminay-bot-session-row="c1"]').waitFor();
-		await page.evaluate((botId) => {
-			window.__focusBot({ serverId: 'local', botId, sessionId: 'r1' });
-		}, BIRD);
+		const requestRememberSession = () =>
+			page.evaluate((botId) => {
+				window.__focusBot({ serverId: 'local', botId, sessionId: 'r1' });
+			}, BIRD);
+		await requestRememberSession();
 		await page.locator('[data-terminay-bot-session="r1"]').waitFor();
 		await page.locator('[data-terminay-bot-session-row="r1"]').waitFor();
 		assert.equal(await picked(page, 'Origin'), 'all');
@@ -3898,6 +3977,11 @@ test('opening a remember session by request shows it without the Remember filter
 				document.querySelectorAll('[data-terminay-bot-session-row]').length ===
 				1,
 		);
+		await page.locator('[data-terminay-bot-session-row="c1"]').click();
+		await page.locator('[data-terminay-bot-session="c1"]').waitFor();
+		await requestRememberSession();
+		await page.locator('[data-terminay-bot-session="r1"]').waitFor();
+		await page.locator('[data-terminay-bot-session-row="r1"]').waitFor();
 	} finally {
 		await page.close();
 	}

@@ -70,6 +70,8 @@ import { refusalText, type ServerBots } from './useServerBots';
 type OriginFilter = SessionOriginFilter;
 /** The trigger a Sessions list is filtered to, named as it was when chosen. */
 export type SessionsTrigger = Readonly<{ id: string; name: string }>;
+/** Each request has its own identity, even when its session ID repeats. */
+export type SessionOpenRequest = Readonly<{ id: string }>;
 type OutcomeFilter = 'all' | BotSessionState;
 
 /**
@@ -182,7 +184,8 @@ export function BotSessionsPanel({
 	bot,
 	onOpenInChat,
 	onOpenTriggers,
-	selectedId,
+	openRequest,
+	onOpenRequestHandled,
 	trigger,
 	onClearTrigger,
 	onOpenMessage,
@@ -193,7 +196,8 @@ export function BotSessionsPanel({
 	 * a time, so the bot's header can offer the way back to the list (rule 12).
 	 */
 	onInside?: (inside: BotPlaceInside | undefined) => void;
-	selectedId?: string;
+	openRequest?: SessionOpenRequest;
+	onOpenRequestHandled: (request: SessionOpenRequest) => void;
 	/** Show a message of the bot's chat, such as the one a remember session read. */
 	onOpenMessage?: (messageId: string) => void;
 	onOpenTriggers?: () => void;
@@ -233,14 +237,14 @@ export function BotSessionsPanel({
 	const [shown, setShown] = useState<string>();
 	// A session opened by request stays listed even when it is a remember
 	// session and the origin filter is not Remember.
-	const [opened, setOpened] = useState<string>();
+	const [opened, setOpened] = useState<SessionOpenRequest>();
 	useEffect(() => {
-		if (selectedId) {
-			setSelected(selectedId);
-			setOpened(selectedId);
-			setReading(true);
-		}
-	}, [selectedId]);
+		if (openRequest === undefined) return;
+		setSelected(openRequest.id);
+		setOpened(openRequest);
+		setReading(true);
+		onOpenRequestHandled(openRequest);
+	}, [openRequest, onOpenRequestHandled]);
 	// Applying a trigger filter selects the newest of that trigger's sessions.
 	const triggerId = trigger?.id;
 	useEffect(() => {
@@ -257,9 +261,12 @@ export function BotSessionsPanel({
 		return () => clearTimeout(timer);
 	}, [search]);
 
+	// Start a read as soon as a request arrives. Retaining the request as
+	// the include state keeps its identity stable when the parent clears it.
+	const include = openRequest ?? opened;
 	const filters: ListFilters = useMemo(
-		() => ({ origin, outcome, query, triggerId, opened }),
-		[origin, outcome, query, triggerId, opened],
+		() => ({ origin, outcome, query, triggerId, opened: include?.id }),
+		[origin, outcome, query, triggerId, include],
 	);
 	const latestFilters = useRef(filters);
 	latestFilters.current = filters;
@@ -398,8 +405,8 @@ export function BotSessionsPanel({
 	const latestRecent = useRef(recent);
 	latestRecent.current = recent;
 	const seenRecent = useRef(recent);
-	// A new filter, search, trigger or bot is read at once; that read covers
-	// any change to the bot that came with it.
+	// Read at once for a session request, filter, search, trigger or bot
+	// change. That read also covers any live update that came with it.
 	useEffect(() => {
 		seenRecent.current = latestRecent.current;
 		read(filters);
@@ -425,9 +432,10 @@ export function BotSessionsPanel({
 			);
 	}, [recent, read]);
 
+	const selectedId = openRequest?.id ?? selected;
 	const record =
-		selected !== undefined
-			? list?.find((s) => s.id === selected)
+		selectedId !== undefined
+			? list?.find((s) => s.id === selectedId)
 			: (list?.find((s) => s.id === shown) ?? list?.[0]);
 	// The bot's own copy of a session moves with every update, while the list
 	// is re-read at most once a second; the session being read follows the
@@ -455,9 +463,10 @@ export function BotSessionsPanel({
 		setSelected(id);
 		setReading(true);
 	}, []);
-	const showDetail = wide || (reading && record !== undefined);
+	const detailRequested = openRequest !== undefined || reading;
+	const showDetail = wide || (detailRequested && record !== undefined);
 	const insideTitle =
-		!wide && reading && detailRecord !== undefined
+		!wide && detailRequested && detailRecord !== undefined
 			? sessionTitle(detailRecord)
 			: undefined;
 	useEffect(() => {
@@ -598,7 +607,7 @@ export function BotSessionsPanel({
 							setOrigin('all');
 							setOutcome('all');
 							setSearch('');
-							setOpened(id);
+							setOpened({ id });
 							setSelected(id);
 							setReading(true);
 						}}

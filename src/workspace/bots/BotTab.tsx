@@ -60,7 +60,11 @@ import {
 } from './BotEnvironmentPanel';
 import { BotMemoriesPanel } from './BotMemoriesPanel';
 import { BotProfilePanel } from './BotProfilePanel';
-import { BotSessionsPanel, type SessionsTrigger } from './BotSessionsPanel';
+import {
+	BotSessionsPanel,
+	type SessionOpenRequest,
+	type SessionsTrigger,
+} from './BotSessionsPanel';
 import { BotTriggersPanel } from './BotTriggersPanel';
 import {
 	bookmarksByMessage,
@@ -174,7 +178,10 @@ export function BotTab({
 	// on them. A wide tab always shows a place.
 	const [index, setIndex] = useState(true);
 	const [envTab, setEnvTab] = useState<BotEnvironmentSubTab>('overview');
-	const [sessionId, setSessionId] = useState<string>();
+	const [sessionRequest, setSessionRequest] = useState<SessionOpenRequest>();
+	const clearSessionRequest = useCallback((request: SessionOpenRequest) => {
+		setSessionRequest((current) => (current === request ? undefined : current));
+	}, []);
 	// Sessions filtered to one trigger, entered from that trigger's Sessions
 	// action. The name is the one the trigger had when the filter was applied.
 	const [sessionsTrigger, setSessionsTrigger] = useState<SessionsTrigger>();
@@ -299,7 +306,9 @@ export function BotTab({
 				setSessionsTrigger(undefined);
 				setConfigTab('sessions');
 				setIndex(false);
-				setSessionId(target.sessionId);
+				setSessionRequest({ id: target.sessionId });
+			} else if (target.configTab !== undefined || target.mode === 'configure') {
+				setSessionRequest(undefined);
 			}
 		});
 	}, [server, botId, view]);
@@ -422,6 +431,7 @@ export function BotTab({
 	const openTab = (tab: BotConfigTab) => {
 		if (tab === 'sessions') setSessionsTrigger(undefined);
 		setMemoryIndexRequest(undefined);
+		setSessionRequest(undefined);
 		setConfigTab(tab);
 		setIndex(false);
 	};
@@ -614,7 +624,7 @@ export function BotTab({
 												bot={bot}
 												onShowSessions={(trigger) => {
 													setSessionsTrigger(trigger);
-													setSessionId(undefined);
+													setSessionRequest(undefined);
 													setConfigTab('sessions');
 												}}
 											/>
@@ -622,7 +632,8 @@ export function BotTab({
 											<BotSessionsPanel
 												onInside={setListInside}
 												onOpenTriggers={() => setConfigTab('triggers')}
-												selectedId={sessionId}
+												openRequest={sessionRequest}
+												onOpenRequestHandled={clearSessionRequest}
 												server={server}
 												bot={bot}
 												trigger={sessionsTrigger}
