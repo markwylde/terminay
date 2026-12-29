@@ -1,5 +1,10 @@
+import { chmod, readdir } from 'node:fs/promises';
 import { expect, test } from './support/browser-workspace';
-import { selectSidebarGroup, setProjectRoot } from './support/ui';
+import {
+	openDocumentationSidebar,
+	selectSidebarGroup,
+	setProjectRoot,
+} from './support/ui';
 
 function seededDocuments(count: number): Record<string, string> {
 	const files: Record<string, string> = { 'README.md': '# Read me' };
@@ -134,4 +139,38 @@ test('A documentation index can be stopped from the pane header', async ({
 	// Stopping keeps the catalog that was already loaded.
 	await expect(pane.locator('.sidebar-pane__count')).toHaveText('241');
 	await expect(pane.getByRole('tree')).toBeVisible();
+});
+
+// @covers documentation-sidebar-and-editor: Bounded discovery
+test('Documentation lists readable documents when a project folder is unreadable', async ({
+	createWorkspace,
+	mainWindow,
+}, testInfo) => {
+	const workspace = await createWorkspace({
+		name: 'documentation-unreadable-folder',
+		seed: {
+			files: {
+				'README.md': '# Readme',
+				'volume/private.md': '# Private',
+			},
+		},
+	});
+	const unreadable = workspace.path('volume');
+	await chmod(unreadable, 0o000);
+	try {
+		await expect(readdir(unreadable)).rejects.toMatchObject({ code: 'EACCES' });
+		await setProjectRoot(mainWindow, workspace.rootDir);
+		const pane = await openDocumentationSidebar(mainWindow);
+		await expect(pane.getByRole('treeitem', { name: 'Readme' })).toBeVisible();
+		await expect(pane.getByRole('treeitem')).toHaveCount(1);
+		await expect(pane.getByRole('status')).toHaveText(
+			'Showing a partial document catalog.',
+		);
+		if (process.env.TERMINAY_E2E_REVIEW_IMAGES === '1')
+			await pane.screenshot({
+				path: testInfo.outputPath('partial-documentation.png'),
+			});
+	} finally {
+		await chmod(unreadable, 0o700);
+	}
 });

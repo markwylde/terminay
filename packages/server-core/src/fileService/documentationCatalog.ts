@@ -28,7 +28,8 @@ export type DocumentationPartialReason =
 	| 'depth_limit'
 	| 'result_limit'
 	| 'duration_limit'
-	| 'cancelled';
+	| 'cancelled'
+	| 'unreadable_directory';
 export type DocumentationObservationCapability = 'watching' | 'unavailable';
 
 export interface DocumentationDocument {
@@ -150,6 +151,7 @@ export class DocumentationCatalog {
 		let scannedEntries = 0;
 		let scannedFiles = 0;
 		let partialReason: DocumentationPartialReason | undefined;
+		let skippedDirectory = false;
 		let skipping = options.cursor !== undefined && options.cursor.length > 0;
 		const deadline = started + this.maxDurationMs;
 
@@ -173,10 +175,20 @@ export class DocumentationCatalog {
 				if (isPathEscape(error)) return;
 				throw error;
 			}
-			const entries = await this.storage.readDirectory(
-				directory,
-				options.signal,
-			);
+			let entries: readonly FileDirectoryEntry[];
+			try {
+				entries = await this.storage.readDirectory(directory, options.signal);
+			} catch (error) {
+				if (
+					relative === '' ||
+					isAbortError(error) ||
+					error instanceof FileServiceError
+				)
+					throw error;
+				throwIfAborted(options.signal);
+				skippedDirectory = true;
+				return;
+			}
 			for (const entry of entries) {
 				throwIfAborted(options.signal);
 				if (timedOut()) {
@@ -282,6 +294,8 @@ export class DocumentationCatalog {
 		} else if (partialReason !== undefined) {
 			nextCursor = documents.at(-1)?.relativePath;
 		}
+
+		if (skippedDirectory) partialReason ??= 'unreadable_directory';
 
 		const result: DocumentationCatalogResult = {
 			revision: catalogRevision(scannedEntries, scannedFiles, documents),
