@@ -12,4 +12,5 @@
 ## 3. Verify
 
 - [x] 3.1 Re-run the baseline regression after the fix. Verify one exact submission per case. Record the live baseline and explicit-frame experiment separately from the automated test. Run lint, type checks, affected suites, spec coverage and `openspec validate --all`.
-- [ ] 3.2 Open the Gitea pull request with before and after reproduction results. Read back passing or skipped statuses for the PR head.
+- [x] 3.2 Open the Gitea pull request with before and after reproduction results. Read back passing or skipped statuses for the PR head.
+  [PR #1821](https://git.i.wylde.net/markwylde/terminay/pulls/1821) passed all 28 head checks.
