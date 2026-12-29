@@ -62,6 +62,25 @@ The active project tab's colour SHALL continue into the panel tab strip and the 
 - **WHEN** panel tabs are shown
 - **THEN** the active tab is a solid 4px-cornered chip and inactive tabs stay quiet until hover
 
+### Requirement: Readable tabs in Light appearance
+
+When the workspace displays the project and panel tab strips in Light appearance, each usable project and panel tab SHALL have at least 4.5:1 contrast between its label and the rendered tab surface. A visible, enabled close control SHALL have at least 3:1 contrast against its rendered surface. The selected tab SHALL remain identifiable by its fill and label weight among tabs in the same strip.
+
+#### Scenario: Tinted workspace tabs
+
+- **WHEN** a light workspace shows active and inactive project or panel tabs with user-selected colors, including dark custom colors
+- **THEN** their labels and enabled close controls meet their respective contrast minima at rest and when hovered, and each selected tab has a distinct fill and stronger label weight
+
+#### Scenario: Light workspace opens
+
+- **WHEN** a workspace opens with its resolved appearance set to Light
+- **THEN** its tabs meet the contrast minima on the first visible frame
+
+#### Scenario: Switching to Light
+
+- **WHEN** the resolved appearance changes from Dark to Light while the tab strips are visible, including when System follows an operating system change
+- **THEN** the first light frame and subsequent frames meet the same contrast minima
+
 ### Requirement: Home control placement
 
 The project bar SHALL carry a Home control between the sidebar toggle and the first project tab. It SHALL be leading chrome rather than a project tab: it SHALL NEVER scroll, overflow, reorder, or be dragged, SHALL NEVER be closeable, and SHALL NEVER participate in project drag-and-drop as either a dragged item or a drop target. Dragging a project tab across it SHALL NOT displace it.

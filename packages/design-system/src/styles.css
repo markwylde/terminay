@@ -37,6 +37,10 @@
 	--tds-line: #2a2e35;
 	--tds-text: #dce2f0;
 	--tds-strong: #f2f5fb;
+	--tds-workspace-project-tab-text: rgb(var(--tds-text-rgb) / 45%);
+	--tds-workspace-panel-tab-text: color-mix(in srgb, var(--tds-strong) 62%, transparent);
+	--tds-workspace-tab-close-min-opacity: 0;
+	--tds-workspace-tab-accent-min-lightness: 0;
 	--tds-second: #9aa2b0;
 	--tds-link: #a9c8ff;
 	--tds-error-text: #ff9a91;
@@ -90,6 +94,10 @@
 	--tds-line: #dde1e7;
 	--tds-text: #262a31;
 	--tds-strong: #101318;
+	--tds-workspace-project-tab-text: var(--tds-strong);
+	--tds-workspace-panel-tab-text: var(--tds-strong);
+	--tds-workspace-tab-close-min-opacity: 1;
+	--tds-workspace-tab-accent-min-lightness: 0.68;
 	--tds-second: #59616e;
 	--tds-link: #1d4ed8;
 	--tds-error-text: #b42318;
@@ -143,6 +151,10 @@
 		--tds-line: #dde1e7;
 		--tds-text: #262a31;
 		--tds-strong: #101318;
+		--tds-workspace-project-tab-text: var(--tds-strong);
+		--tds-workspace-panel-tab-text: var(--tds-strong);
+		--tds-workspace-tab-close-min-opacity: 1;
+		--tds-workspace-tab-accent-min-lightness: 0.68;
 		--tds-second: #59616e;
 		--tds-link: #1d4ed8;
 		--tds-error-text: #b42318;
