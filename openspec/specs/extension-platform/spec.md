@@ -1444,12 +1444,12 @@ no protocol operations, and never enter the renderer.
 
 ### Requirement: Language session lifecycle in the extension host
 
-Language sessions SHALL be counted and reaped as child resources of the
-extension that contributed them, under the same supervision, cancellation, and
-shutdown rules as the extension's other bounded work. A language server child
-that dies SHALL count against that extension's crash accounting exactly once.
-When an extension is quarantined, disabled, or shut down, its language sessions
-SHALL end and their pending and subsequent requests SHALL return a typed
+The extension SHALL supervise, count, reap, and cancel language sessions under
+its rules for bounded child resources. Stdin errors SHALL stay within their
+session so the extension process and its other sessions remain available. A
+language server child death SHALL count once against the extension's crash
+accounting. Quarantine, disablement, or shutdown SHALL end the extension's
+language sessions and make pending and subsequent requests return a typed
 unavailable outcome.
 
 #### Scenario: Language server child dies
@@ -1457,6 +1457,14 @@ unavailable outcome.
 - **WHEN** a language server child process exits unexpectedly
 - **THEN** the death counts once against the contributing extension's crash
   accounting and the diagnostic history records it
+
+#### Scenario: Language server stdin errors during child exit
+
+- **WHEN** a language server's stdin reports one or more write errors before or
+  after its child process exits
+- **THEN** the extension process and its other sessions stay available, and the
+  affected session reports the child exit once with its exit code or signal
+  when available and settles pending requests as unavailable
 
 #### Scenario: Extension quarantined
 

@@ -203,6 +203,9 @@ class LanguageSession {
 			windowsHide: true,
 		});
 		this.child = child;
+		// A pending write can emit an error even after the child exits.
+		// The child lifecycle handlers own session exit reporting.
+		child.stdin?.on('error', () => undefined);
 		child.stdout?.on('data', (chunk: Buffer | string) =>
 			this.receive(typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk),
 		);
