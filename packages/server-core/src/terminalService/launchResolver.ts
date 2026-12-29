@@ -8,6 +8,7 @@ import {
 	type ResolvedShellProfile,
 	type ShellProfileCatalogue,
 	type ShellStartupMode,
+	type ShellStartupModeFamily,
 	SYSTEM_SHELL_PROFILE_ID,
 	shellStartupModeFamily,
 } from '../shellProfiles/index.js';
@@ -204,7 +205,7 @@ export class TerminalLaunchResolver {
 				? (this.options.systemDefaultStartupMode ?? 'default')
 				: resolvedProfile.definition.startupMode;
 		const startupArgs = startupModeArgs(
-			shellPathForMode(resolvedProfile),
+			startupModeFamilyForTarget(resolvedProfile.target),
 			startupMode,
 		);
 		const launchBaseline = this.options.baselineEnvironment?.();
@@ -548,18 +549,19 @@ function executableLaunch(profile: ResolvedShellProfile): {
 	};
 }
 
-function shellPathForMode(profile: ResolvedShellProfile): string {
-	return profile.target.kind === 'wsl'
-		? (profile.target.shellPath ?? '')
-		: profile.target.executable;
+function startupModeFamilyForTarget(
+	target: ResolvedShellProfile['target'],
+): ShellStartupModeFamily | null {
+	return target.kind === 'wsl'
+		? shellStartupModeFamily(target.shellPath ?? '')
+		: (target.startupModeFamily ?? shellStartupModeFamily(target.executable));
 }
 
 function startupModeArgs(
-	shellPath: string,
+	family: ShellStartupModeFamily | null,
 	mode: ShellStartupMode,
 ): readonly string[] {
 	if (mode === 'default') return [];
-	const family = shellStartupModeFamily(shellPath);
 	if (family === 'posix') {
 		return mode === 'login' ? ['-l'] : [];
 	}
