@@ -85,10 +85,13 @@ export interface FileContentRequest {
 export class ServerFileContentAdapter {
 	readonly serverId: string;
 	private readonly options: FileContentAdapterOptions;
-	private readonly textIndexes = new Map<string, ServerTextIndex>();
-	/** A folder's index lives as long as the content service the host resolves
-	 * for its root, so a relative path never reads another root's line index. */
-	private readonly folderTextIndexes = new WeakMap<
+	/** Hosts create a new content service when a project changes roots or reopens. */
+	private readonly projectTextIndexes = new WeakMap<
+		FileContentStreamService,
+		ServerTextIndex
+	>();
+	/** Folder and grant reads keep their own index even if a service is shared. */
+	private readonly scopedTextIndexes = new WeakMap<
 		FileContentStreamService,
 		ServerTextIndex
 	>();
@@ -328,21 +331,14 @@ export class ServerFileContentAdapter {
 		request: FileContentRequest,
 	): Promise<ServerTextIndex> {
 		const content = await this.authorizedContent(request, 'read');
-		// A folder's or a grant's index lives as long as its content service,
-		// and never shares the project's.
-		if (request.folderId !== undefined || request.grantId !== undefined) {
-			let scoped = this.folderTextIndexes.get(content);
-			if (scoped === undefined) {
-				scoped = new ServerTextIndex(content);
-				this.folderTextIndexes.set(content, scoped);
-			}
-			return scoped;
-		}
-		const projectId = request.projectId ?? request.authorization.projectId!;
-		let index = this.textIndexes.get(projectId);
+		const indexes =
+			request.folderId !== undefined || request.grantId !== undefined
+				? this.scopedTextIndexes
+				: this.projectTextIndexes;
+		let index = indexes.get(content);
 		if (index === undefined) {
 			index = new ServerTextIndex(content);
-			this.textIndexes.set(projectId, index);
+			indexes.set(content, index);
 		}
 		return index;
 	}
