@@ -173,12 +173,17 @@ declare global {
 		 */
 		__triggerReplies?: { delayMs: number; name: string }[];
 		__older: OlderControl;
+		/** Reject the next read of this message before its details can arrive. */
+		__failMessageRead?: string;
+		/** Hold the next read of this message until the test releases it. */
+		__holdMessageRead?: string;
+		__releaseMessageRead?: (fail?: boolean) => void;
 		/** While set, a thread's first page waits for this promise. */
 		__holdThreadList?: Promise<void>;
 		/** What the fake server's bookmarks are now. */
 		__bookmarks: () => Record<string, unknown>[];
 		/** The bot posts a top-level message, as another execution would. */
-		__botPosts: (botId: string, text: string, threadId?: string) => void;
+		__botPosts: (botId: string, text: string, threadId?: string) => string;
 		/** An execution types into a terminal, again when `fold` names its row. */
 		__botActs: (botId: string, threadId: string, fold?: string) => string;
 		/** The bot brings one of its own posts up to date. */
@@ -187,8 +192,12 @@ declare global {
 			messageId: string,
 			change: { text?: string; mdx?: string | null },
 		) => void;
-		/** Another client deletes a message. */
-		__deleteElsewhere: (botId: string, messageId: string) => void;
+		/** Another client deletes a message, optionally before its event arrives. */
+		__deleteElsewhere: (
+			botId: string,
+			messageId: string,
+			announce?: boolean,
+		) => void;
 		__scenario: Scenario;
 		/** Another client dismisses a start failure. */
 		__dismissElsewhere: (botId: string, messageId: string) => void;
@@ -327,12 +336,12 @@ window.__releasePost = (fail) => {
 	if (!held) throw new Error('No post is held');
 	held.release(fail);
 };
-window.__deleteElsewhere = (botId, messageId) => {
+window.__deleteElsewhere = (botId, messageId, announce = true) => {
 	messageRows.set(
 		botId,
 		(messageRows.get(botId) ?? []).filter((m) => m.id !== messageId),
 	);
-	emitMessage(botId, 'message.deleted', messageId, 2);
+	if (announce) emitMessage(botId, 'message.deleted', messageId, 2);
 };
 window.__botPosts = (botId, text, threadId) => {
 	const rows = messageRows.get(botId) ?? [];
@@ -351,6 +360,7 @@ window.__botPosts = (botId, text, threadId) => {
 	} as BotMessage;
 	messageRows.set(botId, [...rows, message]);
 	emitMessage(botId, 'message.posted', message.id, 1);
+	return message.id;
 };
 window.__botActs = (botId, threadId, fold) => {
 	const rows = messageRows.get(botId) ?? [];
@@ -520,12 +530,26 @@ const transport = {
 			return page;
 		}
 		if (op === 'bots.messages.get') {
+			if (window.__failMessageRead === args.messageId) {
+				window.__failMessageRead = undefined;
+				throw new Error('Connection lost during message read');
+			}
 			const row = messageRows
 				.get(args.botId)
 				?.find((m) => m.id === args.messageId);
-			if (!row) throw new Error('Message missing');
+			if (!row) throw new Error('Message not found');
 			const { text, ...message } = row;
-			return { message, text, nextCursor: null, truncated: false };
+			const reply = { message, text, nextCursor: null, truncated: false };
+			if (window.__holdMessageRead === args.messageId) {
+				window.__holdMessageRead = undefined;
+				return new Promise((resolve, reject) => {
+					window.__releaseMessageRead = (fail) => {
+						if (fail) reject(new Error('Connection lost during message read'));
+						else resolve(reply);
+					};
+				});
+			}
+			return reply;
 		}
 		if (op === 'bots.messages.mdx') {
 			if ((scenario.mdxFailures ?? 0) > 0) {
