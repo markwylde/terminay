@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -27,6 +27,117 @@ function pathFree(value) {
   assert.doesNotMatch(encoded, /castPath|metadataPath/);
   assert.doesNotMatch(encoded, /\/var\/|\/tmp\/|\/Users\//);
 }
+
+// @covers recording: Recording folder access
+test("server recording start preserves a shared recording folder's permissions", { skip: process.platform === "win32" }, async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "terminay-server-recording-permissions-"));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const root = join(home, "shared");
+  await mkdir(root);
+  await chmod(root, 0o775);
+  const service = new RecordingService({
+    homeDirectory: home,
+    recordingRoot: root,
+    now: () => new Date("2026-12-22T12:00:00Z"),
+  });
+  assert.deepEqual(service.listRecordings(), []);
+  assert.equal(((await stat(root)).mode & 0o777).toString(8), "775");
+
+  const started = service.start("shared-folder");
+  service.finalize("shared-folder");
+  assert.equal(service.listRecordings()[0].recordingId, started.recordingId);
+  assert.equal(((await stat(root)).mode & 0o777).toString(8), "775");
+  assert.equal((await stat(join(root, "2026-12-22"))).mode & 0o777, 0o700);
+});
+
+// @covers recording: Recording folder access
+test("server preserves shared directories through a recording root alias", { skip: process.platform === "win32" }, async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "terminay-server-recording-alias-"));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const root = join(home, "shared");
+  const date = "2026-12-22";
+  const dateDirectory = join(root, "2026-12-21");
+  const alias = join(home, "alias");
+  const indexDirectory = join(home, "index");
+  await mkdir(dateDirectory, { recursive: true });
+  await mkdir(indexDirectory);
+  await chmod(root, 0o775);
+  await chmod(dateDirectory, 0o775);
+  await chmod(indexDirectory, 0o775);
+  await symlink(root, alias);
+  await symlink(dateDirectory, join(root, date));
+  const service = new RecordingService({
+    homeDirectory: home,
+    recordingRoot: alias,
+    libraryIndexPath: join(indexDirectory, "recording-roots.json"),
+    now: () => new Date(`${date}T12:00:00Z`),
+  });
+  assert.equal(service.importRecordingRoot(alias).available, true);
+
+  const started = service.start("shared-date");
+  assert.equal(started.status, "recording");
+  service.finalize("shared-date");
+
+  assert.equal(service.listRecordings()[0].recordingId, started.recordingId);
+  const sidecar = JSON.parse(await readFile(join(dateDirectory, `${started.recordingId}.json`), "utf8"));
+  assert.equal(sidecar.relativeCastPath, join("2026-12-21", `${started.recordingId}.cast`));
+  assert.equal((await stat(root)).mode & 0o777, 0o775);
+  assert.equal((await stat(dateDirectory)).mode & 0o777, 0o775);
+  assert.equal((await stat(indexDirectory)).mode & 0o777, 0o775);
+});
+
+// @covers recording: Recording folder access
+test("server creates private recording directories and files inside a shared parent", { skip: process.platform === "win32" }, async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "terminay-server-recording-private-"));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const shared = join(home, "shared");
+  const parent = join(shared, "team");
+  const root = join(parent, "recordings");
+  const date = "2026-12-22";
+  await mkdir(shared);
+  await chmod(shared, 0o775);
+  const service = new RecordingService({
+    homeDirectory: home,
+    recordingRoot: root,
+    now: () => new Date(`${date}T12:00:00Z`),
+  });
+  assert.deepEqual(service.listRecordings(), []);
+  await assert.rejects(stat(parent), { code: "ENOENT" });
+
+  const started = service.start("private");
+  assert.equal(started.status, "recording");
+  service.finalize("private");
+  const day = join(root, date);
+  assert.equal((await stat(shared)).mode & 0o777, 0o775);
+  for (const directory of [parent, root, day]) {
+    assert.equal((await stat(directory)).mode & 0o777, 0o700, directory);
+  }
+  for (const extension of ["cast", "json"]) {
+    assert.equal((await stat(join(day, `${started.recordingId}.${extension}`))).mode & 0o777, 0o600);
+  }
+});
+
+// @covers recording: Recording folder access
+test("server refuses a date directory that resolves outside its recording root", { skip: process.platform === "win32" }, async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "terminay-server-recording-date-link-"));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const root = join(home, "recordings");
+  const outside = join(home, "outside");
+  const date = "2026-12-22";
+  await mkdir(root);
+  await mkdir(outside);
+  await chmod(outside, 0o775);
+  await symlink(outside, join(root, date));
+  const service = new RecordingService({
+    homeDirectory: home,
+    recordingRoot: root,
+    now: () => new Date(`${date}T12:00:00Z`),
+  });
+
+  assert.equal(service.start("outside-root").status, "failed");
+  assert.deepEqual(await readdir(outside), []);
+  assert.equal((await stat(outside)).mode & 0o777, 0o775);
+});
 
 // @covers recording: Input recording consent
 test("capture is server-owned, output is written once, and input is opt-in", async () => {
