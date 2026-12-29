@@ -1,4 +1,4 @@
-import { access, mkdtemp, rm } from 'node:fs/promises';
+import { access, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test as base, type Page } from '@playwright/test';
@@ -35,9 +35,10 @@ export const test = base.extend<{
 	tempDir: string;
 }, {
 	browserWorkspace: BrowserWorkspace;
+	browserWorkspaceCsp: boolean;
 }>({
-	// biome-ignore lint/correctness/noEmptyPattern: Playwright requires a fixture object pattern.
-	browserWorkspace: [async ({}, use) => {
+	browserWorkspaceCsp: [false, { scope: 'worker', option: true }],
+	browserWorkspace: [async ({ browserWorkspaceCsp }, use) => {
 		await access(path.resolve('dist-web/server.html'));
 		const { outputFiles: [transport] } = await build({
 			entryPoints: ['e2e/fixtures/standalone-browser-transport.ts'],
@@ -47,10 +48,23 @@ export const test = base.extend<{
 			platform: 'browser',
 			write: false,
 		});
+		let headers: Record<string, string> | undefined;
+		if (browserWorkspaceCsp) {
+			const { contentSecurityPolicy } = JSON.parse(
+				await readFile('dist-web/manifest.json', 'utf8'),
+			) as { contentSecurityPolicy: string };
+			headers = {
+				// The workspace and its test transport use separate loopback ports.
+				'Content-Security-Policy': contentSecurityPolicy.replace(
+					"connect-src 'self'",
+					"connect-src 'self' ws://127.0.0.1:*",
+				),
+			};
+		}
 		const server = await preview({
 			configFile: false,
 			build: { outDir: 'dist-web' },
-			preview: { host: '127.0.0.1', port: 0 },
+			preview: { host: '127.0.0.1', port: 0, headers },
 		});
 		try {
 			const address = server.httpServer.address();

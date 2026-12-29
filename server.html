@@ -42,6 +42,34 @@
         justify-self: center; border: 1px solid #2f4158; border-radius: 8px;
         background: #1a2330; color: #dce2f0; padding: .5rem .85rem; font: inherit;
       }
+      .terminay-bootstrap-loading__progress { margin: 0; }
+      .terminay-bootstrap-loading__progress:empty,
+      .terminay-bootstrap-loading__entry-error:empty { position: absolute; }
+      .terminay-bootstrap-loading__entry-error { display: grid; gap: .75rem; margin-block-start: .5rem; }
+      .terminay-bootstrap-loading__entry-error h1 {
+        margin: 0; color: var(--tds-text, #dce5ef); font-size: var(--tds-size-head, 1.25rem);
+      }
+      .terminay-bootstrap-loading__entry-error p { margin: 0; line-height: 1.5; text-wrap: balance; }
+      .terminay-bootstrap-loading__entry-reload {
+        min-block-size: 44px; padding-inline: 1.375rem;
+        border: 0; border-radius: var(--tds-radius-overlay, 10px);
+        background: var(--tds-primary, #2563eb); color: var(--tds-on-primary, #fff);
+        font: inherit; font-weight: 700; cursor: pointer;
+      }
+      .terminay-bootstrap-loading__entry-reload:focus-visible {
+        outline: 2px solid var(--tds-focus, #78aaff); outline-offset: 3px;
+      }
+      @media (prefers-color-scheme: light) {
+        body:has(.terminay-bootstrap-loading[data-entry-failed]),
+        .terminay-bootstrap-loading[data-entry-failed] {
+          background: var(--tds-page, #f5f6f8); color: var(--tds-second, #59616e);
+        }
+        .terminay-bootstrap-loading[data-entry-failed] .terminay-bootstrap-loading__logo {
+          stroke: var(--tds-strong, #101318);
+        }
+        .terminay-bootstrap-loading__entry-error h1 { color: var(--tds-strong, #101318); }
+        .terminay-bootstrap-loading__entry-reload:focus-visible { outline-color: var(--tds-focus, #1d4ed8); }
+      }
       @keyframes terminay-bootstrap-loading-dot {
         0%, 55%, 100% { opacity: .2; transform: scale(.65); }
         18%, 36% { opacity: 1; transform: scale(1); }
@@ -58,22 +86,30 @@
         document.documentElement.classList.add('is-framed')
       }
     </script>
+    <script id="terminay-entry-observer" src="./server-entry-loading.js"></script>
+    <script type="module" src="/src/web/serverEntry.ts"></script>
   </head>
   <body>
     <div id="web-root">
-      <main class="terminay-bootstrap-loading" aria-busy="true" aria-live="polite">
+      <main class="terminay-bootstrap-loading">
         <div class="terminay-bootstrap-loading__brand">
           <svg class="terminay-bootstrap-loading__logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
             <polygon points="12 4 4.5 7.75 12 11.5 19.5 7.75 12 4" />
             <polyline points="4.5 15.25 12 19 19.5 15.25" />
             <polyline points="4.5 11.5 12 15.25 19.5 11.5" />
           </svg>
-          <div class="terminay-bootstrap-loading__dots" aria-hidden="true">
+          <div id="terminay-entry-dots" class="terminay-bootstrap-loading__dots" role="progressbar" aria-label="Loading Terminay" aria-busy="true">
             <span></span><span></span><span></span><span></span><span></span>
           </div>
+          <p id="terminay-entry-progress" class="terminay-bootstrap-loading__progress" role="status"></p>
+          <div id="terminay-entry-error" class="terminay-bootstrap-loading__entry-error" role="alert"></div>
+          <button id="terminay-entry-reload" class="terminay-bootstrap-loading__entry-reload" type="button" hidden>Reload</button>
+          <template id="terminay-entry-error-copy">
+            <h1>Terminay couldn’t load</h1>
+            <p>Check your connection and reload the workspace.</p>
+          </template>
         </div>
       </main>
     </div>
-    <script type="module" src="/src/web/serverEntry.ts"></script>
   </body>
 </html>

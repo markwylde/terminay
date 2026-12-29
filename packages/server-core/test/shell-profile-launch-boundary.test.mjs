@@ -49,12 +49,18 @@ function createPtyFactory() {
   };
 }
 
-async function server({ serverId = "server-a", installed = ["/bin/bash", "/usr/bin/fish"], directories } = {}) {
+async function server({
+  serverId = "server-a",
+  installed = ["/bin/bash", "/usr/bin/fish"],
+  directories,
+  shellHost,
+  systemDefaultStartupMode,
+} = {}) {
   let persisted;
   const settings = new ServerSettingsRepository({ load: async () => persisted, commit: async (state) => { persisted = structuredClone(state); } });
   await settings.load();
   const host = { installed: new Set(installed), gate: undefined };
-  const discovery = new ShellProfileDiscoveryService({
+  const discovery = new ShellProfileDiscoveryService(shellHost ?? {
     platform: "linux",
     accountShell: "/bin/bash",
     readEtcShells: async () => "/bin/bash\n/usr/bin/fish\n",
@@ -83,6 +89,7 @@ async function server({ serverId = "server-a", installed = ["/bin/bash", "/usr/b
     workspace,
     eventJournal,
     terminalProfiles: profiles,
+    terminalSystemDefaultStartupMode: systemDefaultStartupMode,
     terminalLaunchPathAuthority: {
       canonicalDirectory: async (value) => known[value] ?? null,
       homeDirectory: async () => "/home",
@@ -111,6 +118,31 @@ async function server({ serverId = "server-a", installed = ["/bin/bash", "/usr/b
 }
 
 const unwrap = (answer) => answer.result ?? answer;
+
+// @covers shell-profiles-and-terminal-launch: System default platform policy
+// @covers shell-profiles-and-terminal-launch: Launch targets
+test("macOS System default keeps the alias and the shell family's login arguments", async () => {
+  const alias = "/opt/bin/account-shell";
+  const s = await server({
+    shellHost: {
+      platform: "darwin",
+      accountShell: alias,
+      readEtcShells: () => "/bin/bash\n",
+      probeExecutable: (candidate) => [alias, "/bin/bash"].includes(candidate) ? "/bin/bash" : null,
+    },
+    systemDefaultStartupMode: "login",
+  });
+  await s.create();
+
+  assert.equal(s.pty.spawns[0].options.shellPath, alias);
+  assert.deepEqual(s.pty.spawns[0].options.args, ["-l"]);
+
+  const discovered = (await s.catalogue()).entries.find((entry) => entry.kind === "discovered");
+  assert.equal(discovered.name, "account-shell");
+  await s.create({ profileId: discovered.id });
+  assert.equal(s.pty.spawns[1].options.shellPath, alias);
+  assert.deepEqual(s.pty.spawns[1].options.args, []);
+});
 
 // @covers shell-profiles-and-terminal-launch: Final working-directory validation before spawn
 test("the working directory reported by creation and kept in session metadata is the one the PTY received", async () => {

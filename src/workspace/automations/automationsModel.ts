@@ -540,6 +540,8 @@ export type AutomationForm = Readonly<{
 	enabled: boolean;
 	triggerKind: 'schedule' | 'event';
 	cron: string;
+	/** The interval as typed, including an incomplete edit or an intentional 1. */
+	minuteIntervalText?: string | undefined;
 	/**
 	 * The preset's time as typed, until it is left as a time of day. A valid one
 	 * is already in `cron`; one that is not is what Save refuses.
@@ -643,6 +645,7 @@ export function formTrigger(form: AutomationForm): AutomationTrigger {
 /** The fields the form itself can refuse, so the reason is shown on them. */
 export type DraftField =
 	| 'name'
+	| 'minuteInterval'
 	| 'time'
 	| 'maxDuration'
 	| 'cooldown'
@@ -652,6 +655,24 @@ export type DraftField =
 export type DraftResult =
 	| Readonly<{ ok: true; draft: AutomationDraft }>
 	| Readonly<{ ok: false; error: string; field: DraftField }>;
+
+export function parseMinuteInterval(text: string): number | undefined {
+	const minutes = Number(text);
+	return Number.isInteger(minutes) && minutes >= 1 && minutes <= 59
+		? minutes
+		: undefined;
+}
+
+export function minuteIntervalIsRefused(form: AutomationForm): boolean {
+	if (
+		form.triggerKind !== 'schedule' ||
+		form.minuteIntervalText === undefined ||
+		parseMinuteInterval(form.minuteIntervalText) !== undefined
+	)
+		return false;
+	const { kind } = presetForCron(form.cron);
+	return kind === 'everyNMinutes' || kind === 'everyMinute';
+}
 
 /** Whether the form asks for a time of day and what is typed is not one. */
 export function timeIsRefused(form: AutomationForm): boolean {
@@ -664,12 +685,15 @@ export function timeIsRefused(form: AutomationForm): boolean {
 }
 
 /**
- * The form as it counts towards unsaved edits. A typed time that is valid is
- * already in the schedule, so typing the same one again is no edit.
+ * The form as it counts towards unsaved edits. Valid interval and time drafts
+ * are already reflected in the schedule.
  */
 export function formContent(form: AutomationForm): string {
 	return JSON.stringify({
 		...form,
+		minuteIntervalText: minuteIntervalIsRefused(form)
+			? form.minuteIntervalText
+			: undefined,
 		timeText: timeIsRefused(form) ? form.timeText : undefined,
 	});
 }
@@ -684,6 +708,8 @@ export const TIME_REFUSAL =
 export function formToDraft(form: AutomationForm): DraftResult {
 	if (form.name.trim() === '')
 		return fail('Enter a name for this automation.', 'name');
+	if (minuteIntervalIsRefused(form))
+		return fail('Enter a whole number from 1 through 59.', 'minuteInterval');
 	if (timeIsRefused(form)) return fail(TIME_REFUSAL, 'time');
 	const maxMinutes = wholeNumber(form.maxDurationMinutes);
 	if (launchesRunTerminal(form.actionKind) && maxMinutes === undefined)

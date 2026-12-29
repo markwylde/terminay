@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { once } from 'node:events'
 import { writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { build } from 'esbuild'
 
@@ -77,6 +77,55 @@ function assertPathFree(value) {
   assert.doesNotMatch(serialized, /castPath|metadataPath/)
   assert.doesNotMatch(serialized, /\/(?:Users|home|tmp|private)\//)
 }
+
+// @covers recording: Recording folder access
+test("Desktop startup preserves a shared recording folder's permissions", { skip: process.platform === 'win32' }, async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'terminay-desktop-recording-permissions-'))
+  t.after(() => rm(home, { recursive: true, force: true }))
+  const root = join(home, 'shared')
+  await mkdir(root)
+  await chmod(root, 0o775)
+
+  const { service } = createHarness(home, root)
+  assert.equal(((await stat(root)).mode & 0o777).toString(8), '775')
+  assert.deepEqual(await service.listRecordings(), [])
+  assert.equal(((await stat(root)).mode & 0o777).toString(8), '775')
+})
+
+// @covers recording: Recording folder access
+test("Desktop recording start preserves a shared recording folder's permissions", { skip: process.platform === 'win32' }, async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'terminay-desktop-recording-permissions-'))
+  t.after(() => rm(home, { recursive: true, force: true }))
+  const root = join(home, 'shared')
+  await mkdir(root)
+  await chmod(root, 0o775)
+  const { service, settings } = createHarness(home, join(home, 'initial'))
+  settings.recording.directory = root
+
+  const started = service.start('shared-folder')
+  await stop(service, 'shared-folder')
+  const files = await findRecordingFiles(root, started.recordingId)
+  assert.equal(((await stat(root)).mode & 0o777).toString(8), '775')
+  assert.equal((await stat(dirname(files.cast))).mode & 0o777, 0o700)
+})
+
+// @covers recording: Recording folder access
+test('Desktop refuses a date directory that resolves outside its recording root', { skip: process.platform === 'win32' }, async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 22, 12) })
+  const home = await mkdtemp(join(tmpdir(), 'terminay-desktop-recording-date-link-'))
+  t.after(() => rm(home, { recursive: true, force: true }))
+  const root = join(home, 'recordings')
+  const outside = join(home, 'outside')
+  await mkdir(root)
+  await mkdir(outside)
+  await chmod(outside, 0o775)
+  await symlink(outside, join(root, '2026-12-22'))
+  const { service } = createHarness(home, root)
+
+  assert.throws(() => service.start('outside-root'), /outside the recording root/)
+  assert.deepEqual(await readdir(outside), [])
+  assert.equal((await stat(outside)).mode & 0o777, 0o775)
+})
 
 // @covers recording: Capture lifecycle boundaries
 test('the shared input boundary records and writes each authorized payload exactly once', () => {
@@ -202,6 +251,7 @@ test('startup recovery marks orphaned recordings interrupted and retains old con
 })
 
 // @covers recording: Storage safety and recovery
+// @covers recording: Recording folder access
 test('startup recovery preserves an incomplete cast created before its sidecar', async () => {
   const home = await mkdtemp(join(tmpdir(), 'terminay-recording-orphan-cast-'))
   const root = join(home, 'recordings')
@@ -209,6 +259,7 @@ test('startup recovery preserves an incomplete cast created before its sidecar',
   const recordingId = '00000000-0000-4000-8000-000000000001'
   try {
     await mkdir(dateDirectory, { recursive: true })
+    if (process.platform !== 'win32') await chmod(dateDirectory, 0o775)
     await writeFile(join(dateDirectory, `${recordingId}.cast`), '')
     const { service } = createHarness(home, root)
     const [recovered] = await service.listRecordings()
@@ -220,6 +271,7 @@ test('startup recovery preserves an incomplete cast created before its sidecar',
     assert.equal(metadata.recordingId, recordingId)
     assert.equal(metadata.recordingState, 'interrupted')
     assert.equal(metadata.endedAt !== null, true)
+    if (process.platform !== 'win32') assert.equal((await stat(dateDirectory)).mode & 0o777, 0o775)
   } finally {
     await rm(home, { force: true, recursive: true })
   }

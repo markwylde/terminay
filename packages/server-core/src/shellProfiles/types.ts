@@ -1,4 +1,5 @@
 import type { ProtocolId } from '@terminay/protocol';
+import type { ShellStartupModeFamily } from './startupMode.js';
 
 export const SYSTEM_SHELL_PROFILE_ID = 'system';
 export const MAX_SHELL_PROFILES = 64;
@@ -94,7 +95,12 @@ export interface ShellProfileValidationResult {
 /** The resolved executable shape is deliberately structured. No field is a
  * shell command string and WSL distribution identity remains an argv item. */
 export type ResolvedShellLaunchTarget =
-	| { readonly kind: 'executable'; readonly executable: string }
+	| {
+			readonly kind: 'executable';
+			readonly executable: string;
+			/** Startup flags may depend on the probed shell behind a System default alias. */
+			readonly startupModeFamily?: ShellStartupModeFamily;
+	  }
 	| {
 			readonly kind: 'wsl';
 			readonly executable: string;

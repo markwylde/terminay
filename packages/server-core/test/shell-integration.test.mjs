@@ -120,6 +120,7 @@ test('only supported shells with recognised arguments are integrated', () => {
 		['/bin/zsh', ['-f'], undefined],
 		['/bin/bash', ['-l', '-c', 'x'], undefined],
 		['/usr/bin/pwsh', ['-NoProfile'], undefined],
+		['/bin/rbash', ['-l'], undefined],
 		['C:\\Program Files\\Git\\bin\\bash.exe', [], undefined, 'win32'],
 	];
 	for (const [path, args, expected, platform] of cases) {

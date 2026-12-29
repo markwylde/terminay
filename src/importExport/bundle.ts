@@ -14,6 +14,7 @@ import {
 	itemKey,
 	type ItemKind,
 	type PortableItem,
+	portableKey,
 	type ServerItem,
 } from './model.ts';
 
@@ -53,15 +54,28 @@ export function withDependencies(
 	selected: readonly ServerItem[],
 	all: readonly ServerItem[],
 ): ServerItem[] {
-	const byKey = new Map(all.map((item) => [itemKey(item.portable.kind, item.portable.name), item]));
+	const byKey = new Map<string, ServerItem[]>();
+	for (const item of all) {
+		const key = portableKey(item.portable);
+		const matches = byKey.get(key) ?? [];
+		matches.push(item);
+		byKey.set(key, matches);
+	}
 	const chosen = new Map<string, ServerItem>();
 	const visit = (item: ServerItem) => {
-		const key = itemKey(item.portable.kind, item.portable.name);
+		const key = portableKey(item.portable);
 		if (chosen.has(key)) return;
 		chosen.set(key, item);
 		for (const reference of item.references.filter(isItemReference)) {
-			const dependency = byKey.get(itemKey(reference.kind, reference.name));
-			if (dependency) visit(dependency);
+			const matches = byKey.get(itemKey(reference.kind, reference.name));
+			if (matches === undefined) continue;
+			if (matches.length > 1) {
+				const kind = reference.kind === 'macro' ? 'macro' : 'shell profile';
+				throw new BundleError(
+					`"${item.portable.name}" references ${kind} "${reference.name}". The source has more than one ${kind} with that name.`,
+				);
+			}
+			visit(matches[0]);
 		}
 	};
 	for (const item of selected) visit(item);

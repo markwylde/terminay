@@ -3,6 +3,7 @@ import {
 	chmodSync,
 	closeSync,
 	existsSync,
+	fchmodSync,
 	fstatSync,
 	fsyncSync,
 	lstatSync,
@@ -49,11 +50,6 @@ const MAX_HEADER_BYTES = 64 * 1024;
 
 function privateDirectory(directory: string): void {
 	mkdirSync(directory, { recursive: true, mode: 0o700 });
-	try {
-		chmodSync(directory, 0o700);
-	} catch {
-		/* Windows has no POSIX mode bits. */
-	}
 }
 
 function privateFile(filePath: string): void {
@@ -439,8 +435,20 @@ export class NodeRecordingStorage implements RecordingStorage {
 			/^\d{4}-\d{2}-\d{2}$/.test(date) ? date : 'unknown-date',
 		);
 		privateDirectory(directory);
-		const castPath = path.join(directory, `${metadata.recordingId}.cast`);
-		const metadataPath = path.join(directory, `${metadata.recordingId}.json`);
+		const canonicalDirectory = realpathSync(directory);
+		if (canonicalDirectory === root || !isWithin(root, canonicalDirectory))
+			throw new RecordingServiceError(
+				'path_escape',
+				'Recording directory is outside the recording root.',
+			);
+		const castPath = path.join(
+			canonicalDirectory,
+			`${metadata.recordingId}.cast`,
+		);
+		const metadataPath = path.join(
+			canonicalDirectory,
+			`${metadata.recordingId}.json`,
+		);
 		if (existsSync(castPath) || existsSync(metadataPath))
 			throw new RecordingServiceError(
 				'storage_failed',
@@ -449,16 +457,22 @@ export class NodeRecordingStorage implements RecordingStorage {
 		let descriptor: number | undefined;
 		try {
 			descriptor = openSync(castPath, 'wx', 0o600);
+			try {
+				fchmodSync(descriptor, 0o600);
+			} catch {
+				/* Windows has no POSIX mode bits. */
+			}
 			writeFileSync(
 				descriptor,
 				header.endsWith('\n') ? header : `${header}\n`,
 				'utf8',
 			);
 			fsyncSync(descriptor);
-			privateFile(castPath);
 		} catch (error) {
-			if (descriptor !== undefined) closeSync(descriptor);
-			rmSync(castPath, { force: true });
+			if (descriptor !== undefined) {
+				closeSync(descriptor);
+				rmSync(castPath, { force: true });
+			}
 			throw new RecordingServiceError(
 				'storage_failed',
 				error instanceof Error
@@ -467,9 +481,12 @@ export class NodeRecordingStorage implements RecordingStorage {
 				{ cause: error },
 			);
 		}
-		const entry: RecordingStorageEntry = { metadata, castPath };
+		const entry: RecordingStorageEntry = {
+			metadata: { ...metadata, relativeCastPath: path.relative(root, castPath) },
+			castPath,
+		};
 		try {
-			this.writeMetadata(entry, metadata);
+			this.writeMetadata(entry, entry.metadata);
 		} catch (error) {
 			try {
 				closeSync(descriptor as number);

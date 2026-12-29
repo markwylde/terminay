@@ -3,11 +3,15 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { runtime, until } from './fixtures/bot-test-runtime.mjs';
+import {
+	observeUserDispatches,
+	runtime,
+	until,
+} from './fixtures/bot-test-runtime.mjs';
 
-async function setup(t) {
+async function setup(t, options) {
 	const root = mkdtempSync(join(tmpdir(), 'bots-retry-'));
-	const r = await runtime(root);
+	const r = await runtime(root, options);
 	t.after(async () => {
 		await r.service.shutdown();
 		await r.kill();
@@ -77,6 +81,35 @@ test('retry starts a fresh execution for the same message and posts nothing new'
 		1,
 	);
 	assert.ok(r.service.messages.list(r.bot.id).total >= total);
+});
+
+// @covers bot-message-log: Retrying a start failure
+test('a message retry that recovers the startup engine goes from pending to started', async (t) => {
+	const options = {};
+	const r = await setup(t, options);
+	options.engineAvailable = false;
+	await r.service.reconcile();
+	const { message } = await r.service.postUserMessage(
+		r.bot.id,
+		'normal',
+		'engine-down',
+	);
+	assert.equal(message.dispatch.state, 'failed');
+
+	options.engineAvailable = true;
+	const dispatches = observeUserDispatches(r.service, r.bot.id);
+	const retried = await r.service.retryUserMessage(
+		r.bot.id,
+		message.id,
+		message.revision,
+		1,
+	);
+	assert.equal(retried.message.dispatch.attempt, 2);
+	assert.deepEqual(
+		dispatches.map(({ state }) => state),
+		['pending', 'started'],
+	);
+	await settled(r, retried.sessionId);
 });
 
 test('a retry that fails again keeps the failure with a new attempt', async (t) => {

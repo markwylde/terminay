@@ -264,6 +264,95 @@ test.describe('Automations section', () => {
 		await expect(detail).toContainText('echo updated');
 	});
 
+	for (const minutes of [10, 19, 1]) {
+		// @covers automations: Schedule trigger
+		test(`typing a ${minutes}-minute interval keeps the schedule editable and saves it`, async ({
+			mainWindow,
+		}) => {
+			await openAutomations(mainWindow);
+			await front(mainWindow).locator('[data-terminay-automation-new]').first().click();
+			await field(mainWindow, 'name').fill(`Interval ${minutes}`);
+			await field(mainWindow, 'command').fill('true');
+			await pickOption(field(mainWindow, 'preset'), 'everyNMinutes');
+			const interval = editor(mainWindow).getByRole('spinbutton', { name: 'Every (minutes)' });
+			await expect(interval).toHaveValue('15');
+			await interval.press('ControlOrMeta+a');
+			for (const digit of String(minutes)) await mainWindow.keyboard.press(digit);
+
+			const expression = minutes === 1 ? '* * * * *' : `*/${minutes} * * * *`;
+			const description = minutes === 1 ? 'Every minute' : `Every ${minutes} minutes`;
+			const preview = editor(mainWindow).locator('[data-terminay-automation-schedule-preview]');
+			await expect(field(mainWindow, 'cron')).toHaveValue(expression);
+			await expect(interval).toBeFocused();
+			await expect(interval).toHaveValue(String(minutes));
+			await expect(field(mainWindow, 'preset')).toHaveAttribute('data-value', 'everyNMinutes');
+			await expect(preview).toHaveAttribute('data-terminay-automation-schedule-preview', 'valid');
+			await expect(preview.locator('[data-terminay-automation-schedule-description]')).toHaveText(description);
+			await expect(preview.locator('li')).toHaveCount(5);
+
+			await front(mainWindow).locator('[data-terminay-automation-save]').click();
+			await expect(front(mainWindow).locator('[data-terminay-automation-detail]')).toContainText(description);
+			await front(mainWindow).locator('[data-terminay-automation-edit]').click();
+			await expect(field(mainWindow, 'cron')).toHaveValue(expression);
+			await expect(field(mainWindow, 'preset')).toHaveAttribute('data-value', minutes === 1 ? 'everyMinute' : 'everyNMinutes');
+		});
+	}
+
+	// @covers automations: Schedule trigger
+	test('clearing the minute interval can be corrected or replaced by another schedule', async ({
+		mainWindow,
+	}) => {
+		await openAutomations(mainWindow);
+		await front(mainWindow).locator('[data-terminay-automation-new]').first().click();
+		await field(mainWindow, 'name').fill('Interval correction');
+		await field(mainWindow, 'command').fill('true');
+		const preset = field(mainWindow, 'preset');
+		const interval = field(mainWindow, 'minute-interval');
+		const cron = field(mainWindow, 'cron');
+		const save = front(mainWindow).locator('[data-terminay-automation-save]');
+		const nextRun = editor(mainWindow).locator('[data-terminay-automation-schedule-preview] li').first();
+		await pickOption(preset, 'everyNMinutes');
+
+		await interval.press('End');
+		await interval.press('Backspace');
+		await expect(interval).toHaveValue('1');
+		await interval.press('Backspace');
+		await expect(interval).toHaveValue('');
+		await interval.blur();
+		await expect(interval).toHaveValue('');
+		await expect(nextRun).toBeHidden();
+		await save.click();
+		await expect(interval).toBeFocused();
+		await expect(interval).toHaveAccessibleDescription('Enter a whole number from 1 through 59.');
+
+		await interval.fill('60');
+		await interval.press('Enter');
+		await expect(interval).toBeFocused();
+		await expect(interval).toHaveValue('60');
+		await expect(interval).toHaveAccessibleDescription('Enter a whole number from 1 through 59.');
+		await expect(nextRun).toBeHidden();
+
+		await interval.fill('1');
+		await interval.blur();
+		await expect(interval).toHaveValue('1');
+		await expect(nextRun).toBeVisible();
+		await expect(interval).not.toHaveAttribute('aria-invalid');
+		await interval.press('Enter');
+		await expect(front(mainWindow).locator('[data-terminay-automation-detail]')).toContainText('Every minute');
+		await front(mainWindow).locator('[data-terminay-automation-edit]').click();
+		await pickOption(preset, 'everyNMinutes');
+		await interval.fill('1');
+		await pickOption(preset, 'everyMinute');
+		await expect(preset).toHaveAttribute('data-value', 'everyMinute');
+		await expect(interval).toHaveCount(0);
+
+		await pickOption(preset, 'everyNMinutes');
+		await interval.fill('1');
+		await cron.fill('*/1 * * * *');
+		await expect(preset).toHaveAttribute('data-value', 'everyMinute');
+		await expect(interval).toHaveCount(0);
+	});
+
 	// @covers automations: Schedule trigger
 	test('the time a schedule runs at is written and typed on the 24-hour clock', async ({
 		mainWindow,

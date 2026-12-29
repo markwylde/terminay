@@ -21,6 +21,7 @@ const sharedWorkspaceSpecs = SHARED_APP_SPECS.filter((spec) => spec !== 'bots.sp
 // Keep one standalone server warm per worker across files. Only these
 // browser journeys restore their projects through the workspace protocol.
 const browserOnlySpecs = [
+  'automation-minute-interval.spec.ts',
   'automation-save-conflict.spec.ts',
   'documentation-background-index.spec.ts',
   'documentation-open-does-not-save.spec.ts',
@@ -34,6 +35,7 @@ const browserOnlySpecs = [
   'home-tab-overflow.spec.ts',
   'project-start-chooser.spec.ts',
   'recording-state-across-clients.spec.ts',
+  'server-entry-recovery.spec.ts',
   'shared-column-widths.spec.ts',
 ]
 const mixedWorkspaceSpecs = ['compact-rail-drawer.spec.ts', 'linked-folders.spec.ts', 'macros.spec.ts']

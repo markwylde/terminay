@@ -1371,19 +1371,18 @@ export class BotService extends EventEmitter {
 		error?: string;
 	}> {
 		text(body, 65536, 'message', uploads.length > 0);
-		const message = await this.storeUserMessage(botId, key, {
+		const { reply } = await this.acceptUserMessage(botId, key, {
 			body,
 			uploads,
 			...(threadId === undefined ? {} : { threadId }),
 		});
-		return this.replyToUserMessage(botId, message);
+		return reply;
 	}
 	/**
-	 * Store a user message, in the bot's serialized section. `prepare`, when
-	 * given, runs inside that same section and returns the body, so that what
-	 * it checks cannot change before the message is stored (a banner action).
+	 * Store a user message and register its dispatch in the bot's serialized
+	 * section. `prepare` checks the banner action in that same section.
 	 */
-	async storeUserMessage(
+	private async acceptUserMessage(
 		botId: string,
 		key: string,
 		input: {
@@ -1396,7 +1395,7 @@ export class BotService extends EventEmitter {
 				readonly origin?: BotMessageOrigin;
 			};
 		},
-	): Promise<BotMessage> {
+	) {
 		this.assertEnabled(botId);
 		return this.serialize(botId, async () => {
 			if (this.deleting.has(botId))
@@ -1470,7 +1469,10 @@ export class BotService extends EventEmitter {
 				mentioned.order,
 				mentioned.overflow,
 			);
-			return posted;
+			return {
+				messageId: posted.id,
+				reply: this.replyToUserMessage(botId, posted),
+			};
 		});
 	}
 	/**
@@ -1509,18 +1511,22 @@ export class BotService extends EventEmitter {
 			};
 			return { body, origin };
 		};
-		const message = await this.storeUserMessage(botId, input.key, {
-			prepare,
-		});
-		void this.replyToUserMessage(botId, message).catch(() => undefined);
-		return { messageId: message.id };
+		const { messageId, reply } = await this.acceptUserMessage(
+			botId,
+			input.key,
+			{
+				prepare,
+			},
+		);
+		void reply.catch(() => undefined);
+		return { messageId };
 	}
 	/**
 	 * Start the reply to a stored user message and, for words the user wrote,
 	 * queue the remember pass. A banner action's words are the bot's, so they
 	 * are never remembered (bot-banner).
 	 */
-	replyToUserMessage(
+	private replyToUserMessage(
 		botId: string,
 		message: BotMessage,
 	): Promise<{
@@ -1669,7 +1675,7 @@ export class BotService extends EventEmitter {
 		error?: string;
 	}> {
 		this.assertEnabled(botId);
-		const message = await this.serialize(botId, async () => {
+		const { reply } = await this.serialize(botId, async () => {
 			if (this.deleting.has(botId))
 				throw new BotError('conflict', 'This bot is being deleted.');
 			const current = this.retryableFailure(
@@ -1683,9 +1689,14 @@ export class BotService extends EventEmitter {
 				executionId: null,
 				attempt: attempt + 1,
 			});
-			return this.messages.get(botId, current.id);
+			return {
+				reply: this.startUserMessage(
+					botId,
+					this.messages.get(botId, current.id),
+				),
+			};
 		});
-		return this.startUserMessage(botId, message);
+		return reply;
 	}
 	/** Record that the user dismissed a message's start-failure warning. */
 	async dismissDispatchFailure(
@@ -1742,10 +1753,14 @@ export class BotService extends EventEmitter {
 		const numbered = attempt === undefined ? {} : { attempt };
 		let work = this.messageDispatches.get(message.id);
 		if (!work) {
-			work = this.dispatchExecution(botId, message.text, undefined, {
-				kind: 'chat',
-				messageId: message.id,
-			});
+			// Register before dispatch can start a reconciliation pass. Callers
+			// release their serialized section before awaiting the reply.
+			work = Promise.resolve().then(() =>
+				this.dispatchExecution(botId, message.text, undefined, {
+					kind: 'chat',
+					messageId: message.id,
+				}),
+			);
 			this.messageDispatches.set(message.id, work);
 		}
 		try {
@@ -3637,6 +3652,7 @@ export class BotService extends EventEmitter {
 		}
 		for (const bot of this.bots.list())
 			for (const message of this.messages.pending(bot.id)) {
+				if (this.messageDispatches.has(message.id)) continue;
 				const execution = this.sessions.records(
 					bot.id,
 					{ origin: 'chat', ref: message.id },

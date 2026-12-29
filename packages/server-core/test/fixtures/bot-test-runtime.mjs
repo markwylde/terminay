@@ -399,6 +399,27 @@ export async function runtime(root, options = {}) {
 		},
 	};
 }
+/** Observe the first user message's dispatch transitions in this bot's log. */
+export function observeUserDispatches(service, botId) {
+	const seen = [];
+	service.messages.on('changed', (changedBotId) => {
+		if (changedBotId !== botId) return;
+		const user = service.messages
+			.list(botId)
+			.items.find((message) => message.author === 'user');
+		if (!user) return;
+		const { dispatch } = service.messages.get(botId, user.id);
+		const previous = seen.at(-1);
+		if (
+			dispatch &&
+			(dispatch.state !== previous?.state || dispatch.error !== previous?.error)
+		) {
+			seen.push(dispatch);
+		}
+	});
+	return seen;
+}
+
 export function until(emitter, event, predicate) {
 	if (predicate()) return Promise.resolve();
 	return new Promise((resolve, reject) => {

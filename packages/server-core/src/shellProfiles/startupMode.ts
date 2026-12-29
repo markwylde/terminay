@@ -5,6 +5,7 @@ const POSIX_STARTUP_MODE_SHELLS = new Set([
 	'dash',
 	'fish',
 	'ksh',
+	'rbash',
 	'sh',
 	'zsh',
 ]);

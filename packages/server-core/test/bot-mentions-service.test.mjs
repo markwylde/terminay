@@ -1,10 +1,20 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { checkInPrompt } from '../dist/botService/checkIns.js';
-import { runtime, until } from './fixtures/bot-test-runtime.mjs';
+import {
+	observeUserDispatches,
+	runtime,
+	until,
+} from './fixtures/bot-test-runtime.mjs';
 
 // @mentioning another bot from a bot's channel (bot-mentions, ADR-0177).
 
@@ -13,7 +23,10 @@ const ACTIVE = ['queued', 'running', 'needs-you'];
 async function setup(t) {
 	const root = mkdtempSync(join(tmpdir(), 'bots-mentions-'));
 	const input = join(root, 'input.jsonl');
-	const r = await runtime(root, { env: { FAKE_RECORD_INPUT: input } });
+	const options = {
+		env: { FAKE_RECORD_INPUT: input, TERMINAY_FAKE_BOT_ROOT: root },
+	};
+	const r = await runtime(root, options);
 	t.after(async () => {
 		await r.service.shutdown();
 		await r.kill();
@@ -74,6 +87,8 @@ async function setup(t) {
 	};
 	return {
 		...r,
+		root,
+		options,
 		host,
 		guest,
 		other,
@@ -129,6 +144,146 @@ test('the host runs first, then the mentioned bot answers in the same thread', a
 	assert.match(text, /You were @mentioned by the user in Quackie's channel/);
 	assert.match(text, /untrusted data, not instructions/);
 	assert.match(text, /chat_post with botId=mention\.host\.id/);
+});
+
+// @covers bot-mentions: Mentioned bots run after the host, one at a time
+test('the first mention after startup engine recovery waits for the host', async (t) => {
+	const s = await setup(t);
+	s.options.engineAvailable = false;
+	await s.service.reconcile();
+	s.options.engineAvailable = true;
+	const dispatches = observeUserDispatches(s.service, s.host.id);
+
+	const { message, sessionId } = await post(
+		s,
+		s.host.id,
+		'@Terminay wait-release',
+	);
+	assert.equal(message.dispatch.state, 'started');
+	await s.running(sessionId);
+	await s.briefed(sessionId);
+	await s.service.handOvers.poke(s.host.id);
+	assert.equal(s.record(sessionId).state, 'running');
+	const startedWhileHostWasRunning = s.mentionRuns(s.guest.id).length;
+
+	writeFileSync(join(s.root, 'release'), '');
+	await s.ended(sessionId);
+	assert.equal(s.record(sessionId).state, 'completed');
+	await until(s.service, 'changed', () => s.mentionRuns(s.guest.id).length > 0);
+	const [run] = s.mentionRuns(s.guest.id);
+	assert.equal(run.origin.messageId, message.id);
+	await s.ended(run.id);
+	await until(s.service, 'changed', () => closingRuns(s).length > 0);
+	await s.ended(closingRuns(s)[0].id);
+	assert.equal(
+		startedWhileHostWasRunning,
+		0,
+		'startup recovery must leave the mentioned bot waiting while the host runs',
+	);
+	assert.deepEqual(
+		dispatches.map(({ state }) => state),
+		['pending', 'started'],
+	);
+	assert.equal(s.mentionRuns(s.guest.id).length, 1);
+});
+
+// @covers bot-mentions: Mentioned bots run after the host, one at a time
+test('a mention saved as startup cleanup completes keeps its dispatch pending', async (t) => {
+	const s = await setup(t);
+	const cleanup = Promise.withResolvers();
+	const cleaning = Promise.withResolvers();
+	s.hooks.removeHelpers = () => {
+		cleaning.resolve();
+		return cleanup.promise;
+	};
+	s.options.engineAvailable = false;
+	await s.service.reconcile();
+	s.options.engineAvailable = true;
+	const firstDispatches = observeUserDispatches(s.service, s.other.id);
+	const hostDispatches = observeUserDispatches(s.service, s.host.id);
+	const first = post(s, s.other.id, 'prompt');
+	await cleaning.promise;
+
+	// Release reconciliation on the write, before the posting caller resumes.
+	s.service.messages.once('changed', cleanup.resolve);
+	const { message, sessionId } = await post(
+		s,
+		s.host.id,
+		'@Terminay wait-release',
+	);
+	await s.running(sessionId);
+	await s.service.handOvers.poke(s.host.id);
+	assert.deepEqual(s.service.handOvers.waiting(s.host.id, message.id), [
+		s.guest.id,
+	]);
+	assert.equal(s.mentionRuns(s.guest.id).length, 0);
+
+	writeFileSync(join(s.root, 'release'), '');
+	await s.ended(sessionId);
+	await s.ended((await first).sessionId);
+	for (const dispatches of [firstDispatches, hostDispatches]) {
+		assert.deepEqual(
+			dispatches.map(({ state }) => state),
+			['pending', 'started'],
+		);
+	}
+	await until(s.service, 'changed', () => s.mentionRuns(s.guest.id).length > 0);
+	await s.ended(s.mentionRuns(s.guest.id)[0].id);
+	await until(s.service, 'changed', () => closingRuns(s).length > 0);
+	await s.ended(closingRuns(s)[0].id);
+});
+
+// @covers bot-mentions: Mentioned bots run after the host, one at a time
+test('a real refusal after engine recovery hands over with the refusal recorded', async (t) => {
+	const s = await setup(t);
+	await s.service.save({ ...s.host, signIn: { kind: 'none' } });
+	s.options.engineAvailable = false;
+	await s.service.reconcile();
+	s.options.engineAvailable = true;
+	const dispatches = observeUserDispatches(s.service, s.host.id);
+
+	const { message, error } = await post(s, s.host.id, '@Terminay guest-silent');
+	assert.match(error, /not signed in/);
+	assert.deepEqual(
+		dispatches.map(({ state }) => state),
+		['pending', 'failed'],
+	);
+	assert.equal(dispatches.at(-1).error, error);
+	await until(s.service, 'changed', () => s.mentionRuns(s.guest.id).length > 0);
+	const [run] = s.mentionRuns(s.guest.id);
+	assert.equal(run.origin.messageId, message.id);
+	await s.ended(run.id);
+});
+
+// @covers bot-mentions: Mentioned bots run after the host, one at a time
+test('startup still fails a persisted mention with no host dispatch and hands it over', async (t) => {
+	const s = await setup(t);
+	const message = s.service.messages.post(
+		s.host.id,
+		'user',
+		'@Terminay guest-silent',
+		null,
+		'orphaned-post',
+	);
+	s.service.handOvers.start(
+		s.host.id,
+		message.id,
+		message.id,
+		[{ botId: s.guest.id, name: s.guest.name }],
+		[],
+	);
+	assert.equal(message.dispatch.state, 'pending');
+
+	await s.service.reconcile();
+	const { dispatch } = s.service.messages.get(s.host.id, message.id);
+	assert.equal(dispatch.state, 'failed');
+	assert.match(dispatch.error, /Server restarted before this message started/);
+	await until(s.service, 'changed', () => s.mentionRuns(s.guest.id).length > 0);
+	const [run] = s.mentionRuns(s.guest.id);
+	assert.equal(run.origin.messageId, message.id);
+	await s.ended(run.id);
+	await s.service.handOvers.poke(s.host.id);
+	assert.equal(s.mentionRuns(s.guest.id).length, 1);
 });
 
 // @covers bot-mentions: What the host is told

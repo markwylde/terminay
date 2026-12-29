@@ -22,7 +22,11 @@ import {
 	BOT_BANNER_KIT_CSS,
 	BOT_BANNER_TOKENS,
 } from '@terminay/protocol';
-import { runtime as botRuntime, until } from './fixtures/bot-test-runtime.mjs';
+import {
+	observeUserDispatches,
+	runtime as botRuntime,
+	until,
+} from './fixtures/bot-test-runtime.mjs';
 
 const bot = 'abc123def456';
 const page = '<!doctype html><p>Next train 07:42</p>';
@@ -209,6 +213,44 @@ test('placeholders are filled once, and other braces stay as written', () => {
 	assert.equal(fillBannerMessage('Use {} for {x}', { x: 'y' }), 'Use {} for y');
 	assert.equal(fillBannerMessage('{ spaced } {a-b}', {}), '{ spaced } {a-b}');
 	assert.throws(() => fillBannerMessage('Solve {issue}', {}), (e) => e.code === 'validation');
+});
+
+// @covers bot-banner: Banner actions post messages as the user
+test('a banner post acknowledges its message while startup reconciliation is still running', async (t) => {
+	const { r, s, bot, quiet } = await serviceSetup(t);
+	const cleanup = Promise.withResolvers();
+	const cleaning = Promise.withResolvers();
+	r.hooks.removeHelpers = () => {
+		cleaning.resolve();
+		return cleanup.promise;
+	};
+	const reconciliation = s.reconcile();
+	await cleaning.promise;
+
+	const dispatches = observeUserDispatches(s, bot.id);
+	let messageId;
+	try {
+		({ messageId } = await s.postBannerAction(bot.id, {
+			contentRevision: 1,
+			actionId: 'solve',
+			values: { issue: 1477 },
+			key: 'startup-click',
+		}));
+		assert.equal(s.messages.get(bot.id, messageId).dispatch.state, 'pending');
+	} finally {
+		cleanup.resolve();
+		await reconciliation;
+	}
+	await until(
+		s,
+		'changed',
+		() => s.messages.get(bot.id, messageId).dispatch.state !== 'pending',
+	);
+	await quiet();
+	assert.deepEqual(
+		dispatches.map(({ state }) => state),
+		['pending', 'started'],
+	);
 });
 
 // @covers bot-banner: The server checks every banner action
