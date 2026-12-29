@@ -1,6 +1,6 @@
 import { MAX_FILE_CONTENT_RANGE_BYTES, type JsonValue } from "@terminay/protocol";
 import type { CommandOptions, QueryOptions } from "./types.js";
-import type { BinaryCommandTransport, BinaryQueryTransport, QueryCommandTransport } from "./queryCommand.js";
+import { ClientBinaryUploadUnavailableError, type BinaryCommandTransport, type BinaryQueryTransport, type QueryCommandTransport } from "./queryCommand.js";
 
 export const FILE_VIEWER_OPERATIONS = Object.freeze({
   capabilities: "files.preview-metadata",
@@ -525,13 +525,15 @@ export class FileViewerClient {
 
   /** The draft travels in the command body, so the frame header limit never
    * bounds the size of a file that can be saved (ADR-0193). */
-  async editSession(sessionId: string, text: string, expectedDraftRevision?: number, options: CommandOptions = {}): Promise<JsonValue> {
-    const draft = boundedText(text, "draft text");
+  async editSession(sessionId: string, content: string | Uint8Array, expectedDraftRevision?: number, options: CommandOptions = {}): Promise<JsonValue> {
+    const draft = typeof content === "string" ? boundedText(content, "draft text") : content;
     const payload = { sessionId: boundedPath(sessionId, "session id"), ...(expectedDraftRevision === undefined ? {} : { expectedDraftRevision: boundedUInt(expectedDraftRevision, "draft revision") }) };
     const binary = this.transport as Partial<BinaryCommandTransport>;
     if (typeof binary.commandWithBody === "function") {
-      return binary.commandWithBody<JsonValue>(FILE_VIEWER_OPERATIONS.edit, payload, new TextEncoder().encode(draft), options);
+      const bytes = typeof draft === "string" ? new TextEncoder().encode(draft) : draft;
+      return binary.commandWithBody<JsonValue>(FILE_VIEWER_OPERATIONS.edit, payload, bytes, options);
     }
+    if (typeof draft !== "string") throw new ClientBinaryUploadUnavailableError();
     return this.transport.command<JsonValue>(FILE_VIEWER_OPERATIONS.edit, { ...payload, text: draft }, options);
   }
 
@@ -543,8 +545,9 @@ export class FileViewerClient {
   }
 
   /** Discard the session's draft and read the disk again ("Reload from disk"). */
-  async reloadSession(sessionId: string, options: CommandOptions = {}): Promise<JsonValue> {
-    return this.transport.command<JsonValue>(FILE_VIEWER_OPERATIONS.reload, { sessionId: boundedPath(sessionId, "session id"), confirm: true }, options);
+  async reloadSession(sessionId: string, { expectedDraftRevision, ...options }: CommandOptions & { readonly expectedDraftRevision?: number } = {}): Promise<JsonValue> {
+    const payload = { sessionId: boundedPath(sessionId, "session id"), confirm: true, ...(expectedDraftRevision === undefined ? {} : { expectedDraftRevision: boundedUInt(expectedDraftRevision, "draft revision") }) };
+    return this.transport.command<JsonValue>(FILE_VIEWER_OPERATIONS.reload, payload, options);
   }
 
   /** Rebase the session's draft onto the disk as it is now ("Keep local edits"). */

@@ -442,6 +442,13 @@ export class FileSession {
 		// Closed or disposed while the stat was pending: stay closed (ADR-0205).
 		const stillOpen = this.ensureOpen();
 		if (!stillOpen.ok) return stillOpen;
+		// A cleanup for an earlier save cannot discard an edit made during stat.
+		const latestDraftFailure = this.checkExpected(
+			options.expectedDraftRevision,
+			this.draftRevisionValue,
+			'draft revision is stale',
+		);
+		if (latestDraftFailure !== undefined) return latestDraftFailure;
 		this.diskBytes = undefined;
 		this.draftBytes = undefined;
 		this.sizeValue = undefined;
@@ -495,7 +502,7 @@ export class FileSession {
 				error: new FileServiceError(
 					'save_precondition',
 					draftFailure.error.message,
-					draftFailure.error.details,
+					{ ...draftFailure.error.details, reason: 'draft_revision' },
 				),
 			};
 		if (!this.dirtyValue || this.draftBytes === undefined)
@@ -545,7 +552,7 @@ export class FileSession {
 					error: new FileServiceError(
 						'save_precondition',
 						pinnedDraft.error.message,
-						pinnedDraft.error.details,
+						{ ...pinnedDraft.error.details, reason: 'draft_revision' },
 					),
 				};
 			if (expectedDisk !== undefined) {

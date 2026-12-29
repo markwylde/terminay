@@ -176,10 +176,10 @@ test('a server gateway save declares its base and reports a refused save as a co
 	const gateway = createServerFileGateway({
 		client: {
 			async openFile(relativePath) {
-				return { sessionId: `session:${relativePath}`, metadata: {} };
+				return { sessionId: `session:${relativePath}`, metadata: { dirty: false, draftRevision: 0 } };
 			},
 			async editSession() {
-				return { ok: true, value: {} };
+				return { ok: true, value: { draftRevision: 1 } };
 			},
 			async saveSession(sessionId, diskRevision, draftRevision, base) {
 				saves.push([sessionId, diskRevision, draftRevision, base]);
@@ -199,7 +199,7 @@ test('a server gateway save declares its base and reports a refused save as a co
 	const file = '/workspace/project-a/notes.txt';
 	const base = { mtimeMs: 5, size: 3 };
 	await gateway.saveFile(file, { kind: 'text', text: 'next' }, base);
-	assert.deepEqual(saves, [['session:notes.txt', undefined, undefined, base]]);
+	assert.deepEqual(saves, [['session:notes.txt', undefined, 1, base]]);
 	assert.deepEqual(reloads, []);
 
 	saveResult = { ok: false, error: { code: 'save_precondition', message: 'the file changed on disk' } };

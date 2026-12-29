@@ -75,11 +75,11 @@ function inMemoryServer(initial) {
 			return { bytes, truncated: false };
 		},
 		async openFile(relativePath) {
-			return { sessionId: `session:${relativePath}`, metadata: {} };
+			return { sessionId: `session:${relativePath}`, metadata: { dirty: false, draftRevision: 0 } };
 		},
 		async editSession(_sessionId, text) {
 			draft = new TextEncoder().encode(text);
-			return { ok: true, value: {} };
+			return { ok: true, value: { draftRevision: 1 } };
 		},
 		async saveSession() {
 			server.disk = draft;
@@ -287,7 +287,7 @@ test('the panel carries the draft BOM on every text save and falls back to HEX o
 	const fallbacks = panel.match(/showUndecodableTextAsHex\(/g) ?? [];
 	assert.equal(reads.length, 3, 'load, Reload from disk, and the post-save check');
 	assert.equal(fallbacks.length, 2, 'load and Reload from disk fall back to HEX');
-	assert.equal((panel.match(/textByteOrderMarkRef\.current = content\.byteOrderMark/g) ?? []).length, 2);
+	assert.equal((panel.match(/textByteOrderMarkRef\.current = content\.byteOrderMark;\s*setDraftText\(content\.text\);\s*(?:\/\/[^\n]*\n\s*)?draftBufferRef\.current\.replaceText\(content\.text, content\.byteOrderMark\)/g) ?? []).length, 2);
 	// Server classifications pass through the HEX record wherever they are applied.
 	assert.equal((panel.match(/presentFileInfo\(/g) ?? []).length, 4, 'load, watch refresh, Reload from disk, Keep local edits');
 });

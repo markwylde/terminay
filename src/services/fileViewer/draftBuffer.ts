@@ -1,4 +1,5 @@
 import type { FileReadResponse, FileSavePayload } from '../../types/fileViewer'
+import { decodeFileText, type FileTextContent, splitByteOrderMark, withByteOrderMark } from './textEncoding'
 
 function decodeBase64(base64: string): Uint8Array {
   const binary = window.atob(base64)
@@ -23,32 +24,38 @@ export function createFileDraftBuffer(options: {
   base64?: string
   text?: string
 }) {
+  // The comparison base includes the BOM. The editor text stores it separately.
   let initialText: string | null = options.text ?? null
   let draftText: string | null = options.text ?? null
+  let draftByteOrderMark = false
   let initialBytes = options.base64 ? decodeBase64(options.base64) : null
   let draftBytes = initialBytes ? initialBytes.slice() : null
   // Counts every change to the draft, so a caller can tell whether the draft
   // changed across an await without comparing its content.
   let revision = 0
 
+  const getTextContent = (): FileTextContent => draftBytes
+    ? splitByteOrderMark(new TextDecoder('utf-8', { ignoreBOM: true }).decode(draftBytes))
+    : { text: draftText ?? '', byteOrderMark: draftByteOrderMark }
+
+  const encodeDraftText = () => new TextEncoder().encode(withByteOrderMark(draftText ?? '', draftByteOrderMark))
+  const decodeTextBase = () => {
+    if (!initialBytes) return
+    try {
+      const base = decodeFileText(initialBytes)
+      initialText = withByteOrderMark(base.text, base.byteOrderMark)
+      initialBytes = null
+    } catch {
+      // Invalid UTF-8 has no equivalent text base. Keep the original bytes.
+    }
+  }
+
   return {
     getBase64(): string {
-      if (draftBytes) {
-        return encodeBase64(draftBytes)
-      }
-
-      if (draftText !== null) {
-        return window.btoa(unescape(encodeURIComponent(draftText)))
-      }
-
-      return ''
+      return encodeBase64(draftBytes ?? encodeDraftText())
     },
     getByteLength(): number {
-      if (draftBytes) {
-        return draftBytes.length
-      }
-
-      return new TextEncoder().encode(draftText ?? '').length
+      return (draftBytes ?? encodeDraftText()).byteLength
     },
     getPayload(): FileSavePayload {
       if (draftBytes) {
@@ -61,21 +68,15 @@ export function createFileDraftBuffer(options: {
       return {
         kind: 'text',
         text: draftText ?? '',
+        ...(draftByteOrderMark ? { byteOrderMark: true } : {}),
       }
     },
     getRevision(): number {
       return revision
     },
+    getTextContent,
     getText(): string {
-      if (draftText !== null) {
-        return draftText
-      }
-
-      if (draftBytes) {
-        return new TextDecoder().decode(draftBytes)
-      }
-
-      return ''
+      return getTextContent().text
     },
     isDirty(): boolean {
       if (draftBytes && initialBytes) {
@@ -92,7 +93,7 @@ export function createFileDraftBuffer(options: {
         return false
       }
 
-      return (draftText ?? '') !== (initialText ?? '')
+      return initialBytes !== null || withByteOrderMark(draftText ?? '', draftByteOrderMark) !== (initialText ?? '')
     },
     /**
      * Make `payload` the content on disk without touching the draft. The
@@ -100,19 +101,14 @@ export function createFileDraftBuffer(options: {
      * dirty against what was saved.
      */
     markSaved(payload: FileSavePayload) {
-      if (draftBytes) {
-        initialBytes =
-          payload.kind === 'binary'
-            ? decodeBase64(payload.base64)
-            : new TextEncoder().encode(payload.text)
+      if (payload.kind === 'binary') {
+        initialBytes = decodeBase64(payload.base64)
         initialText = null
-        return
+        if (!draftBytes) decodeTextBase()
+      } else {
+        initialText = withByteOrderMark(payload.text, payload.byteOrderMark)
+        initialBytes = draftBytes ? new TextEncoder().encode(initialText) : null
       }
-      initialText =
-        payload.kind === 'text'
-          ? payload.text
-          : new TextDecoder().decode(decodeBase64(payload.base64))
-      initialBytes = null
     },
     replaceBytes(base64: string) {
       const next = decodeBase64(base64)
@@ -125,21 +121,20 @@ export function createFileDraftBuffer(options: {
     replaceFromRead(readResponse: FileReadResponse) {
       this.replaceBytes(readResponse.base64)
     },
-    replaceText(text: string) {
+    replaceText(text: string, byteOrderMark = false) {
       revision += 1
-      initialText = text
+      initialText = withByteOrderMark(text, byteOrderMark)
       draftText = text
+      draftByteOrderMark = byteOrderMark
       initialBytes = null
       draftBytes = null
     },
     setByte(offset: number, value: number) {
       revision += 1
       if (!draftBytes) {
-        const encoder = new TextEncoder()
-        draftBytes = encoder.encode(draftText ?? '')
-        initialBytes = encoder.encode(initialText ?? '')
+        draftBytes = encodeDraftText()
+        initialBytes ??= new TextEncoder().encode(initialText ?? '')
         draftText = null
-        initialText = null
       }
 
       if (offset >= 0 && offset < draftBytes.length) {
@@ -148,13 +143,12 @@ export function createFileDraftBuffer(options: {
     },
     setText(text: string) {
       // Writing back the text it already holds is not a change.
-      if (text !== this.getText()) revision += 1
-      if (initialText === null && initialBytes) {
-        initialText = new TextDecoder().decode(initialBytes)
-      }
+      const current = getTextContent()
+      if (text !== current.text) revision += 1
+      if (draftBytes) decodeTextBase()
       draftText = text
+      draftByteOrderMark = current.byteOrderMark
       draftBytes = null
-      initialBytes = null
     },
   }
 }

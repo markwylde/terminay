@@ -19,6 +19,7 @@ import { build } from 'esbuild';
  */
 
 const {
+	createServerFileGateway,
 	ServerPortTransport,
 	ServerScopedMessagePort,
 	ServerTerminalAuthority,
@@ -92,6 +93,88 @@ test('saving and creating a file with a 240-byte name succeeds', async (t) => {
 		assert.equal(await modeOf(join(root, created)), defaultMode());
 	assert.deepEqual((await readdir(root)).sort(), [LONG_NAME, created].sort());
 });
+
+// @covers file-viewer: HEX mode
+test('saving a HEX edit writes the exact bytes to disk', async (t) => {
+	const root = await project(t);
+	const name = 'sample.bin';
+	const file = join(root, name);
+	await writeFile(file, Buffer.from([0x00, 0xff, 0x41, 0x80]));
+	const client = await connected(t, 'save-hex', root);
+	const gateway = createServerFileGateway({ client, projectId: 'p', projectRoot: root });
+	const info = await gateway.getFileInfo(file);
+	const read = await gateway.readFileBytes(file, { offset: 0, length: info.size });
+	const draft = Buffer.from(read.base64, 'base64');
+	draft[2] = 0xfe;
+
+	await gateway.saveFile(file, { kind: 'binary', base64: draft.toString('base64') }, {
+		mtimeMs: info.mtimeMs,
+		size: info.size,
+	});
+
+	assert.deepEqual(await readFile(file), Buffer.from([0x00, 0xff, 0xfe, 0x80]));
+	const reopened = await gateway.readFileBytes(file, { offset: 0, length: draft.length });
+	assert.equal(reopened.base64, draft.toString('base64'));
+});
+
+// @covers file-viewer: HEX mode
+test('a stale HEX save preserves the disk write and can retry with its draft', async (t) => {
+	const root = await project(t);
+	const name = 'sample.bin';
+	const file = join(root, name);
+	await writeFile(file, Buffer.from([0x00, 0xff]));
+	const client = await connected(t, 'save-hex-stale', root);
+	const gateway = createServerFileGateway({ client, projectId: 'p', projectRoot: root });
+	const base = await gateway.getFileInfo(file);
+	const external = Buffer.from([0x00, 0x11, 0x22]);
+	const draft = Buffer.from([0x00, 0xfe]);
+	const payload = { kind: 'binary', base64: draft.toString('base64') };
+	await writeFile(file, external);
+
+	await assert.rejects(gateway.saveFile(file, payload, {
+		mtimeMs: base.mtimeMs,
+		size: base.size,
+	}), { name: 'FileSaveConflictError' });
+	assert.deepEqual(await readFile(file), external);
+	assert.equal((await client.openFile(name, 'p')).metadata.dirty, false);
+
+	const fresh = await gateway.getFileInfo(file);
+	await gateway.saveFile(file, payload, { mtimeMs: fresh.mtimeMs, size: fresh.size });
+	assert.deepEqual(await readFile(file), draft);
+});
+
+// @covers file-viewer: Authoritative draft revisions
+for (const operation of ['editSession', 'saveSession']) {
+	test(`a HEX save preserves a newer shared draft before ${operation}`, async (t) => {
+		const root = await project(t);
+		const name = 'sample.bin';
+		const file = join(root, name);
+		const original = Buffer.from([0x00, 0xff]);
+		const peerDraft = Uint8Array.of(0x00, 0xaa);
+		await writeFile(file, original);
+		const client = await connected(t, 'save-hex-peer', root);
+		const gateway = createServerFileGateway({ client, projectId: 'p', projectRoot: root });
+		const { size, mtimeMs } = await gateway.getFileInfo(file);
+		const opened = await client.openFile(name, 'p');
+		const forward = client[operation].bind(client);
+		const edit = client.editSession.bind(client);
+		client[operation] = async (...args) => {
+			const { metadata } = await client.openFile(name, 'p');
+			assert.equal((await edit(opened.sessionId, peerDraft, metadata.draftRevision)).ok, true);
+			return forward(...args);
+		};
+
+		const payload = { kind: 'binary', base64: Buffer.from([0x00, 0xfe]).toString('base64') };
+		await assert.rejects(gateway.saveFile(file, payload, { mtimeMs, size }), /draft changed in another window/);
+		assert.deepEqual(await readFile(file), original);
+
+		const { sessionId, metadata } = await client.openFile(name, 'p');
+		assert.equal(metadata.dirty, true);
+		assert.deepEqual((await client.readSessionRange(sessionId, 0, 2)).bytes, peerDraft);
+		await assert.rejects(gateway.saveFile(file, payload), /unsaved changes to this file/);
+		assert.deepEqual((await client.readSessionRange(sessionId, 0, 2)).bytes, peerDraft);
+	});
+}
 
 function createPtyFactory() {
 	const processes = [];
@@ -193,6 +276,7 @@ async function importAuthority() {
 			platform: 'node',
 			stdin: {
 				contents: [
+					`export { createServerFileGateway } from ${JSON.stringify(new URL('../src/services/fileViewer/serverFileGateway.ts', import.meta.url).pathname)}`,
 					`export { ServerTerminalAuthority } from ${JSON.stringify(new URL('../electron/serverTerminalAuthority.ts', import.meta.url).pathname)}`,
 					`export { TerminalService } from ${JSON.stringify(new URL('../packages/server-core/src/terminalService/service.ts', import.meta.url).pathname)}`,
 					`export { ServerPortTransport, ServerScopedMessagePort } from ${JSON.stringify(new URL('../src/shared/serverPortTransport.ts', import.meta.url).pathname)}`,

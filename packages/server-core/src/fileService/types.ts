@@ -165,7 +165,7 @@ export interface FileServiceErrorDetails {
 	readonly canonical?: string;
 	readonly max?: number;
 	/** Why a save was refused, when the code alone does not say. */
-	readonly reason?: 'disk_unchecked' | 'changed_on_disk';
+	readonly reason?: 'disk_unchecked' | 'changed_on_disk' | 'draft_revision';
 }
 
 export class FileServiceError extends Error {

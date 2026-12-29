@@ -96,6 +96,35 @@ test("editSession sends a draft larger than the header limit as the command body
   await client.close();
 });
 
+test("editSession sends non-UTF-8 bytes larger than the header limit verbatim", async () => {
+  const { client, transport, facade } = await connected();
+  const bytes = new Uint8Array(DEFAULT_PROTOCOL_LIMITS.maxHeaderBytes + 1);
+  bytes.set([0xef, 0xbb, 0xbf, 0xff, 0x80]);
+  await new FileViewerClient(facade).editSession("session-1", bytes, 3);
+  const sent = lastCommand(transport, "files.edit");
+  assert.deepEqual(sent.body, bytes);
+  assert.deepEqual(sent.envelope.payload, { sessionId: "session-1", expectedDraftRevision: 3 });
+  await client.close();
+});
+
+test("an oversized binary edit is refused before sending a command", async () => {
+  const { client, transport, facade } = await connected();
+  const bytes = new Uint8Array(DEFAULT_PROTOCOL_LIMITS.maxBodyBytes + 1);
+  await assert.rejects(new FileViewerClient(facade).editSession("session-1", bytes), /body exceeds limit/);
+  assert.equal(lastCommand(transport, "files.edit"), undefined);
+  await client.close();
+});
+
+test("editSession refuses bytes on a transport without command bodies", async () => {
+  const files = new FileViewerClient({
+    async query() { return null; },
+    async command() { assert.fail("the transport received a binary draft as JSON"); },
+  });
+  await assert.rejects(files.editSession("session-1", Uint8Array.of(0xff)), {
+    name: "ClientBinaryUploadUnavailableError",
+  });
+});
+
 test("editSession sends an empty draft so the file can be cleared", async () => {
   const { client, transport, facade } = await connected();
   await new FileViewerClient(facade).editSession("session-1", "");
