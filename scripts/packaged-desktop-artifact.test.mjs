@@ -30,4 +30,29 @@ test('packaged file entry uses relative references to existing assets', async ()
 		assert.match(reference, /^\.\//u);
 		await access(path.join(outputRoot, reference));
 	}
+
+	const scripts = [...html.matchAll(/<script\b[^>]*>/gu)].map(([tag]) => tag);
+	const observer = scripts.findIndex(
+		(tag) =>
+			tag.includes('id="terminay-entry-observer"') &&
+			tag.includes('src="./server-entry-loading.js"'),
+	);
+	const entry = scripts.findIndex(
+		(tag) => tag.includes('type="module"') && tag.includes('src='),
+	);
+	assert.ok(
+		observer >= 0 && entry > observer,
+		'The entry observer must run before the compiled module',
+	);
+	const manifest = JSON.parse(
+		await readFile(path.join(outputRoot, 'manifest.json'), 'utf8'),
+	);
+	assert.ok(
+		manifest.assets.some(
+			({ path: assetPath }) =>
+				assetPath ===
+				`/remote-app/${manifest.bundleId}/server-entry-loading.js`,
+		),
+		'The entry observer must be declared in the verified bundle',
+	);
 });
