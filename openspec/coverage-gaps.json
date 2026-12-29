@@ -26,7 +26,6 @@
 		"A generated title is a named title"
 	],
 	"automations": [
-		"The editor's Save always answers",
 		"A failed refresh keeps the automations on show"
 	],
 	"bot-check-ins": [

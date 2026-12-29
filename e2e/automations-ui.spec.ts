@@ -9,7 +9,8 @@ import {
 	frontHomeTab as front,
 } from './support/home-tabs';
 import { createStartedProject } from './support/project-start';
-import { pickOption } from './support/settings';
+import { keepReviewImages, reviewImage } from './support/review-images';
+import { pickOption, setDeviceAppearance } from './support/settings';
 import {
 	activeTerminalPanel,
 	settledTerminalSessionId,
@@ -164,6 +165,103 @@ test.describe('Automations section', () => {
 				'[data-terminay-automation-enabled]',
 			),
 		).not.toBeChecked();
+	});
+
+	for (const { width, height } of [
+		{ width: 1120, height: 780 },
+		{ width: 390, height: 844 },
+	]) {
+		// @covers automations: The editor's Save always answers
+		test(`creating with an empty name returns to its field at ${width}px`, async ({
+			electronApp,
+			mainWindow,
+		}, testInfo) => {
+			await openAutomations(mainWindow);
+			await front(mainWindow).locator('[data-terminay-automation-new]').first().click();
+			await resize(mainWindow, electronApp, { x: 0, y: 0, width, height });
+			await expect.poll(() => mainWindow.evaluate(() => window.innerWidth)).toBe(width);
+
+			const form = editor(mainWindow);
+			const name = form.getByRole('textbox', { name: 'Name', exact: true });
+			const command = field(mainWindow, 'command');
+			const create = form.getByRole('button', { name: 'Create automation' });
+			const message = 'Enter a name for this automation.';
+			const error = form.getByText(message, { exact: true });
+
+			await expect(name).toHaveValue('');
+			await command.fill('echo report');
+			await field(mainWindow, 'keep-history').scrollIntoViewIfNeeded();
+			await expect(name).not.toBeInViewport();
+			await create.click();
+
+			await expect.soft(name).toBeFocused({ timeout: 3_000 });
+			await expect.soft(name).toBeInViewport({ ratio: 1, timeout: 3_000 });
+			await expect.soft(error).toBeInViewport({ ratio: 1, timeout: 3_000 });
+			await expect.soft(name).toHaveAccessibleDescription(message, { timeout: 3_000 });
+			await expect(command).toHaveValue('echo report');
+			if (keepReviewImages(testInfo)) {
+				const touch = width === 390
+					? await mainWindow.context().newCDPSession(mainWindow)
+					: undefined;
+				try {
+					if (touch !== undefined) {
+						await touch.send('Emulation.setTouchEmulationEnabled', {
+							enabled: true,
+							maxTouchPoints: 1,
+						});
+						await expect
+							.poll(() => mainWindow.evaluate(() => matchMedia('(pointer: coarse)').matches))
+							.toBe(true);
+					}
+					for (const scheme of ['light', 'dark'] as const) {
+						await setDeviceAppearance(mainWindow, scheme);
+						await expect(mainWindow.locator('html')).toHaveAttribute('data-tds-theme', scheme);
+						await reviewImage(mainWindow, testInfo, `empty-name-${width}-${scheme}`);
+					}
+				} finally {
+					await touch?.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+					await touch?.detach();
+				}
+			}
+
+			await name.fill('Daily report');
+			await expect(error).toHaveCount(0);
+			await create.click();
+			const detail = front(mainWindow).locator('[data-terminay-automation-detail]');
+			await expect(detail).toContainText('Daily report');
+			await expect(detail).toContainText('echo report');
+		});
+	}
+
+	// @covers automations: The editor's Save always answers
+	test('Enter returns to a blank name when editing an automation', async ({
+		mainWindow,
+	}) => {
+		await openAutomations(mainWindow);
+		await createCommandAutomation(mainWindow, {
+			name: 'Daily report',
+			command: 'echo original',
+		});
+		await front(mainWindow).getByRole('button', { name: 'Edit', exact: true }).click();
+		const form = editor(mainWindow);
+		const name = form.getByRole('textbox', { name: 'Name', exact: true });
+		const command = field(mainWindow, 'command');
+		const error = form.getByText('Enter a name for this automation.', { exact: true });
+		await name.fill('   ');
+		await command.fill('echo updated');
+		await command.press('Enter');
+
+		await expect(name).toBeFocused();
+		await expect(error).toBeInViewport({ ratio: 1 });
+		await expect(command).toHaveValue('echo updated');
+		await expect(form.locator('[data-terminay-automation-error]')).toHaveCount(0);
+
+		await name.fill('Updated report');
+		await expect(error).toHaveCount(0);
+		await form.getByRole('button', { name: 'Save automation' }).click();
+		const detail = front(mainWindow).locator('[data-terminay-automation-detail]');
+		await expect(detail).toContainText('Updated report');
+		await expect(detail).toContainText('echo updated');
 	});
 
 	// @covers automations: Schedule trigger

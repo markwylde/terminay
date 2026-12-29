@@ -642,6 +642,7 @@ export function formTrigger(form: AutomationForm): AutomationTrigger {
 
 /** The fields the form itself can refuse, so the reason is shown on them. */
 export type DraftField =
+	| 'name'
 	| 'time'
 	| 'maxDuration'
 	| 'cooldown'
@@ -677,13 +678,12 @@ export const TIME_REFUSAL =
 	'Write the time as hours and minutes, such as 09:00.';
 
 /**
- * The draft the server validates. Only what the form cannot express at all
- * (a number that is not a number, a time that is not a time) is refused here;
- * everything else — a bad schedule, a trigger the action cannot serve, a
- * missing Macro field — is the server's to refuse, so its reason is the one
- * the person reads.
+ * Convert the form to a draft and report errors the editor can show on a field.
+ * The server validates the complete draft, including the trigger and action.
  */
 export function formToDraft(form: AutomationForm): DraftResult {
+	if (form.name.trim() === '')
+		return fail('Enter a name for this automation.', 'name');
 	if (timeIsRefused(form)) return fail(TIME_REFUSAL, 'time');
 	const maxMinutes = wholeNumber(form.maxDurationMinutes);
 	if (launchesRunTerminal(form.actionKind) && maxMinutes === undefined)
