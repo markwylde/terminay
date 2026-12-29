@@ -56,6 +56,7 @@ export interface DocumentationCatalogResult {
 	readonly partial: boolean;
 	readonly partialReason?: DocumentationPartialReason;
 	readonly nextCursor?: string;
+	readonly skippedUnreadableDirectory?: boolean;
 	readonly observationCapability: DocumentationObservationCapability;
 }
 
@@ -147,23 +148,74 @@ export class DocumentationCatalog {
 		const started = this.now();
 		const root = await this.resolver.root();
 		const documents: DocumentationDocument[] = [];
-		const folders = new Set<string>();
+		const folders = new Map<string, DocumentationFolder>();
+		const cursorParts = options.cursor?.split('/') ?? [];
 		let scannedEntries = 0;
 		let scannedFiles = 0;
-		let partialReason: DocumentationPartialReason | undefined;
+		let stopReason: DocumentationPartialReason | undefined;
+		let depthLimited = false;
 		let skippedDirectory = false;
-		let skipping = options.cursor !== undefined && options.cursor.length > 0;
+		let lastScannedPath: string | undefined;
+		let nextCursor: string | undefined;
 		const deadline = started + this.maxDurationMs;
+		const encoder = new TextEncoder();
+		const jsonBytes = (value: object): number =>
+			encoder.encode(JSON.stringify(value)).byteLength;
+		let resultBytes = jsonBytes({ folders: [], documents: [] });
 
+		const stop = (reason: DocumentationPartialReason, canResume = true): void => {
+			stopReason = reason;
+			nextCursor = canResume ? lastScannedPath : undefined;
+		};
 		const timedOut = (): boolean => this.now() >= deadline;
-		const visit = async (relative: string, depth: number): Promise<void> => {
+
+		const collectDocument = async (
+			child: string,
+			extension: DocumentationExtension,
+		): Promise<boolean> => {
+			let canonical: string;
+			try {
+				canonical = await this.resolver.resolve(child, { requireFile: true });
+			} catch (error) {
+				if (isPathEscape(error)) return true;
+				throw error;
+			}
+			const document = await this.metadata(canonical, child, extension, options.signal);
+			const newFolders: DocumentationFolder[] = [];
+			let addedBytes = jsonBytes(document) + Number(documents.length > 0);
+			for (const relativePath of parentFolders(child)) {
+				if (folders.has(relativePath)) continue;
+				const folder: DocumentationFolder = {
+					kind: 'folder',
+					relativePath,
+					title: titleCase(relativePath.split('/').at(-1) ?? relativePath),
+				};
+				// Each record after the first in its array also adds a comma.
+				addedBytes += jsonBytes(folder) + Number(folders.size + newFolders.length > 0);
+				newFolders.push(folder);
+			}
+			const recordCount = documents.length + folders.size + 1 + newFolders.length;
+			if (
+				recordCount > DOCUMENTATION_CATALOG_LIMITS.maxPageRecords ||
+				resultBytes + addedBytes > this.maxResultBytes
+			) {
+				stop('result_limit', documents.length > 0);
+				return false;
+			}
+			documents.push(document);
+			for (const folder of newFolders) folders.set(folder.relativePath, folder);
+			resultBytes += addedBytes;
+			return true;
+		};
+
+		const visit = async (relative: string, depth: number, seeking: boolean): Promise<void> => {
 			throwIfAborted(options.signal);
 			if (timedOut()) {
-				partialReason ??= 'duration_limit';
+				stop('duration_limit');
 				return;
 			}
 			if (depth > this.maxDepth) {
-				partialReason ??= 'depth_limit';
+				depthLimited = true;
 				return;
 			}
 			let directory: string;
@@ -189,126 +241,78 @@ export class DocumentationCatalog {
 				skippedDirectory = true;
 				return;
 			}
-			for (const entry of entries) {
+			const cursorName = seeking ? cursorParts[depth] : undefined;
+			for (const entry of entries.filter(validName).sort(compareEntryName)) {
+				if (cursorName !== undefined && entry.name < cursorName) continue;
 				throwIfAborted(options.signal);
 				if (timedOut()) {
-					partialReason ??= 'duration_limit';
+					stop('duration_limit');
 					return;
 				}
-				if (++scannedEntries > this.maxEntries) {
-					partialReason ??= 'entry_limit';
-					return;
-				}
-				if (!validName(entry)) continue;
-				const child =
-					relative === '' ? entry.name : `${relative}/${entry.name}`;
-				if (entry.isSymbolicLink) continue;
-				if (entry.isDirectory) {
-					if (
-						!shouldSkipDocumentationDirectory(
-							entry.name,
-							this.ignoredDirectories,
-						)
-					)
-						await visit(child, depth + 1);
-					if (partialReason !== undefined) return;
+				const child = relative === '' ? entry.name : `${relative}/${entry.name}`;
+				const canDescend =
+					!entry.isSymbolicLink &&
+					entry.isDirectory &&
+					!shouldSkipDocumentationDirectory(entry.name, this.ignoredDirectories);
+
+				if (entry.name === cursorName) {
+					if (canDescend) await visit(child, depth + 1, true);
+					if (stopReason !== undefined) return;
 					continue;
 				}
-				if (!entry.isFile) continue;
-				const extensionValue = documentationExtension(child);
-				if (extensionValue === undefined) continue;
-				if (skipping) {
-					if (child === options.cursor) skipping = false;
-					continue;
-				}
-				if (++scannedFiles > this.maxFiles) {
-					partialReason ??= 'file_limit';
+
+				if (scannedEntries >= this.maxEntries) {
+					stop('entry_limit');
 					return;
 				}
-				let canonical: string;
-				try {
-					canonical = await this.resolver.resolve(child, { requireFile: true });
-				} catch (error) {
-					if (isPathEscape(error)) continue;
-					throw error;
+				const extension = !entry.isSymbolicLink && !entry.isDirectory && entry.isFile
+					? documentationExtension(child)
+					: undefined;
+				if (extension !== undefined && scannedFiles >= this.maxFiles) {
+					stop('file_limit');
+					return;
 				}
-				documents.push(
-					await this.metadata(canonical, child, extensionValue, options.signal),
-				);
-				for (const folder of parentFolders(child)) folders.add(folder);
+				scannedEntries += 1;
+				if (extension !== undefined) {
+					scannedFiles += 1;
+					if (!(await collectDocument(child, extension))) return;
+				}
+				// A directory is a traversal checkpoint before visiting its children.
+				lastScannedPath = child;
+				if (canDescend) await visit(child, depth + 1, false);
+				if (stopReason !== undefined) return;
 			}
 		};
 
 		try {
-			await visit('', 0);
+			await visit('', 0, true);
 		} catch (error) {
 			if (isAbortError(error)) {
-				partialReason ??= 'cancelled';
+				stop('cancelled', false);
 			} else {
 				throw error;
 			}
 		}
 
+		const partialReason =
+			depthLimited && (stopReason === undefined || nextCursor !== undefined)
+				? 'depth_limit'
+				: stopReason ?? (skippedDirectory ? 'unreadable_directory' : undefined);
 		documents.sort(compareDocument);
-		const orderedFolders = [...folders]
-			.map((relativePath) => ({
-				kind: 'folder' as const,
-				relativePath,
-				title: titleCase(relativePath.split('/').at(-1) ?? relativePath),
-			}))
-			.sort(compareFolder);
-
-		let pageDocuments = documents;
-		let pageFolders = orderedFolders;
-		let nextCursor: string | undefined;
-		const encode = (value: object): number =>
-			new TextEncoder().encode(JSON.stringify(value)).byteLength;
-		let resultShape = {
-			folders: pageFolders,
-			documents: pageDocuments,
-		};
-		if (
-			pageDocuments.length + pageFolders.length >
-				DOCUMENTATION_CATALOG_LIMITS.maxPageRecords ||
-			encode(resultShape) > this.maxResultBytes
-		) {
-			partialReason ??= 'result_limit';
-			while (
-				pageDocuments.length > 1 &&
-				encode(resultShape) > this.maxResultBytes
-			) {
-				pageDocuments = pageDocuments.slice(
-					0,
-					Math.max(1, Math.floor(pageDocuments.length / 2)),
-				);
-				const kept = new Set<string>();
-				for (const document of pageDocuments)
-					for (const folder of parentFolders(document.relativePath))
-						kept.add(folder);
-				pageFolders = orderedFolders.filter((folder) =>
-					kept.has(folder.relativePath),
-				);
-				resultShape = { folders: pageFolders, documents: pageDocuments };
-			}
-			nextCursor = pageDocuments.at(-1)?.relativePath;
-		} else if (partialReason !== undefined) {
-			nextCursor = documents.at(-1)?.relativePath;
-		}
-
-		if (skippedDirectory) partialReason ??= 'unreadable_directory';
-
-		const result: DocumentationCatalogResult = {
+		return {
 			revision: catalogRevision(scannedEntries, scannedFiles, documents),
-			folders: pageFolders,
-			documents: pageDocuments,
+			folders: [...folders.values()].sort(compareFolder),
+			documents,
 			scannedEntries,
 			scannedFiles,
 			partial: partialReason !== undefined,
 			observationCapability: this.observationCapability,
 			...(partialReason === undefined ? {} : { partialReason }),
 			...(nextCursor === undefined ? {} : { nextCursor }),
+			...(nextCursor !== undefined && skippedDirectory
+				? { skippedUnreadableDirectory: true }
+				: {}),
 		};
-		return result;
 	}
 
 	private async metadata(
@@ -440,11 +444,16 @@ function parentFolders(path: string): string[] {
 	return folders;
 }
 
+function compareEntryName(a: FileDirectoryEntry, b: FileDirectoryEntry): number {
+	return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+}
+
 function validName(entry: FileDirectoryEntry): boolean {
 	return (
 		typeof entry.name === 'string' &&
 		entry.name.length > 0 &&
 		!entry.name.includes('/') &&
+		!entry.name.includes('\0') &&
 		!entry.name.includes('\\') &&
 		entry.name !== '.' &&
 		entry.name !== '..'

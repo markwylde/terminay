@@ -76,18 +76,18 @@ export class ServerDocumentationCatalogAdapter {
 		const project = this.options.projects.get(projectId);
 		if (project === undefined || project.projectId !== projectId)
 			throw new FileServiceError('path_escape', 'project is not authorized');
-		const cursor =
-			typeof payload.cursor === 'string' ? payload.cursor : undefined;
+		const cursor = payload.cursor;
 		const knownRevision =
 			typeof payload.knownRevision === 'string'
 				? payload.knownRevision
 				: undefined;
 		if (
 			cursor !== undefined &&
-			(cursor.length === 0 ||
+			(typeof cursor !== 'string' ||
 				cursor.length > 4096 ||
-				cursor.startsWith('/') ||
-				cursor.includes('\\'))
+				cursor.includes('\\') ||
+				cursor.includes('\0') ||
+				cursor.split('/').some((part) => !part || part === '.' || part === '..'))
 		)
 			throw new FileServiceError(
 				'invalid_path',
@@ -116,6 +116,9 @@ export class ServerDocumentationCatalogAdapter {
 				...(result.nextCursor === undefined
 					? {}
 					: { nextCursor: result.nextCursor }),
+				...(result.skippedUnreadableDirectory
+					? { skippedUnreadableDirectory: true }
+					: {}),
 			} as JsonValue,
 			body,
 		};

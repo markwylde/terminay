@@ -28,6 +28,7 @@ export interface DocumentationCatalog {
 	readonly partial: boolean;
 	readonly partialReason?: string;
 	readonly nextCursor?: string;
+	readonly skippedUnreadableDirectory?: boolean;
 	readonly observationCapability: DocumentationObservationCapability;
 	readonly folders: readonly DocumentationFolder[];
 	readonly documents: readonly DocumentationDocument[];
@@ -79,6 +80,9 @@ export class DocumentationClient {
 				? {}
 				: { partialReason: text(metadata.partialReason, 'partialReason') }),
 			...(metadata.nextCursor === undefined ? {} : { nextCursor: path(metadata.nextCursor) }),
+			...(metadata.skippedUnreadableDirectory === undefined
+				? {}
+				: { skippedUnreadableDirectory: bool(metadata.skippedUnreadableDirectory, 'skippedUnreadableDirectory') }),
 			folders: Object.freeze(folders),
 			documents: Object.freeze(documents),
 		});
