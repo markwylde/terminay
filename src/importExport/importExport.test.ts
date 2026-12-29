@@ -574,6 +574,27 @@ test('bundle: round trip, automation-only export includes its macro, refusals', 
 	assert.throws(() => decodeBundle(' '.repeat(4 * 1024 * 1024 + 1)), /4 MiB/);
 });
 
+// @covers server-import-export: Ambiguous dependencies block bundle export
+test('bundle: export refuses an automation with duplicate macro names (#1543)', async (t) => {
+	const local = fakeServer({
+		macros: [macro('first', 'Build', 'make safe'), macro('second', 'Build', 'make other')],
+		automations: [automationRunning('a1', 'first')],
+	});
+	const snapshot = await readColumn(local.clients);
+	assert.equal(snapshot.macro.state, 'ok');
+	assert.equal(snapshot.automation.state, 'ok');
+	const selected = snapshot.automation.items;
+	const all = [...snapshot.macro.items, ...selected];
+	assert.throws(
+		() => {
+			const bundle = decodeBundle(encodeBundle(withDependencies(selected, all), 'Local'));
+			const bundledMacro = bundle.items.find((item) => item.kind === 'macro');
+			t.diagnostic(`Unexpected bundle macro steps: ${JSON.stringify(bundledMacro?.content.steps)}`);
+		},
+		{ name: 'BundleError', message: /Nightly prune.*[Mm]acro.*Build.*more than one/ },
+	);
+});
+
 test('validatePortable bounds', () => {
 	assert.throws(() => validatePortable({ kind: 'workflowTemplate', name: 'x', content: { description: '', category: '', openingPrompt: '', steps: [] } }), /1 to 50 steps/);
 	assert.throws(() => validatePortable({ kind: 'settingsCategory', name: 'remote', content: { values: {} } }), /cannot be copied|not a settings category/);
@@ -591,18 +612,76 @@ const automationInShell = (id: string, shellProfileId: string): Automation => ({
 	settings: { keepTerminalAfterRun: false, recordSession: false, cooldownSeconds: 0 },
 });
 
+const customProfile = (id: string, name: string, executable: string): Profile => ({
+	id,
+	name,
+	target: { kind: 'executable', executable },
+	args: [],
+	startupMode: 'default',
+	environment: {},
+});
+
+// @covers server-import-export: Ambiguous dependencies block bundle export
+test('bundle: a duplicate custom shell profile blocks the entire selection', async () => {
+	const local = fakeServer({
+		macros: [macro('independent', 'Independent')],
+		profiles: [
+			customProfile('profile:first', 'Fish', '/usr/bin/fish'),
+			customProfile('profile:second', ' fish ', '/usr/local/bin/fish'),
+		],
+		automations: [automationInShell('a1', 'profile:first')],
+	});
+	const { macro: macros, shellProfile, automation } = await readColumn(local.clients);
+	assert.equal(macros.state, 'ok');
+	assert.equal(shellProfile.state, 'ok');
+	assert.equal(automation.state, 'ok');
+	const selected = [...macros.items, ...automation.items];
+
+	assert.throws(() => withDependencies(selected, [...selected, ...shellProfile.items]), {
+		name: 'BundleError',
+		message: /Morning standup.*shell profile.*Fish.*more than one/,
+	});
+});
+
+// @covers server-import-export: Ambiguous dependencies block bundle export
+test('bundle: unrelated duplicates and matching names across kinds allow export', async () => {
+	const local = fakeServer({
+		macros: [macro('build', 'Build'), macro('test1', 'Test'), macro('test2', 'Test')],
+		profiles: [customProfile('profile:build', 'Build', '/usr/bin/fish')],
+		automations: [automationRunning('a1', 'build')],
+	});
+	const { macro: macros, shellProfile, automation } = await readColumn(local.clients);
+	assert.equal(macros.state, 'ok');
+	assert.equal(shellProfile.state, 'ok');
+	assert.equal(automation.state, 'ok');
+	const all = [...macros.items, ...shellProfile.items, ...automation.items];
+	const bundle = decodeBundle(encodeBundle(withDependencies(automation.items, all), 'Local'));
+
+	assert.deepEqual(bundle.items.map(({ kind, name }) => [kind, name]), [
+		['automation', 'Nightly prune'],
+		['macro', 'Build'],
+	]);
+});
+
 // @covers server-import-export: Built-in shell profile references bind by name on the target
 // @covers server-import-export: A bundle records the version its content needs
 // @covers server-import-export: An unresolvable built-in shell profile blocks review
 test('bundle: an automation in a discovered shell exports, imports and binds by name on the target (#1068)', async () => {
 	const local = fakeServer({
 		builtInProfiles: [{ id: 'profile:discovered:zsh', name: 'zsh', kind: 'discovered' }],
+		profiles: [
+			customProfile('profile:first', 'zsh', '/usr/bin/zsh'),
+			customProfile('profile:second', 'Zsh', '/usr/local/bin/zsh'),
+		],
 		automations: [automationInShell('a1', 'profile:discovered:zsh')],
 	});
 	const snapshot = await readColumn(local.clients);
-	const all = snapshot.automation.state === 'ok' ? snapshot.automation.items : [];
-	assert.equal(all[0].dangling, false);
-	const text = encodeBundle(withDependencies(all, all), 'Local', new Date(0));
+	assert.equal(snapshot.automation.state, 'ok');
+	assert.equal(snapshot.shellProfile.state, 'ok');
+	const selected = snapshot.automation.items;
+	const all = [...snapshot.shellProfile.items, ...selected];
+	assert.equal(selected[0].dangling, false);
+	const text = encodeBundle(withDependencies(selected, all), 'Local', new Date(0));
 	assert.ok(!/profile:discovered/.test(text), 'no profile ids');
 	const bundle = decodeBundle(text);
 	assert.equal(bundle.version, 2, 'a built-in reference makes the bundle version 2');
