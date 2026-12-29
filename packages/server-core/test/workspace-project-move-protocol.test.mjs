@@ -3,6 +3,7 @@ import test from "node:test";
 import { WorkspaceClient, TerminayClient } from "@terminay/client-core";
 import { createInMemoryTransportPair } from "@terminay/protocol-conformance";
 import {
+  CanonicalProjectPathResolver,
   WorkspaceStore,
   createInitialWorkspace,
   createServerCoreComposition,
@@ -177,13 +178,36 @@ test("project.move is denied to an authenticated read client", async () => {
   }
 });
 
-test("project.root.update atomically commits canonical catalog binding and workspace delta", async () => {
+// @covers language-intelligence: Language sessions are per project and language, shared and idle-reaped
+test("project.root.update commits canonical bindings and refreshes language sessions", async () => {
   const workspace = new WorkspaceStore(createInitialWorkspace("root-server"));
   const viewId = workspace.state.viewOrder[0];
   assert.equal(workspace.apply({ commandId: "project-a", expectedRevision: 0, command: { type: "project.create", projectId: "project-a", viewId, root: "/old/a", name: "A" } }).ok, true);
   assert.equal(workspace.apply({ commandId: "project-b", expectedRevision: 1, command: { type: "project.create", projectId: "project-b", viewId, root: "/old/b", name: "B" } }).ok, true);
   const catalogRoots = new Map([["project-a", "/old/a"], ["project-b", "/old/b"]]);
   const prepared = [];
+  const languageCalls = [];
+  const rootBound = Promise.withResolvers();
+  const finishHostCommit = Promise.withResolvers();
+  const finishOldSessionStop = Promise.withResolvers();
+  const provider = {
+    extensionId: "example.language",
+    languageServerId: "example.language:stub",
+    contribution: { id: "stub", displayName: "Stub", languageIds: ["typescript"], fileExtensions: [".ts"] },
+  };
+  const storage = {
+    realpath: (path) => path,
+    stat: (path) => ({
+      isDirectory: !path.endsWith(".ts"), isFile: path.endsWith(".ts"), size: 0,
+    }),
+  };
+  const projectContext = (projectId, root) => ({
+    projectId,
+    resolver: new CanonicalProjectPathResolver(root, storage),
+  });
+  const projects = new Map([...catalogRoots].map(([projectId, root]) => [
+    projectId, projectContext(projectId, root),
+  ]));
   const composition = createServerCoreComposition({
     allowUnresolvedTestSessions: true,
     serverId: "root-server",
@@ -191,13 +215,41 @@ test("project.root.update atomically commits canonical catalog binding and works
     capabilities: ["workspace", "files"],
     ptyFactory: createPtyFactory(),
     workspace,
+    language: {
+      projects,
+      maxSessions: 2,
+      extensions: {
+        languageServersFor: (selector) => selector === ".ts" ? [provider] : [],
+        async invokeLanguage(_extensionId, invocation) {
+          languageCalls.push(invocation);
+          if (invocation.method === "language.session.stop" &&
+              invocation.input.sessionId === languageCalls[0].input.sessionId) {
+            await finishOldSessionStop.promise;
+            throw new Error("old extension session stop failed");
+          }
+          return { ok: true };
+        },
+        onLanguageDiagnostics: () => () => {},
+        onLanguageSessionExit: () => () => {},
+        onHostStateChanged: () => () => {},
+      },
+    },
     workspaceOperations: {
       async prepareProjectRootUpdate(projectId, root) {
         prepared.push({ projectId, root });
         if (!root.startsWith("/canonical/")) throw new Error("root is not canonical");
+        const canonicalRoot = root === "/canonical/alias" ? "/canonical/a" : root;
         return {
-          canonicalRoot: root,
-          commit: () => { catalogRoots.set(projectId, root); },
+          canonicalRoot,
+          commit: async (onBound) => {
+            catalogRoots.set(projectId, canonicalRoot);
+            projects.set(projectId, projectContext(projectId, canonicalRoot));
+            onBound?.();
+            if (root === "/canonical/a") {
+              rootBound.resolve();
+              await finishHostCommit.promise;
+            }
+          },
         };
       },
     },
@@ -210,12 +262,24 @@ test("project.root.update atomically commits canonical catalog binding and works
   const projectA = await connect(composition, "project-a-client");
   const projectB = await connect(composition, "project-b-client");
   try {
+    const open = (connection, projectId, path) => connection.client.command("language.document.open", {
+      projectId, path, revision: 1, languageId: "typescript", text: "const value = 1;",
+    }, { commandId: `open-${projectId}-${path}` });
+    await open(projectA, "project-a", "old.ts");
+    await open(projectB, "project-b", "old.ts");
+    const starts = () => languageCalls.filter(({ method }) => method === "language.session.start");
+    assert.deepEqual(starts().map(({ input }) => input.projectRoot), ["/old/a", "/old/b"]);
+
     const clientA = new WorkspaceClient(projectA.client);
-    const updated = await clientA.updateProjectRoot({
+    const updating = clientA.updateProjectRoot({
       projectId: "project-a",
       root: "/canonical/a",
       expectedRevision: 2,
     }, { commandId: "root-a" });
+    await Promise.race([rootBound.promise, updating]);
+    await open(projectA, "project-a", "during-commit.ts");
+    finishHostCommit.resolve();
+    const updated = await updating;
     assert.deepEqual(updated, { projectId: "project-a", root: "/canonical/a", revision: 3, cursor: "3" });
     assert.equal(workspace.state.projects["project-a"].root, "/canonical/a");
     assert.equal(catalogRoots.get("project-a"), "/canonical/a");
@@ -251,7 +315,33 @@ test("project.root.update atomically commits canonical catalog binding and works
     );
     assert.equal(prepared.some(({ root }) => root === "/canonical/cross"), false);
     assert.equal(workspace.state.revision, 3);
+    const alias = await clientA.updateProjectRoot({
+      projectId: "project-a",
+      root: "/canonical/alias",
+      expectedRevision: 3,
+    }, { commandId: "root-alias" });
+    assert.equal(alias.root, "/canonical/a");
+
+    await open(projectA, "project-a", "new.ts");
+    await open(projectB, "project-b", "other.ts");
+    assert.deepEqual(
+      starts().map(({ input }) => input.projectRoot),
+      ["/old/a", "/old/b", "/canonical/a"],
+      "opening a file after the committed update must start language help in the new root",
+    );
+    assert.equal(
+      languageCalls.find(({ input }) => input.path === "during-commit.ts").input.sessionId,
+      starts()[2].input.sessionId,
+      "the new session is available before the host finishes its async commit",
+    );
+    assert.deepEqual(
+      languageCalls.filter(({ method }) => method === "language.session.stop").map(({ input }) => input.sessionId),
+      [starts()[0].input.sessionId],
+      "only the session for the changed project must stop",
+    );
   } finally {
+    finishHostCommit.resolve();
+    finishOldSessionStop.resolve();
     await projectA.client.close().catch(() => undefined);
     await projectB.client.close().catch(() => undefined);
     await Promise.all([projectA.serverTask.catch(() => undefined), projectB.serverTask.catch(() => undefined)]);

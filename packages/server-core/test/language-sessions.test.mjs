@@ -204,3 +204,62 @@ test("a session that is still starting is told to stop rather than orphaned", as
   );
   assert.deepEqual(sessions.states(), []);
 });
+
+test("retiring a project detaches all providers while startup and requests drain", async () => {
+  const extensions = bridge();
+  const javascript = {
+    ...extensions.provider,
+    languageServerId: "example.language:javascript",
+    contribution: contribution("javascript"),
+  };
+  const select = extensions.languageServersFor;
+  extensions.languageServersFor = (selector) => selector === ".js" ? [javascript] : select(selector);
+  const starting = Promise.withResolvers();
+  const finishStart = Promise.withResolvers();
+  const querying = Promise.withResolvers();
+  const finishQuery = Promise.withResolvers();
+  const invoke = extensions.invokeLanguage;
+  extensions.invokeLanguage = async (extensionId, invocation) => {
+    const result = await invoke(extensionId, invocation);
+    if (invocation.method === "language.session.start" && invocation.input.languageServerId === "javascript") {
+      starting.resolve();
+      await finishStart.promise;
+    }
+    if (invocation.method === "language.hover") {
+      querying.resolve();
+      await finishQuery.promise;
+    }
+    return result;
+  };
+
+  const diagnostics = [];
+  const sessions = manager(extensions, { onDiagnostics: (event) => diagnostics.push(event) });
+  try {
+    await sessions.openDocument("default", "a.ts", "typescript", "a", 1);
+    const query = sessions.positionRequest("default", "a.ts", "language.hover", { line: 0, character: 0 });
+    const queryRejected = assert.rejects(query, { code: "unavailable" });
+    const open = sessions.openDocument("default", "b.js", "javascript", "b", 1);
+    const openRejected = assert.rejects(open, { code: "unavailable" });
+    await Promise.all([querying.promise, starting.promise]);
+
+    const retiring = sessions.closeProject("default", "project root changed");
+    assert.deepEqual(sessions.states(), []);
+    const oldSessionIds = extensions.calls.filter(({ method }) => method === "language.session.start")
+      .map(({ input }) => input.sessionId);
+    extensions.emitDiagnostics({ sessionId: oldSessionIds[0], path: "a.ts", diagnostics: [], isTruncated: false });
+    assert.deepEqual(diagnostics, []);
+
+    await sessions.openDocument("default", "new.ts", "typescript", "new file", 1);
+    finishStart.resolve();
+    finishQuery.resolve();
+    await Promise.all([retiring, queryRejected, openRejected]);
+    const stoppedSessionIds = extensions.calls.filter(({ method }) => method === "language.session.stop")
+      .map(({ input }) => input.sessionId);
+    assert.deepEqual(stoppedSessionIds.sort(), oldSessionIds.sort());
+    assert.equal(sessions.states().length, 1);
+  } finally {
+    finishStart.resolve();
+    finishQuery.resolve();
+    await sessions.shutdown();
+  }
+});

@@ -288,3 +288,22 @@ test("a malformed change body is rejected like a malformed open body", async () 
   await assert.rejects(change({}, new Uint8Array(MAX_LANGUAGE_DOCUMENT_BYTES + 1)), (error) => error.code === "resource");
   assert.deepEqual(documentInvocations(harnessed.invocations), []);
 });
+
+test("clearing diagnostics for a changed root drops only that project's queued events", async () => {
+  const { adapter, advance, journal, sessions } = harness();
+  const event = {
+    languageServerId: "example.language:stub",
+    path: "main.ts",
+    diagnostics: [],
+    isTruncated: false,
+  };
+  adapter.publishDiagnostics({ ...event, projectId: "default" });
+  adapter.publishDiagnostics({ ...event, projectId: "other" });
+  adapter.clearProjectDiagnostics("default");
+  advance(5);
+
+  const { events } = await journal.replay(0);
+  assert.deepEqual(events.map(({ payload }) => payload.projectId), ["other"]);
+  adapter.dispose();
+  await sessions.shutdown();
+});

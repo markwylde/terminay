@@ -24,6 +24,8 @@ test('standalone project root updates rebind the Git service', () => {
   assert.match(prepareProjectRootUpdate, /sessionProjects\.set\(projectId/u)
   assert.match(prepareProjectRootUpdate, /contentProjects\.set\(projectId/u)
   assert.match(prepareProjectRootUpdate, /catalogProjects\.set\(projectId/u)
+  assert.match(cli, /prepareProjectRootUpdate: prepareProjectBinding/u)
+  assert.match(cli, /const prepareProjectBinding = [\s\S]*?prepared\.commit\(\);\s+onBound\?\.\(\)/u)
 })
 
 test('embedded desktop project root updates stay on the workspace and Git authority', () => {
@@ -51,7 +53,10 @@ test('embedded desktop project root updates stay on the workspace and Git author
     desktopAuthority.match(/private async prepareProjectRootUpdate\(projectId: string, root: string\) \{[\s\S]*?\n\t\}/u)?.[0] ?? ''
   assert.ok(prepareProjectRootUpdate.length > 0, 'expected embedded Desktop root update implementation')
   assert.match(prepareProjectRootUpdate, /const canonicalRoot = await resolver\.root\(\)/u)
-  assert.match(prepareProjectRootUpdate, /commit: async \(\) => \{[\s\S]*await this\.git\.bindProject\(projectId, canonicalRoot\)/u)
+  assert.match(
+    prepareProjectRootUpdate,
+    /this\.fileSessionProjects\.set\(projectId, sessionContext\);\s+onBound\?\.\(\);\s+await this\.git\.bindProject\(projectId, canonicalRoot\)/u,
+  )
   assert.match(prepareProjectRootUpdate, /this\.fileProjectRoots\.set\(projectId, canonicalRoot\)/u)
   assert.match(prepareProjectRootUpdate, /this\.fileCatalogProjects\.set\(projectId, context\)/u)
   assert.match(prepareProjectRootUpdate, /this\.fileContentProjects\.set\(projectId, contentContext\)/u)

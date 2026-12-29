@@ -151,6 +151,14 @@ export class ServerLanguageAdapter {
 		return { queries, commands, policies };
 	}
 
+	clearProjectDiagnostics(projectId: string): void {
+		for (const [key, pending] of this.pendingDiagnostics) {
+			if (pending.event.projectId !== projectId) continue;
+			this.cancelSchedule(pending.timer);
+			this.pendingDiagnostics.delete(key);
+		}
+	}
+
 	dispose(): void {
 		for (const pending of this.pendingDiagnostics.values())
 			this.cancelSchedule(pending.timer);
