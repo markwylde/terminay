@@ -7,7 +7,7 @@ Terminay computes diagnostics, completion, hover, and definition for a project's
 
 ### Requirement: Language sessions are per project and language, shared and idle-reaped
 
-The server SHALL keep language sessions keyed by project id and language server id. One session SHALL serve every client of that project. A session SHALL start on the first language request for a file it serves, and SHALL be stopped after a bounded idle period with no open documents and no requests. Each server SHALL enforce a cap on concurrent language sessions; a request that would exceed it SHALL return a typed unavailable outcome rather than starting a session. A session SHALL report a `starting`, `ready`, or `unavailable` state.
+The server SHALL share one session per project id and language server id across clients. Sessions SHALL start on first request, stop after bounded idle time without open documents or requests, and report `starting`, `ready`, or `unavailable`. The server SHALL cap concurrent sessions and return typed unavailable at capacity. A committed change to the canonical project root SHALL stop that project's sessions. The next language request SHALL start a session at the current root.
 
 #### Scenario: Two clients open the same project
 
@@ -23,6 +23,17 @@ The server SHALL keep language sessions keyed by project id and language server 
 
 - **WHEN** a request would start a session beyond the server's concurrent session cap
 - **THEN** the request returns a typed unavailable outcome and no session is started
+
+#### Scenario: Project root changes while language help is active
+
+- **WHEN** a different canonical root is committed for a project with a live language session
+- **THEN** the previous session is stopped and the next language request starts a session in the new root
+- **AND** other projects keep their own sessions
+
+#### Scenario: Project root is unchanged
+
+- **WHEN** a root edit is refused before committing or resolves to the current canonical root
+- **THEN** the project keeps its language sessions
 
 ### Requirement: Bounded core-owned language protocol surface
 
