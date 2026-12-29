@@ -10,6 +10,7 @@ import {
 	describeManualCheck,
 	fetchStableReleaseNotes,
 	releaseNotesFromUpdateInfo,
+	UPDATE_QUIT_DEADLINE_MS,
 } from '../electron/appUpdater.ts';
 import {
 	releaseNoteLinkTarget,
@@ -319,24 +320,23 @@ test('an installable build surfaces an update only once it is downloaded', async
 	});
 });
 
-test('re-checking a downloaded update keeps it ready to install', async () => {
+// @covers settings-shortcuts-and-desktop-integration: macOS update readiness
+test('re-checking a prepared macOS update keeps it ready to install', async () => {
 	const changes = [];
-	const h = harness({ onStatusChanged: () => changes.push('changed') });
+	const nativeMacUpdater = new EventEmitter();
+	const h = harness({ nativeMacUpdater, onStatusChanged: () => changes.push('changed') });
 	h.updater.onCheck = downloadsVersion('1.4.0');
 	await h.appUpdater.check();
+	nativeMacUpdater.emit('update-downloaded');
 
-	// The feed still names the downloaded version; its payload is re-verified
-	// only after the check itself has resolved.
-	h.updater.onCheck = async (updater) => {
-		updater.emit('update-available', { version: '1.4.0' });
-		return { downloadPromise: Promise.resolve([]) };
-	};
+	// The wrapper offers the cached ZIP to Squirrel again.
 	const status = await h.appUpdater.check({ manual: true });
-
 	assert.equal(status.state, 'ready');
 	assert.equal(status.latestVersion, '1.4.0');
 	assert.equal(describeManualCheck(status).message, 'Terminay 1.4.0 is ready to install.');
 	assert.equal(h.appUpdater.requestRestartToUpdate(), true);
+	nativeMacUpdater.emit('update-downloaded');
+	assert.equal(h.appUpdater.isRestartToUpdateRequested(), true);
 	assert.ok(changes.length > 0);
 });
 
@@ -361,9 +361,11 @@ test('a newer release replaces a downloaded one that was never installed', async
 });
 
 test('a newer release that fails to download leaves the waiting one ready', async () => {
-	const h = harness();
+	const nativeMacUpdater = new EventEmitter();
+	const h = harness({ nativeMacUpdater });
 	h.updater.onCheck = downloadsVersion('1.3.0');
 	await h.appUpdater.check();
+	nativeMacUpdater.emit('update-downloaded');
 
 	h.updater.onCheck = async (updater) => {
 		updater.emit('update-available', { version: '1.4.0' });
@@ -373,6 +375,67 @@ test('a newer release that fails to download leaves the waiting one ready', asyn
 	const status = await h.appUpdater.check({ manual: true });
 	assert.equal(status.state, 'ready');
 	assert.equal(status.latestVersion, '1.3.0');
+});
+
+// @covers settings-shortcuts-and-desktop-integration: macOS update readiness
+test('macOS only offers a restart after native preparation succeeds', async () => {
+	const nativeMacUpdater = new EventEmitter();
+	const h = harness({ nativeMacUpdater });
+	h.updater.onCheck = downloadsVersion('1.4.0');
+
+	const preparing = await h.appUpdater.check();
+	assert.equal(preparing.state, 'downloading');
+	assert.equal(preparing.hasUpdate, false);
+	assert.equal(h.appUpdater.requestRestartToUpdate(), false);
+	await h.appUpdater.check({ manual: true });
+	assert.equal(h.updater.checks, 1, 'another check would overlap native preparation');
+
+	// MacUpdater forwards Squirrel's error and can also emit it when the
+	// ZIP request fails. Neither notification should offer this payload.
+	const rejection = new Error('Squirrel refused the update');
+	h.updater.emit('error', rejection);
+	h.updater.emit('error', rejection);
+	assert.equal(h.appUpdater.getStatus().state, 'error');
+	assert.equal(h.appUpdater.getStatus().hasUpdate, false);
+	assert.equal(h.appUpdater.getStatus().releaseUrl, null);
+	assert.equal(h.appUpdater.getStatus().releaseNotes, null);
+	assert.match(h.appUpdater.getStatus().errorMessage, /Squirrel refused/u);
+	assert.equal(h.appUpdater.requestRestartToUpdate(), false);
+
+	// Even a cached ZIP must complete native preparation on the next check.
+	assert.equal((await h.appUpdater.check({ manual: true })).state, 'downloading');
+	assert.equal(h.appUpdater.requestRestartToUpdate(), false);
+	nativeMacUpdater.emit('update-not-available');
+	assert.equal(h.appUpdater.getStatus().state, 'error');
+	assert.equal(h.appUpdater.requestRestartToUpdate(), false);
+
+	assert.equal((await h.appUpdater.check({ manual: true })).state, 'downloading');
+	nativeMacUpdater.emit('update-downloaded');
+	assert.equal(h.appUpdater.getStatus().state, 'ready');
+	assert.equal(h.appUpdater.getStatus().latestVersion, '1.4.0');
+	assert.equal(h.appUpdater.requestRestartToUpdate(), true);
+});
+
+// @covers settings-shortcuts-and-desktop-integration: macOS update readiness
+test('switching channels during macOS preparation checks the new channel once preparation ends', async () => {
+	const nativeMacUpdater = new EventEmitter();
+	const nightly = '1.5.0-main.1.nightly';
+	const h = trackHarness({ channel: 'stable', stable: '1.4.0', nightly, nativeMacUpdater });
+	h.updater.onCheck = downloadsVersion('1.4.0');
+	assert.equal((await h.appUpdater.check()).state, 'downloading');
+	await assert.rejects(h.appUpdater.installLatest('1.4.0'), /macOS is preparing an update/u);
+
+	h.updater.onCheck = downloadsVersion(nightly);
+	assert.equal((await h.appUpdater.setChannel('nightly')).channel, 'nightly');
+	assert.equal(h.updater.checks, 1);
+	nativeMacUpdater.emit('update-downloaded');
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(h.updater.checks, 2);
+	assert.deepEqual(h.updater.feeds.at(-1), NIGHTLY_FEED);
+	assert.equal(h.appUpdater.getStatus().state, 'downloading');
+	nativeMacUpdater.emit('update-downloaded');
+	assert.equal(h.appUpdater.getStatus().latestVersion, nightly);
+	assert.equal(h.appUpdater.getStatus().state, 'ready');
 });
 
 test('a failed download falls back to linking the release page', async () => {
@@ -868,7 +931,8 @@ test('an installed beta build is offered the first nightly on its legacy feed, a
 });
 
 // @covers settings-shortcuts-and-desktop-integration: Verified in-place update installation
-test('restart to update installs and relaunches only at the final quit', async () => {
+test('restart to update installs and relaunches only at the final quit', async (t) => {
+	t.mock.timers.enable({ apis: ['setTimeout'] });
 	const h = harness();
 	h.updater.onCheck = downloadsVersion('1.4.0');
 
@@ -891,7 +955,140 @@ test('restart to update installs and relaunches only at the final quit', async (
 	h.appUpdater.finishQuit(h.quit);
 	await new Promise((resolve) => setImmediate(resolve));
 	assert.deepEqual(h.updater.installs, [[false, true]]);
+	h.appUpdater.notifyWillQuit();
+	t.mock.timers.tick(UPDATE_QUIT_DEADLINE_MS);
 	assert.deepEqual(h.quits, ['quit', 'quit']);
+});
+
+function baseInstallerHarness(install) {
+	const { BaseUpdater } = require('electron-updater/out/BaseUpdater.js');
+	const app = new EventEmitter();
+	const updater = new BaseUpdater(null, {
+		version: '1.2.0',
+		onQuit: (listener) => app.on('quit', listener),
+	});
+	updater.logger = null;
+	updater.downloadedUpdateHelper = {
+		file: '/home/u/Apps/Terminay-update.AppImage',
+		downloadedFileInfo: {},
+	};
+	updater.checkForUpdates = async () => {
+		const result = await downloadsVersion('1.4.0')(updater);
+		updater.addQuitHandler();
+		return result;
+	};
+	let attempts = 0;
+	updater.doInstall = () => {
+		attempts += 1;
+		return install();
+	};
+	const errors = [];
+	updater.on('error', (error) => errors.push(error));
+	const h = harness({
+		platform: 'linux',
+		appImagePath: '/home/u/Apps/Terminay.AppImage',
+		loadUpdater: async () => updater,
+	});
+	return {
+		...h,
+		updater,
+		errors,
+		attempts: () => attempts,
+		quit: () => {
+			h.quit();
+			app.emit('quit', 0);
+		},
+	};
+}
+
+// @covers settings-shortcuts-and-desktop-integration: Desktop finishes quitting when an update cannot install
+test('restart to update quits normally when the installer emits an error', async () => {
+	const installError = new Error('could not replace AppImage: read-only file system');
+	const h = baseInstallerHarness(() => {
+		throw installError;
+	});
+	assert.equal((await h.appUpdater.check()).state, 'ready');
+	assert.equal(h.appUpdater.requestRestartToUpdate(), true);
+	h.appUpdater.finishQuit(h.quit);
+	await new Promise((resolve) => setImmediate(resolve));
+
+	assert.deepEqual(h.quits, ['quit'], 'the app must quit even when quitAndInstall returns after emitting an error');
+	assert.deepEqual(h.errors, [installError]);
+	assert.equal(h.attempts(), 1);
+	assert.equal(h.updater.autoInstallOnAppQuit, false);
+});
+
+// @covers settings-shortcuts-and-desktop-integration: Desktop finishes quitting when an update cannot install
+test('restart to update falls back once when the installer throws', async (t) => {
+	t.mock.timers.enable({ apis: ['setTimeout'] });
+	const h = harness();
+	h.updater.onCheck = downloadsVersion('1.4.0');
+	h.updater.quitAndInstall = () => {
+		throw new Error('installer threw');
+	};
+	await h.appUpdater.check();
+	assert.equal(h.appUpdater.requestRestartToUpdate(), true);
+	h.appUpdater.finishQuit(h.quit);
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.deepEqual(h.quits, ['quit']);
+	t.mock.timers.tick(UPDATE_QUIT_DEADLINE_MS);
+	assert.deepEqual(h.quits, ['quit']);
+});
+
+// @covers settings-shortcuts-and-desktop-integration: Desktop finishes quitting when an update cannot install
+test('restart to update quits normally if the installer never quits', async (t) => {
+	t.mock.timers.enable({ apis: ['setTimeout'] });
+	const h = harness();
+	h.updater.onCheck = downloadsVersion('1.4.0');
+	await h.appUpdater.check();
+	assert.equal(h.appUpdater.requestRestartToUpdate(), true);
+	h.appUpdater.finishQuit(h.quit);
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.deepEqual(h.updater.installs, [[false, true]]);
+	t.mock.timers.tick(4_999);
+	assert.deepEqual(h.quits, []);
+	t.mock.timers.tick(1);
+	assert.deepEqual(h.quits, ['quit']);
+	h.updater.emit('error', new Error('late installer error'));
+	assert.deepEqual(h.quits, ['quit']);
+});
+
+test('a second quit during a silent installer handoff cannot retry the install', async (t) => {
+	t.mock.timers.enable({ apis: ['setTimeout'] });
+	const h = baseInstallerHarness(() => false);
+	await h.appUpdater.check();
+	assert.equal(h.appUpdater.requestRestartToUpdate(), true);
+	h.appUpdater.finishQuit(h.quit);
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.deepEqual(h.quits, []);
+	assert.equal(h.attempts(), 1);
+	assert.equal(h.updater.autoInstallOnAppQuit, false);
+	h.appUpdater.notifyWillQuit();
+	h.quit();
+	t.mock.timers.tick(UPDATE_QUIT_DEADLINE_MS);
+	assert.deepEqual(h.quits, ['quit']);
+	assert.equal(h.attempts(), 1);
+});
+
+test('a background download error does not interrupt the macOS installer handoff', async (t) => {
+	t.mock.timers.enable({ apis: ['setTimeout'] });
+	const nativeMacUpdater = new EventEmitter();
+	const h = harness({ nativeMacUpdater });
+	nativeMacUpdater.on('error', (error) => h.updater.emit('error', error));
+	h.updater.onCheck = downloadsVersion('1.4.0');
+	await h.appUpdater.check();
+	nativeMacUpdater.emit('update-downloaded');
+	assert.equal(h.appUpdater.requestRestartToUpdate(), true);
+	h.appUpdater.finishQuit(h.quit);
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(h.updater.autoInstallOnAppQuit, true);
+
+	h.updater.emit('error', new Error('background download failed'));
+	assert.deepEqual(h.quits, []);
+	nativeMacUpdater.emit('error', new Error('native install failed'));
+	assert.deepEqual(h.quits, ['quit']);
+	t.mock.timers.tick(UPDATE_QUIT_DEADLINE_MS);
+	assert.deepEqual(h.quits, ['quit']);
 });
 
 test('release notes render untrusted markdown without script, handlers, or remote loads', () => {
@@ -1004,6 +1201,7 @@ test('install latest downgrades to stable, restarts, and leaves later checks for
 	await new Promise((resolve) => setImmediate(resolve));
 	assert.deepEqual(h.updater.installs, [[false, true]]);
 	assert.deepEqual(h.quits, []);
+	h.appUpdater.notifyWillQuit();
 
 	h.advance(2 * 60 * 60 * 1000);
 	await h.appUpdater.check();
@@ -1061,6 +1259,47 @@ test('a failed install-latest download does not restart and withdraws the downgr
 	assert.equal(status.installingLatest, null);
 	assert.equal(h.updater.allowDowngrade, false);
 	assert.equal(h.appUpdater.isRestartToUpdateRequested(), false);
+});
+
+// @covers settings-shortcuts-and-desktop-integration: macOS update readiness
+test('macOS Install latest only restarts after the native updater accepts the build', async () => {
+	const nativeMacUpdater = new EventEmitter();
+	const restarts = [];
+	const h = trackHarness({
+		channel: 'stable',
+		currentVersion: '6.3.0-main.3300.nightly',
+		stable: '6.2.4',
+		nativeMacUpdater,
+		onRestartRequested: () => restarts.push('restart'),
+	});
+	h.updater.onCheck = downgradeAware('6.2.4');
+
+	const preparing = await h.appUpdater.installLatest('6.2.4');
+	assert.equal(preparing.state, 'downloading');
+	assert.equal(preparing.installingLatest, '6.2.4');
+	assert.deepEqual(restarts, []);
+	h.updater.emit('error', new Error('Squirrel refused the downgrade'));
+	const rejected = h.appUpdater.getStatus();
+	assert.equal(rejected.state, 'error');
+	assert.equal(rejected.installingLatest, null);
+	assert.equal(rejected.latestVersion, null);
+	assert.equal(rejected.hasUpdate, false);
+	assert.match(rejected.errorMessage, /Squirrel refused/u);
+	assert.equal(h.appUpdater.isRestartToUpdateRequested(), false);
+	assert.deepEqual(restarts, []);
+
+	await h.appUpdater.installLatest('6.2.4');
+	nativeMacUpdater.emit('update-not-available');
+	assert.equal(h.appUpdater.getStatus().state, 'error');
+	assert.equal(h.appUpdater.getStatus().installingLatest, null);
+	assert.deepEqual(restarts, []);
+
+	await h.appUpdater.installLatest('6.2.4');
+	nativeMacUpdater.emit('update-downloaded');
+	assert.equal(h.appUpdater.getStatus().state, 'ready');
+	assert.equal(h.appUpdater.getStatus().latestVersion, '6.2.4');
+	assert.deepEqual(restarts, ['restart']);
+	assert.equal(h.appUpdater.isRestartToUpdateRequested(), true);
 });
 
 test('changing channel re-resolves the channel latest on the new channel', async () => {

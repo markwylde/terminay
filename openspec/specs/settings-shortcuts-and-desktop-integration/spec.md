@@ -279,7 +279,8 @@ Closing Terminay SHALL proceed immediately when every terminal is at its shell p
 The desktop host SHALL check for a newer release of its selected update
 channel when it starts and at least once an hour afterwards. When a build can
 install updates in place, it SHALL download a newer release in the background
-and surface it only once the download is complete and verified. When it cannot,
+and surface it only once the download is complete and verified. On macOS,
+readiness also requires successful preparation by the native updater. When it cannot,
 it SHALL surface that a newer release exists and link to its release page, and
 download nothing. A failed check or download SHALL be reported without
 disrupting the workspace, and SHALL be retried at the next check.
@@ -306,6 +307,41 @@ disrupting the workspace, and SHALL be retried at the next check.
 - **THEN** no update action is shown for that attempt and the workspace is
   unaffected
 - **AND** the next scheduled check tries again
+
+### Requirement: macOS update readiness
+
+Desktop SHALL wait for successful native preparation before offering Restart to
+update for a macOS payload or restarting for an Install latest request. A native
+preparation failure SHALL be reported while the workspace continues running.
+
+#### Scenario: macOS prepares a downloaded update
+
+- **WHEN** the macOS update ZIP has downloaded and the native updater is still
+  preparing the application
+- **THEN** Desktop continues running and does not offer Restart to update for
+  that payload
+- **AND** successful native preparation makes the update ready
+
+#### Scenario: macOS rejects a downloaded update
+
+- **WHEN** the macOS native updater rejects a downloaded update
+- **THEN** Desktop reports the error, the restart request is unavailable for
+  that payload, and the workspace continues running
+- **AND** an Install latest request for that payload does not restart Desktop
+- **AND** the next successful native preparation can make an update ready
+
+#### Scenario: Rechecking a prepared macOS update
+
+- **WHEN** a check reuses the downloaded ZIP for an update the native updater
+  already prepared successfully
+- **THEN** the update stays ready while the native updater rechecks it
+
+#### Scenario: Changing channels during native preparation
+
+- **WHEN** the user changes the update channel while macOS is preparing an
+  update
+- **THEN** Desktop checks the newly selected channel after that preparation
+  completes or fails
 
 ### Requirement: Settings classification by authority
 
@@ -564,8 +600,8 @@ fetched over HTTPS from the project's GitHub releases only.
 
 The title-bar action for a downloaded update SHALL read **Restart to update**
 and name the version. Choosing it SHALL quit Terminay without the application close confirmation,
-keep retained terminal sessions running, install the update, and relaunch. A downloaded update that has not been
-installed SHALL be installed when the user next quits Terminay.
+keep retained terminal sessions running, install the update, and relaunch on successful installation. A ready update
+SHALL be installed when the user next quits Terminay.
 
 #### Scenario: Restart to update
 
@@ -585,6 +621,32 @@ installed SHALL be installed when the user next quits Terminay.
 - **WHEN** a downloaded payload does not match the published SHA-512 digest
 - **THEN** it is discarded, no update action is shown, and it is never
   installed
+
+### Requirement: Desktop finishes quitting when an update cannot install
+
+If the installer fails or does not initiate the final quit within five seconds
+of the handoff, Desktop SHALL finish quitting normally. Desktop SHALL NOT retry
+an attempted installation during the same quit.
+
+#### Scenario: Installer fails after graceful shutdown
+
+- **WHEN** the installer reports an error or throws during the final update
+  handoff
+- **THEN** Desktop finishes quitting normally without another user action or
+  install attempt
+
+#### Scenario: Installer does not quit
+
+- **WHEN** the installer neither reports an error nor causes Electron to quit
+  within five seconds of the handoff
+- **THEN** Desktop attempts an ordinary quit
+- **AND** a repeated quit during the wait also exits without another install
+  attempt
+
+#### Scenario: Installer initiates the final quit
+
+- **WHEN** the installer causes Electron to quit within the deadline
+- **THEN** Desktop completes that quit without an additional fallback quit
 
 ### Requirement: Release notes for an available update
 
