@@ -405,6 +405,7 @@ export class ExtensionInstaller {
 				previousSlotId: current.activeSlotId,
 				pendingSlotId: undefined,
 				state: current.enabled ? ('installed' as const) : ('disabled' as const),
+				failureClass: current.enabled ? current.failureClass : undefined,
 			};
 			return this.commit(state, next, 'extension.rolled_back');
 		});
@@ -979,6 +980,7 @@ export class ExtensionInstaller {
 				previousSlotId: undefined,
 				pendingSlotId: undefined,
 				state: current.enabled ? 'installed' : 'disabled',
+				failureClass: current.enabled ? current.failureClass : undefined,
 			},
 			'extension.override_removed',
 		);

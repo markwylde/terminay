@@ -237,11 +237,12 @@ export function createExtensionOperationHandlers(
 		}),
 		'extensions.remove': mutation(async (payload) => {
 			const extensionId = text(payload, 'extensionId');
-			return activateOrRecordFailure(
-				options,
-				extensionId,
-				await options.installer.remove(extensionId),
-			);
+			const next = await options.installer.remove(extensionId);
+			if (next.extensions[extensionId] === undefined) {
+				await options.hosts?.stop(extensionId);
+				return next;
+			}
+			return activateOrRecordFailure(options, extensionId, next);
 		}),
 		'extensions.rollback': mutation(async (payload) => {
 			const extensionId = text(payload, 'extensionId');
@@ -470,7 +471,11 @@ async function activateOrRecordFailure(
 	extensionId: string,
 	fallback: ExtensionRegistrySnapshot,
 ): Promise<ExtensionRegistrySnapshot> {
-	if (options.activate === undefined) return fallback;
+	if (
+		options.activate === undefined ||
+		!fallback.extensions[extensionId]?.enabled
+	)
+		return fallback;
 	try {
 		await options.activate(extensionId);
 		return options.installer.snapshot();
