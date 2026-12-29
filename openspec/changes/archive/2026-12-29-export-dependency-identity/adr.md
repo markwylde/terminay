@@ -7,7 +7,7 @@
 
 ## In-Force ADR Context Reviewed
 
-- [ADR-0111](../../adr/0111-cross-server-copy-is-client-mediated-through-each-servers-own-client.md) defines ID-free bundles with named references and keeps cross-server copy in the client.
+- [ADR-0111](../../../adr/0111-cross-server-copy-is-client-mediated-through-each-servers-own-client.md) defines ID-free bundles with named references and keeps cross-server copy in the client.
 
 ## Repository-Level ADRs Created
 
