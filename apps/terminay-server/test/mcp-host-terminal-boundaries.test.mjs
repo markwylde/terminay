@@ -8,6 +8,7 @@ import {
 	DEFAULT_MCP_PERMISSIONS,
 	McpApprovalService,
 	TerminalInputSourceAdapter,
+	TerminalPresentationCheckpointAuthority,
 	TerminalService,
 } from '@terminay/server-core';
 import { createMcpHost } from '../dist/index.js';
@@ -72,6 +73,7 @@ async function serverWith(sessions, { desktop = false, policies } = {}) {
 		serverId: SERVER,
 		ptyFactory: pty,
 		generateSessionId: () => ids.shift(),
+		presentationCheckpoints: new TerminalPresentationCheckpointAuthority(),
 	});
 	const accepted = [];
 	const terminalInputSources = new TerminalInputSourceAdapter(terminal, {
@@ -264,14 +266,22 @@ test('a write goes through the terminal input boundary and fails after exit or r
 			['sibling', 'project-a', 'Sibling'],
 		],
 		async ({ call, processes, accepted, host, env }) => {
+			processes.sibling.emitData('\u001b[?2004h');
+			const body = '\u001b[200~line one\nline two\u001b[201~';
 			const written = await call('write_terminal', {
 				terminal: 'sibling',
-				text: 'ls',
+				text: 'line one\nline two',
+				keys: ['Left'],
 				submit: true,
 			});
 			assert.equal(written.ok, true, JSON.stringify(written));
-			assert.deepEqual(processes.sibling.writes, ['ls', '\r']);
-			// Both writes were accepted by the server's input boundary, in order,
+			assert.deepEqual(written.result, {
+				terminal: 'sibling',
+				bytes: Buffer.byteLength(`${body}\u001b[D\r`),
+				submitted: true,
+			});
+			assert.deepEqual(processes.sibling.writes, [body, '\u001b[D', '\r']);
+			// Each write was accepted by the server's input boundary, in order,
 			// for the exact session, as non-interactive input.
 			assert.deepEqual(
 				accepted.map((event) => [
@@ -280,7 +290,8 @@ test('a write goes through the terminal input boundary and fails after exit or r
 					Buffer.from(event.data).toString('utf8'),
 				]),
 				[
-					['sibling', 'remote', 'ls'],
+					['sibling', 'remote', body],
+					['sibling', 'remote', '\u001b[D'],
 					['sibling', 'remote', '\r'],
 				],
 			);
@@ -289,16 +300,18 @@ test('a write goes through the terminal input boundary and fails after exit or r
 			const afterExit = await call('write_terminal', {
 				terminal: 'sibling',
 				text: 'ls',
+				submit: true,
 			});
 			assert.equal(afterExit.ok, false);
 			assert.equal(afterExit.error.code, 'terminal_not_found');
-			assert.deepEqual(processes.sibling.writes, ['ls', '\r']);
-			assert.equal(accepted.length, 2);
+			assert.deepEqual(processes.sibling.writes, [body, '\u001b[D', '\r']);
+			assert.equal(accepted.length, 3);
 
 			assert.equal(host.capabilities.revoke(env.TERMINAY_CONTROL_TOKEN), true);
 			const afterRevoke = await call('write_terminal', {
 				terminal: 'caller',
 				text: 'ls',
+				submit: true,
 			});
 			assert.equal(afterRevoke.ok, false);
 			assert.equal(afterRevoke.error.code, 'invalid_token');
@@ -314,14 +327,20 @@ test('Desktop and standalone bindings list terminals and status with the same co
 		['sibling', 'project-a', 'Sibling'],
 	];
 	const COMMON = ['terminal', 'status', 'output_position', 'replay_from'];
+	const output = 'hello\r\n\u001b[?2004h';
 	const observe = async (desktop) => {
 		let observed;
 		await withHost(
 			sessions,
 			async ({ call, processes }) => {
-				processes.sibling.emitData('hello\r\n');
-				const written = await call('write_terminal', { terminal: 'sibling', text: 'x' });
+				processes.sibling.emitData(output);
+				const written = await call('write_terminal', {
+					terminal: 'sibling',
+					text: 'x',
+					submit: true,
+				});
 				assert.equal(written.ok, true, JSON.stringify(written));
+				assert.deepEqual(processes.sibling.writes, ['\u001b[200~x\u001b[201~', '\r']);
 				const listed = await call('list_terminals');
 				const status = await call('get_terminal_status', { terminal: 'sibling' });
 				assert.equal(listed.ok, true, JSON.stringify(listed));
@@ -343,7 +362,7 @@ test('Desktop and standalone bindings list terminals and status with the same co
 			assert.ok(Number.isSafeInteger(row.output_position) && row.output_position >= 0);
 			assert.ok(Number.isSafeInteger(row.replay_from) && row.replay_from <= row.output_position);
 		}
-		assert.equal(host.status.output_position, 7, 'output_position counts PTY bytes');
+		assert.equal(host.status.output_position, Buffer.byteLength(output), 'output_position counts PTY bytes');
 	}
 	assert.deepEqual(desktop.listed.map(common), standalone.listed.map(common));
 	assert.deepEqual(common(desktop.status), common(standalone.status));

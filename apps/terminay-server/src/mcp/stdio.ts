@@ -442,7 +442,7 @@ function registerTools(
 	server.registerTool(
 		'write_terminal',
 		{
-			description: `Type into a live terminal: text, then named keys, then Enter. text is written exactly as given. A model cannot put control characters in text, and an escape such as "\\r" arrives as a literal backslash and r, so press keys instead. keys presses named keys in order after the text (${TERMINAL_KEY_NAMES.join(', ')}), for example ["Backspace", "Backspace"] to delete two characters or ["Ctrl+C"] to interrupt. submit: true presses Enter last. Each key is written on its own after a short pause, so a full-screen program such as Claude Code or Codex reads it as a key press, not pasted text. To send a message to an agent, pass it as text with submit: true; to press Enter on text already in its input, pass submit: true alone. Read the terminal afterwards to check the result. Returns bytes written and submitted.`,
+			description: `Write text and press named keys in a live terminal. Keys follow the text (${TERMINAL_KEY_NAMES.join(', ')}). Use keys for control input, such as ["Backspace", "Backspace"] or ["Ctrl+C"]. To send a prompt to an agent, pass text with submit: true. With submit: true, plain text that fits in one bracketed paste is pasted with literal line breaks when the foreground program has enabled that mode. The final Enter is a separate key press. Use submit: true alone to submit an existing draft. Read the terminal afterwards to check the result. Returns the actual PTY byte count, including any paste markers, and whether submit was requested.`,
 			inputSchema: {
 				terminal,
 				text: text.optional(),

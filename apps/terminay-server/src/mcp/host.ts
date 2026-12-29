@@ -35,7 +35,6 @@ import {
 	SHELL_PROFILE_OPERATIONS,
 	type ServerCoreComposition,
 	SUBMIT_INPUT,
-	TERMINAL_KEYS,
 	type TerminalActivityService,
 	type TerminalAuthorization,
 	type TerminalService,
@@ -122,7 +121,7 @@ import {
 } from './workspaceReach.js';
 import { createWorkspaceViewAdapter } from './workspaceViewAdapter.js';
 import { type WorkspaceViewControlAdapter } from './workspaceViewTools.js';
-import { mcpActivityStatus } from './terminalAdapter.js';
+import { mcpActivityStatus, writeMcpTerminalInput } from './terminalAdapter.js';
 
 /** The host-supplied command that starts the Terminay MCP stdio entry, the
  * same shape an install target writes into its client's configuration. */
@@ -1193,25 +1192,14 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 			},
 			writeTerminal: async (params, context, signal) => {
 				const target = terminal(context, params.terminal);
-				const bytes = await writeSeparatedInput(
+				const server = requireMcpServer();
+				const auth = mcpAuthorization(target.projectId);
+				const bytes = await writeMcpTerminalInput(
+					params,
+					(data) => server.write(target.id, data, auth),
+					{ terminal: server.service, sessionId: target.id, auth },
 					{
-						body: params.text,
-						keys: [
-							...(params.keys ?? []).map((key) => TERMINAL_KEYS[key]),
-							...(params.submit === true ? [SUBMIT_INPUT] : []),
-						],
-					},
-					(data) =>
-						requireMcpServer().write(
-							target.id,
-							data,
-							mcpAuthorization(target.projectId),
-						),
-					{
-						terminal: terminalInputKey(
-							requireMcpServer().service.serverId,
-							target.id,
-						),
+						terminal: terminalInputKey(server.service.serverId, target.id),
 						signal,
 					},
 				);

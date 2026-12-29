@@ -146,7 +146,7 @@ test('with no text, Enter is written at once', async () => {
 	assert.equal(paused, false);
 });
 
-test('two submissions to one terminal do not interleave', async () => {
+test('a queued body is prepared after the previous submission finishes', async () => {
 	const writes = [];
 	const key = terminalInputKey('server-a', 'session-1');
 	const write = async (data) => {
@@ -155,9 +155,52 @@ test('two submissions to one terminal do not interleave', async () => {
 	const sleep = () => new Promise((resolve) => setImmediate(resolve));
 	await Promise.all([
 		writeSeparatedInput({ body: 'A', keys: [SUBMIT_INPUT] }, write, { terminal: key, sleep }),
-		writeSeparatedInput({ body: 'B', keys: [SUBMIT_INPUT] }, write, { terminal: key, sleep }),
+		writeSeparatedInput(
+			{
+				body: async () => {
+					assert.deepEqual(writes, ['A', '\r']);
+					return 'B';
+				},
+				keys: [SUBMIT_INPUT],
+			},
+			write,
+			{ terminal: key, sleep },
+		),
 	]);
 	assert.deepEqual(writes, ['A', '\r', 'B', '\r']);
+});
+
+test('cancelling while preparing the body writes nothing and releases the queue', async () => {
+	const writes = [];
+	const write = async (data) => {
+		writes.push(data);
+	};
+	const controller = new AbortController();
+	const preparing = Promise.withResolvers();
+	const prepared = Promise.withResolvers();
+	const terminal = terminalInputKey('server-a', 'session-1');
+	const submission = writeSeparatedInput(
+		{
+			body: () => {
+				preparing.resolve();
+				return prepared.promise;
+			},
+			keys: [SUBMIT_INPUT],
+		},
+		write,
+		{ terminal, signal: controller.signal },
+	);
+	await preparing.promise;
+	const next = writeSeparatedInput(
+		{ body: '', keys: [SUBMIT_INPUT] },
+		write,
+		{ terminal },
+	);
+	controller.abort();
+	prepared.resolve('a complete paste');
+	await assert.rejects(submission, { name: 'AbortError' });
+	await next;
+	assert.deepEqual(writes, ['\r']);
 });
 
 test('a cancelled submission writes nothing after the pause', async () => {
