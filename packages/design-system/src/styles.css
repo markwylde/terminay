@@ -869,12 +869,12 @@
 	width: 16px;
 	height: 16px;
 }
-.tds-button[data-kind="primary"] {
+:is(.tds-button, .tds-icon-button)[data-kind="primary"] {
 	background: var(--tds-primary);
 	color: var(--tds-on-primary);
 	font-weight: 600;
 }
-.tds-button[data-kind="primary"]:hover {
+:is(.tds-button, .tds-icon-button)[data-kind="primary"]:hover {
 	background: #1d55d0;
 }
 .tds-button[data-kind="outlined"] {
@@ -916,7 +916,7 @@
 	color: var(--tds-disabled);
 	cursor: default;
 }
-.tds-button:focus-visible {
+:is(.tds-button, .tds-icon-button[data-kind="primary"]):focus-visible {
 	outline-offset: 2px;
 }
 .tds-icon-button {
@@ -932,8 +932,8 @@
 .tds-icon-button:hover {
 	background: var(--tds-hover);
 }
-.tds-hd-actions > :last-child.tds-icon-button,
-.tds-hd-actions > :last-child > .tds-icon-button,
+.tds-hd-actions > :last-child.tds-icon-button:not([data-kind="primary"]),
+.tds-hd-actions > :last-child > .tds-icon-button:not([data-kind="primary"]),
 .tds-row-action:last-child > .tds-icon-button:last-child,
 .tds-banner > .tds-icon-button:last-child,
 .tds-toast > .tds-icon-button:last-child,
@@ -2411,6 +2411,17 @@ textarea.tds-input {
 	font-weight: 400;
 	font-variant-numeric: tabular-nums;
 }
+.tds-hd-note:has(.tds-hd-alert) {
+	flex-shrink: 1;
+}
+@container tds-page (width <= 599.98px) {
+	.tds-hd-title[data-note]:has(.tds-hd-alert) {
+		min-width: min-content;
+	}
+	.tds-hd-note:has(.tds-hd-alert) {
+		white-space: nowrap;
+	}
+}
 .tds-filter-count {
 	margin-left: 6px;
 	color: var(--tds-second);
@@ -2494,8 +2505,17 @@ textarea.tds-input {
 	color: var(--tds-second);
 }
 .tds-hd-alert {
-	color: var(--tds-failed);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-inline-size: var(--tds-hit);
+	min-block-size: var(--tds-hit);
+	padding-inline: 6px;
+	border-radius: var(--tds-radius);
+	background: color-mix(in srgb, var(--tds-failed) 10%, var(--tds-page));
+	color: var(--tds-error-text);
 	font-size: inherit;
+	text-align: center;
 }
 .tds-hd-alert:hover {
 	text-decoration: underline;

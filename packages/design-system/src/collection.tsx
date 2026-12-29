@@ -1,5 +1,5 @@
 import { Check, ChevronDown, ChevronRight, ListFilter, SlidersHorizontal, X } from 'lucide-react';
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { Button, IconButton } from './buttons.tsx';
 import { Icon, type LucideIcon } from './icons.tsx';
 import { type Join, moveFocus, Popup } from './overlays.tsx';
@@ -62,8 +62,15 @@ export type FilterGroup = {
 	onToggle: (value: string) => void;
 };
 
+export type CollectionPanelSource = {
+	anchor: RefObject<HTMLButtonElement | null>;
+	onClose: () => void;
+};
+
 export type FilterMenuProps = {
 	groups: FilterGroup[];
+	/** Mounts the open panel from an existing button, such as More. */
+	from?: CollectionPanelSource;
 	label?: string;
 	width?: number;
 	data?: Data;
@@ -72,13 +79,22 @@ export type FilterMenuProps = {
 const controlSelector = 'button:not([aria-disabled="true"]), input, [tabindex="0"]';
 
 /** A panel joined to its button, kept open while its controls change. */
-function usePanel() {
+function usePanel(from?: CollectionPanelSource) {
 	const [open, setOpen] = useState(false);
 	const [join, setJoin] = useState<Join | null>(null);
 	const button = useRef<HTMLButtonElement>(null);
 	const panel = useRef<HTMLDivElement>(null);
 	const all = () => [...(panel.current?.querySelectorAll<HTMLElement>(controlSelector) ?? [])];
-	return { open, setOpen, join, setJoin, button, panel, all };
+	return {
+		open: from !== undefined || open,
+		close: from?.onClose ?? (() => setOpen(false)),
+		toggle: () => setOpen((now) => !now),
+		join,
+		setJoin,
+		button: from?.anchor ?? button,
+		panel,
+		all,
+	};
 }
 
 function PanelPopup({
@@ -96,7 +112,7 @@ function PanelPopup({
 	return (
 		<Popup
 			open
-			onClose={() => state.setOpen(false)}
+			onClose={state.close}
 			anchor={state.button}
 			title={label}
 			kind="panel"
@@ -121,25 +137,27 @@ function PanelPopup({
  * Filter: a button whose panel narrows what the page shows, each choice with
  * how many it would show. The button says how many filters are on.
  */
-export function FilterMenu({ groups, label = 'Filter', width = 280, data }: FilterMenuProps) {
-	const state = usePanel();
+export function FilterMenu({ groups, from, label = 'Filter', width = 280, data }: FilterMenuProps) {
+	const state = usePanel(from);
 	const on = groups.reduce((sum, group) => sum + group.value.length, 0);
 	return (
 		<>
-			<Button
-				ref={state.button}
-				icon={ListFilter}
-				className="tds-joined"
-				aria-haspopup="dialog"
-				aria-expanded={state.open}
-				data-open={state.open ? (state.join ?? undefined) : undefined}
-				data-active={on > 0 ? '' : undefined}
-				{...data}
-				onClick={() => state.setOpen((now) => !now)}
-			>
-				{label}
-				{on > 0 ? <span className="tds-filter-on">{on}</span> : null}
-			</Button>
+			{from ? null : (
+				<Button
+					ref={state.button}
+					icon={ListFilter}
+					className="tds-joined"
+					aria-haspopup="dialog"
+					aria-expanded={state.open}
+					data-open={state.open ? (state.join ?? undefined) : undefined}
+					data-active={on > 0 ? '' : undefined}
+					{...data}
+					onClick={state.toggle}
+				>
+					{label}
+					{on > 0 ? <span className="tds-filter-on">{on}</span> : null}
+				</Button>
+			)}
 			<PanelPopup state={state} label={label} width={width}>
 				{groups.map((group) => (
 					<fieldset className="tds-filter-group" key={group.id} aria-label={group.label}>
@@ -224,6 +242,31 @@ export function CollectionBar({ search, chips = [], onClear, label = 'Search and
 	);
 }
 
+/** Registers the collection's search shortcut while its header trigger is visible. */
+export function useCollectionSearchShortcut(
+	button: RefObject<HTMLButtonElement | null>,
+	open: boolean,
+	onToggle: () => void,
+	suspended = false,
+) {
+	const latest = useRef({ open, onToggle, suspended });
+	latest.current = { open, onToggle, suspended };
+	useEffect(() => {
+		const onKey = (event: KeyboardEvent) => {
+			if (latest.current.suspended || event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
+			const own = button.current;
+			if (!own?.isConnected || own.offsetParent === null) return;
+			const target = event.target as HTMLElement | null;
+			if (target?.closest('input, textarea, select, [contenteditable="true"], .xterm, [role="dialog"]')) return;
+			event.preventDefault();
+			if (!latest.current.open) latest.current.onToggle();
+			else own.closest('.tds-page, main, body')?.querySelector<HTMLInputElement>('.tds-coll-bar input')?.focus();
+		};
+		window.addEventListener('keydown', onKey);
+		return () => window.removeEventListener('keydown', onKey);
+	}, [button]);
+}
+
 /**
  * The bare Search button in a collection page's header. It opens the search
  * row; `/` does too while focus is not in a field or a terminal.
@@ -240,22 +283,7 @@ export function SearchToggle({
 	data?: Data;
 }) {
 	const button = useRef<HTMLButtonElement>(null);
-	const latest = useRef({ open, onToggle });
-	latest.current = { open, onToggle };
-	useEffect(() => {
-		const onKey = (event: KeyboardEvent) => {
-			if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
-			const own = button.current;
-			if (!own?.isConnected || own.offsetParent === null) return;
-			const target = event.target as HTMLElement | null;
-			if (target?.closest('input, textarea, select, [contenteditable="true"], .xterm, [role="dialog"]')) return;
-			event.preventDefault();
-			if (!latest.current.open) latest.current.onToggle();
-			else own.closest('.tds-page, main, body')?.querySelector<HTMLInputElement>('.tds-coll-bar input')?.focus();
-		};
-		window.addEventListener('keydown', onKey);
-		return () => window.removeEventListener('keydown', onKey);
-	}, []);
+	useCollectionSearchShortcut(button, open, onToggle);
 	return (
 		<IconButton
 			ref={button}
@@ -272,7 +300,7 @@ export function SearchToggle({
 
 /**
  * A collection's count for its header's note, and what needs the reader, if
- * anything does, as a link that shows just those.
+ * anything does, as a button that shows just those.
  */
 export function CollectionCount({
 	total,
@@ -300,6 +328,8 @@ export function CollectionCount({
 }
 
 export type DisplayMenuProps = {
+	/** Mounts the open panel from an existing button, such as More. */
+	from?: CollectionPanelSource;
 	/** Layout first: the page's views, when it has more than one. */
 	views?: ViewSwitchProps;
 	/** `Choice`s then `SwitchRow`s: grouping, order and what each item shows. */
@@ -316,22 +346,24 @@ export type DisplayMenuProps = {
  * drawn: layout, grouping, order and what each shows. It stays open while
  * they change, and never hides an item.
  */
-export function DisplayMenu({ views, children, foot, label = 'Display', width = 320, data }: DisplayMenuProps) {
-	const state = usePanel();
+export function DisplayMenu({ views, children, foot, from, label = 'Display', width = 320, data }: DisplayMenuProps) {
+	const state = usePanel(from);
 	return (
 		<>
-			<Button
-				ref={state.button}
-				icon={SlidersHorizontal}
-				className="tds-joined"
-				aria-haspopup="dialog"
-				aria-expanded={state.open}
-				data-open={state.open ? (state.join ?? undefined) : undefined}
-				{...data}
-				onClick={() => state.setOpen((now) => !now)}
-			>
-				{label}
-			</Button>
+			{from ? null : (
+				<Button
+					ref={state.button}
+					icon={SlidersHorizontal}
+					className="tds-joined"
+					aria-haspopup="dialog"
+					aria-expanded={state.open}
+					data-open={state.open ? (state.join ?? undefined) : undefined}
+					{...data}
+					onClick={state.toggle}
+				>
+					{label}
+				</Button>
+			)}
 			<PanelPopup state={state} label={label} width={width}>
 				{views && views.options.length > 1 ? (
 					<div className="tds-display-views">
