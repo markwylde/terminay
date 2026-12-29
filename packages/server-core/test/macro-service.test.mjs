@@ -130,6 +130,143 @@ test("a macro with an unsupported step is rejected before any PTY write", async 
   assert.equal(resolved, false);
 });
 
+// @covers macros: Template rendering is a data-only subset
+test("a later unsupported template tag prevents all PTY input", async () => {
+  const macro = normalizeMacro({
+    id: "unsupported-tag",
+    steps: [
+      { type: "type", content: "sentinel text" },
+      { type: "key", key: "Enter" },
+      { type: "type", content: "<%= 1 + 2 %>" },
+    ],
+  });
+  const input = [];
+  const result = await new MacroRunner().run(macro, {
+    target,
+    write(_target, bytes) { input.push(new TextDecoder().decode(bytes)); },
+    key(_target, key) { input.push(key); },
+  }, { authorization: { target, scope: "write" } });
+
+  assert.equal(result.status, "failed");
+  assert.equal(result.errorCode, "invalid_macro");
+  assert.deepEqual(input, []);
+  assert.equal(result.bytesWritten, 0);
+});
+
+const invalidTemplateSteps = {
+  "fixed wait": { type: "wait_time", durationSeconds: "<%= Delay + 1 %>" },
+  "inactivity wait": { type: "wait_inactivity", durationSeconds: "<%= Delay + 1 %>" },
+  "interpolation in a skipped branch": {
+    type: "type",
+    content: "<% if (mode === 'skip') { %><%= 1 + 2 %><% } %>",
+  },
+  "raw interpolation in a skipped else branch": {
+    type: "type",
+    content: "<% if (mode === 'render') { %>valid<% } else { %><%~ 1 + 2 %><% } %>",
+  },
+  "statement in a skipped branch": {
+    type: "type",
+    content: "<% if (mode === 'skip') { %><% 1 + 2 %><% } %>",
+  },
+  "nested condition in a skipped branch": {
+    type: "type",
+    content: "<% if (mode === 'skip') { %><% if (mode === other) { %>text<% } %><% } %>",
+  },
+  "orphan else": { type: "type", content: "<% } else { %>text" },
+  "repeated else": {
+    type: "type",
+    content: "<% if (mode === 'skip') { %>one<% } else { %>two<% } else { %>three<% } %>",
+  },
+  "trailing code in an else tag": {
+    type: "type",
+    content: "<% if (mode === 'skip') { %>one<% } else { 1 + 2 %>two<% } %>",
+  },
+  "unmatched closing tag": { type: "type", content: "<% } %>" },
+  "unterminated branch": { type: "type", content: "<% if (mode === 'skip') { %>text" },
+};
+
+for (const [description, step] of Object.entries(invalidTemplateSteps)) {
+  // @covers macros: Template rendering is a data-only subset
+  test(`invalid template in ${description} prevents all PTY input`, async () => {
+    const macro = normalizeMacro({
+      id: "invalid-template",
+      fields: [{ name: "mode" }],
+      steps: [
+        { type: "type", content: "sentinel text" },
+        { type: "key", key: "Enter" },
+        { type: "wait_inactivity", durationSeconds: 1 },
+        step,
+      ],
+    });
+    const effects = [];
+    const result = await new MacroRunner().run(macro, {
+      target,
+      write() { effects.push("write"); },
+      key() { effects.push("key"); },
+      waitForInactivity() { effects.push("wait"); },
+    }, { authorization: { target, scope: "write" }, values: { mode: "render" } });
+
+    assert.equal(result.status, "failed");
+    assert.equal(result.errorCode, "invalid_macro");
+    assert.deepEqual(effects, []);
+    assert.equal(result.bytesWritten, 0);
+  });
+}
+
+// @covers macros: Eta template syntax for type steps
+// @covers macros: Template rendering is a data-only subset
+test("a valid template renders branches and inserts field values verbatim", async () => {
+  const macro = normalizeMacro({
+    id: "valid-template",
+    fields: [{ name: "mode" }, { name: "value" }],
+    steps: [
+      { type: "type", content: "sentinel text" },
+      {
+        type: "type",
+        content: "<% if (mode === 'chosen') { %>"
+          + "<% if (mode === 'other') { %>skipped<% } else { %>{literal} {{Field Name}} <%= value %><% } %>"
+          + "<% } else { %>skipped<% } %>",
+      },
+      { type: "type", content: "literal opener <% without a closing delimiter" },
+    ],
+  });
+  const value = "<%= 1 + 2 %> {{Other}}";
+  const writes = [];
+  const result = await new MacroRunner().run(macro, {
+    target,
+    write(_target, bytes) { writes.push(new TextDecoder().decode(bytes)); },
+  }, { authorization: { target, scope: "write" }, values: { mode: "chosen", "Field Name": "label", value } });
+
+  assert.equal(result.status, "completed");
+  assert.deepEqual(writes, [
+    "sentinel text",
+    `{literal} label ${value}`,
+    "literal opener <% without a closing delimiter",
+  ]);
+});
+
+// @covers macros: Just-in-time rendering of type steps
+test("field expansion exceeds the rendered string limit only when its step runs", async () => {
+  const macro = normalizeMacro({
+    id: "expansion-limit",
+    fields: [{ name: "value" }],
+    steps: [
+      { type: "type", content: "earlier {{label}}" },
+      { type: "type", content: "<%= value %><%= value %>" },
+    ],
+  });
+  const writes = [];
+  const result = await new MacroRunner({ maxStringBytes: 256 }).run(macro, {
+    target,
+    write(_target, bytes) { writes.push(new TextDecoder().decode(bytes)); },
+  }, { authorization: { target, scope: "write" }, values: { label: "sentinel", value: "x".repeat(150) } });
+
+  assert.equal(result.status, "failed");
+  assert.equal(result.errorCode, "limit");
+  assert.equal(result.stepIndex, 1);
+  assert.deepEqual(writes, ["earlier sentinel"]);
+});
+
 // @covers macros: Bounded macro run execution
 // @covers server-owned-workspace-state: Secret exposure limits
 test("a macro run reads no vault entry", async () => {
@@ -221,18 +358,50 @@ test("macro runner bounds waits and cancellation without retaining completed run
 });
 
 // @covers macros: Wait step durations in seconds
-test("a wait step renders its duration from a field through the runner", async () => {
-  const macro = normalizeMacro({ id: "field-wait", steps: [{ type: "wait_inactivity", durationSeconds: "{Delay}" }] });
+test("a wait step renders its duration from supported forms through the runner", async () => {
+  const macro = normalizeMacro({
+    id: "field-wait",
+    steps: [
+      2,
+      "{Delay}",
+      "{{Delay}}",
+      "<%= Delay %>",
+      "<% if (Delay === 2.5) { %>{ConditionalDelay}<% } else { %>{{Other Delay}}<% } %>",
+    ].map((durationSeconds) => ({ type: "wait_inactivity", durationSeconds })),
+  });
+  assert.deepEqual(macro.fields.map(({ name }) => name), ["Delay", "ConditionalDelay", "Other Delay"]);
   const waits = [];
   const runner = new MacroRunner();
   const result = await runner.run(macro, {
     target,
     write() {},
     waitForInactivity(_target, milliseconds) { waits.push(milliseconds); },
-  }, { authorization: { target, scope: "write" }, values: { Delay: 2.5 } });
+  }, { authorization: { target, scope: "write" }, values: { Delay: 2.5, ConditionalDelay: 1.5, "Other Delay": 3 } });
   assert.equal(result.status, "completed");
-  assert.deepEqual(waits, [2500]);
+  assert.deepEqual(waits, [2000, 2500, 2500, 2500, 1500]);
 });
+
+for (const type of ["wait_time", "wait_inactivity"]) {
+  // @covers macros: Wait step durations in seconds
+  test(`${type} parses its rendered duration when the step is reached`, async () => {
+    const macro = normalizeMacro({
+      id: "invalid-wait-value",
+      fields: [{ name: "Delay" }],
+      steps: [{ type: "type", content: "sentinel text" }, { type, durationSeconds: "<%= Delay %>" }],
+    });
+    const writes = [];
+    const result = await new MacroRunner().run(macro, {
+      target,
+      write(_target, bytes) { writes.push(new TextDecoder().decode(bytes)); },
+      waitForInactivity() { assert.fail("an invalid duration must not schedule a wait"); },
+    }, { authorization: { target, scope: "write" }, values: { Delay: "invalid duration" } });
+
+    assert.equal(result.status, "failed");
+    assert.equal(result.errorCode, "invalid_macro");
+    assert.equal(result.stepIndex, 1);
+    assert.deepEqual(writes, ["sentinel text"]);
+  });
+}
 
 // @covers macros: Bounded macro run execution
 // @covers macros: Wait step durations in seconds
