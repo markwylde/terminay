@@ -50,6 +50,8 @@ import {
 	formContent,
 	formToDraft,
 	formTrigger,
+	minuteIntervalIsRefused,
+	parseMinuteInterval,
 	parseTimeOfDay,
 	presetForCron,
 	previewSchedule,
@@ -90,6 +92,7 @@ export type AutomationEditorProps = Readonly<{
 
 /** The form's own refusals, each on the field it names. */
 const FIELD_ATTRIBUTE: Readonly<Record<DraftField, string>> = {
+	minuteInterval: 'minute-interval',
 	time: 'time',
 	maxDuration: 'max-duration',
 	cooldown: 'cooldown',
@@ -251,7 +254,13 @@ export function AutomationEditor({
 				: null,
 		[form.cron, form.triggerKind, now, timeZone],
 	);
-	const preset = presetForCron(form.cron);
+	const inferredPreset = presetForCron(form.cron);
+	// A one-minute interval has the canonical cron of Every minute. Keep the
+	// interval control mounted while its draft is in use.
+	const preset =
+		inferredPreset.kind === 'everyMinute' && form.minuteIntervalText !== undefined
+			? ({ kind: 'everyNMinutes', minutes: 1 } as const)
+			: inferredPreset;
 	const macro = macros.find((candidate) => candidate.id === form.macroId);
 
 	const setPresetKind = (kind: SchedulePresetKind) => {
@@ -259,10 +268,23 @@ export function AutomationEditor({
 			// Nothing to derive; the raw expression field is the schedule.
 			return;
 		}
-		update({ cron: cronForPresetKind(kind, preset), timeText: undefined });
+		update({
+			cron: cronForPresetKind(kind, preset),
+			minuteIntervalText: undefined,
+			timeText: undefined,
+		});
 	};
 	const setPreset = (next: CronPreset) => {
 		update({ cron: cronForPresetKind(next.kind, next) });
+	};
+	const setMinuteInterval = (minuteIntervalText: string) => {
+		const minutes = parseMinuteInterval(minuteIntervalText);
+		update({
+			minuteIntervalText,
+			...(minutes === undefined
+				? {}
+				: { cron: cronForPresetKind('everyNMinutes', { kind: 'everyNMinutes', minutes }) }),
+		});
 	};
 	const setTime = (timeText: string) => {
 		const time = parseTimeOfDay(timeText);
@@ -320,6 +342,7 @@ export function AutomationEditor({
 	const errorFor = (field: DraftField) =>
 		wrong?.field === field ? wrong.message : undefined;
 	const timeRefused = timeIsRefused(form);
+	const minuteIntervalRefused = minuteIntervalIsRefused(form);
 
 	return (
 		<section
@@ -421,18 +444,13 @@ export function AutomationEditor({
 									<Field
 										label="Every (minutes)"
 										type="number"
+										inputMode="numeric"
 										min={1}
 										max={59}
-										value={String(preset.minutes)}
-										onChange={(value) => {
-											const minutes = Number(value);
-											if (
-												Number.isInteger(minutes) &&
-												minutes >= 1 &&
-												minutes <= 59
-											)
-												setPreset({ ...preset, minutes });
-										}}
+										value={form.minuteIntervalText ?? String(preset.minutes)}
+										onChange={setMinuteInterval}
+										data={{ 'data-terminay-automation-field': 'minute-interval' }}
+										error={errorFor('minuteInterval')}
 									/>
 								) : null}
 								{preset.kind === 'hourly' ? (
@@ -488,7 +506,9 @@ export function AutomationEditor({
 								<div
 									className="automation-editor__schedule"
 									data-terminay-automation-schedule-preview={
-										preview?.ok === true && !timeRefused ? 'valid' : 'invalid'
+										preview?.ok === true && !timeRefused && !minuteIntervalRefused
+											? 'valid'
+											: 'invalid'
 									}
 								>
 									<Field
@@ -496,7 +516,9 @@ export function AutomationEditor({
 										mono
 										value={form.cron}
 										spellCheck={false}
-										onChange={(cron) => update({ cron, timeText: undefined })}
+										onChange={(cron) =>
+											update({ cron, minuteIntervalText: undefined, timeText: undefined })
+										}
 										data={{ 'data-terminay-automation-field': 'cron' }}
 										{...(preview !== null && !preview.ok
 											? { error: preview.error }
