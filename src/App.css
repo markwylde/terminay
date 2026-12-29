@@ -1,3 +1,10 @@
+:is(.app-shell, .project-tab--drop-placeholder) {
+  --project-accent: oklch(
+    from var(--project-color, var(--tabbar-bg))
+    max(l, var(--tds-workspace-tab-accent-min-lightness)) c h
+  );
+}
+
 .app-shell {
   height: 100%;
   display: flex;
@@ -10,7 +17,6 @@
   --tab-bg-active: var(--tds-app);
   --terminal-tab-bg-active: color-mix(in srgb, var(--tds-row) 60%, var(--tds-app));
   --tab-bg-hover: rgb(var(--tds-ink) / 5%);
-  --tab-text: rgb(var(--tds-text-rgb) / 45%);
   --tab-text-active: var(--tds-text);
   --tab-text-selected: var(--tds-strong);
   --tab-border: rgb(var(--tds-ink) / 8%);
@@ -21,7 +27,7 @@
   --terminal-panel-surface: var(--tds-terminal);
   --project-chrome: color-mix(
     in srgb,
-    var(--project-color, var(--tabbar-bg)) 45%,
+    var(--project-accent) 45%,
     var(--tab-bg-active)
   );
   --panel-tab-strip-height: 34px;
@@ -716,13 +722,12 @@
   display: flex;
   align-items: center;
   position: relative;
-  color: var(--tab-text);
+  color: var(--tds-workspace-project-tab-text);
   height: 100%;
   padding: 0;
   -webkit-app-region: no-drag;
   cursor: pointer;
   user-select: none;
-  transition: color 150ms ease;
   min-width: 120px;
   flex: 0 0 auto;
 }
@@ -741,10 +746,9 @@
   right: 4px;
   border-radius: 8px;
   background-color: color-mix(in srgb, var(--project-color) 10%, transparent);
+  /* Geometry can move while the theme colors update in the same paint. */
   transition:
-    background-color 150ms ease,
     border-radius 150ms ease,
-    box-shadow 150ms ease,
     top 150ms ease,
     bottom 150ms ease,
     left 150ms ease,
@@ -788,7 +792,7 @@
 .project-tab--drop-placeholder::before {
   background-color: color-mix(
     in srgb,
-    var(--project-color) 45%,
+    var(--project-accent) 45%,
     var(--tab-bg-active)
   );
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--project-color) 70%, transparent);
@@ -959,8 +963,15 @@
   justify-content: center;
   cursor: pointer;
   box-sizing: border-box;
-  transition: all 120ms ease;
   flex-shrink: 0;
+}
+
+.project-tab-add,
+.project-tab-sidebar-toggle,
+.project-tab-folders-toggle,
+.project-tab-home,
+.terminay-add-tab-button {
+  transition: all 120ms ease;
 }
 
 /* The dot sits in the title's gap; pull it in so it reads as part of the
@@ -974,7 +985,7 @@
   height: 18px;
   border-radius: 4px;
   margin: 0 8px 0 2px;
-  opacity: 0.3;
+  opacity: max(var(--tds-workspace-tab-close-min-opacity), 0.3);
   position: relative;
   z-index: 1;
   -webkit-app-region: no-drag;
@@ -982,7 +993,7 @@
 
 .project-tab--active .project-tab-close,
 .project-tab:hover .project-tab-close {
-  opacity: 0.6;
+  opacity: max(var(--tds-workspace-tab-close-min-opacity), 0.6);
 }
 
 .project-tab-close:hover:not(:disabled) {
@@ -1222,7 +1233,7 @@
 }
 
 .project-tabbar-projects--compact .project-switcher-button:not([data-joined]):hover {
-  background: color-mix(in srgb, var(--project-color) 55%, var(--tab-bg-active));
+  background: color-mix(in srgb, var(--project-accent) 55%, var(--tab-bg-active));
 }
 
 .project-switcher-button__swatch,
@@ -1497,7 +1508,6 @@ body.project-tabbar-reordering .project-tabbar {
   flex: 0 1 auto !important;
   min-width: 120px;
   border-radius: var(--panel-tab-radius) !important;
-  transition: background-color 150ms ease, color 150ms ease;
 }
 
 .workspace .dv-tabs-and-actions-container.dv-single-tab .dv-tab {
@@ -1538,10 +1548,9 @@ body.project-tabbar-reordering .project-tabbar {
   gap: 8px;
   box-sizing: border-box;
   background: transparent;
-  color: color-mix(in srgb, var(--tab-text-selected) 62%, transparent);
+  color: var(--tds-workspace-panel-tab-text);
   border: 0;
   border-radius: var(--panel-tab-radius);
-  transition: background-color 150ms ease, color 150ms ease;
   min-width: 120px;
   -webkit-touch-callout: none;
   user-select: none;
@@ -1549,7 +1558,8 @@ body.project-tabbar-reordering .project-tabbar {
 }
 
 .terminal-tab-content[data-has-color='true'] {
-  background-color: color-mix(in srgb, var(--tab-color) 14%, transparent);
+  --tab-accent: oklch(from var(--tab-color) max(l, var(--tds-workspace-tab-accent-min-lightness)) c h);
+  background-color: color-mix(in srgb, var(--tab-accent) 14%, transparent);
 }
 
 .terminal-tab-content:hover:not(.terminal-tab-content--active) {
@@ -1558,7 +1568,7 @@ body.project-tabbar-reordering .project-tabbar {
 }
 
 .terminal-tab-content[data-has-color='true']:hover:not(.terminal-tab-content--active) {
-  background-color: color-mix(in srgb, var(--tab-color) 22%, rgb(var(--tds-ink) / 6%));
+  background-color: color-mix(in srgb, var(--tab-accent) 22%, rgb(var(--tds-ink) / 6%));
 }
 
 .terminal-tab-content--active,
@@ -1570,7 +1580,7 @@ body.project-tabbar-reordering .project-tabbar {
 
 .terminal-tab-content--active[data-has-color='true'],
 .workspace .dv-tab.dv-active-tab .terminal-tab-content[data-has-color='true'] {
-  background-color: color-mix(in srgb, var(--tab-color) 36%, rgb(var(--tds-ink) / 10%));
+  background-color: color-mix(in srgb, var(--tab-accent) 36%, rgb(var(--tds-ink) / 10%));
   box-shadow: none;
 }
 
@@ -1642,7 +1652,7 @@ body.project-tabbar-reordering .project-tabbar {
   width: 20px;
   height: 20px;
   border-radius: var(--panel-tab-radius);
-  opacity: 0.25;
+  opacity: max(var(--tds-workspace-tab-close-min-opacity), 0.25);
   margin-right: 0;
   flex-shrink: 0;
 }
@@ -1999,7 +2009,7 @@ body.project-tabbar-reordering .project-tabbar {
 
 .terminal-tab-content:hover .terminal-tab-close,
 .terminal-tab-content--active .terminal-tab-close {
-  opacity: 0.8;
+  opacity: max(var(--tds-workspace-tab-close-min-opacity), 0.8);
 }
 
 .terminal-tab-close:hover {
@@ -4493,7 +4503,7 @@ button.macro-launcher-close:focus-visible {
 .compact-breadcrumb:hover {
   background: color-mix(
     in srgb,
-    var(--project-color, var(--tds-info)) 55%,
+    var(--project-accent) 55%,
     var(--tab-bg-active)
   );
 }

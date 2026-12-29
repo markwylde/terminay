@@ -40,7 +40,7 @@ One thing may take rows: an agent asking permission in its own terminal. Its req
 - **Terminal:** a rounded fill inside that bar.
 - **Place in a page:** an underline.
 
-White text on a project's colour is at least 4.5:1: a lighter colour is darkened behind it. When there are too many tabs, both rows behave as they do today.
+In Light appearance, tab labels meet 4.5:1 on their tinted surfaces and enabled close icons meet 3:1. In Dark appearance, white text on a project's colour meets 4.5:1. When there are too many tabs, both rows behave as they do today.
 
 Don't reuse the project shape anywhere else. Below 600px the project and terminal become one row that opens the switcher.
 
