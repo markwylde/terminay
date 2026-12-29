@@ -7,7 +7,7 @@
 
 ## In-Force ADR Context Reviewed
 
-- [ADR-0226](../../adr/0226-one-appearance-chosen-by-data-tds-theme.md) defines how the shared workspace consumes appearance tokens and the resolved appearance.
+- [ADR-0226](../../../adr/0226-one-appearance-chosen-by-data-tds-theme.md) defines how the shared workspace consumes appearance tokens and the resolved appearance.
 
 ## Repository-Level ADRs Created
 
