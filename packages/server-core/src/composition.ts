@@ -2438,6 +2438,7 @@ export function createServerCoreComposition(
 					() => workspaceForRoots.state,
 				);
 	const onConnectionClosed = (connectionId: string, clientId: string): void => {
+		void language?.sessions.closeConnection(connectionId);
 		terminalOperations.closeConnection(connectionId);
 		push?.connectionClosed(connectionId);
 		serverUpgrade.clientDetached(connectionId);

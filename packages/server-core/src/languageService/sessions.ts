@@ -10,6 +10,7 @@ import type {
 } from '../extensions/languageProtocol.js';
 import type { LanguageServerProvider } from '../extensions/manager.js';
 import type { ExtensionHostStatus } from '../extensions/types.js';
+import type { RequestContext } from '../types.js';
 
 /**
  * What the session manager needs from the extension platform.
@@ -92,6 +93,13 @@ const DEFAULT_IDLE_MS = 5 * 60_000;
 const DEFAULT_FAILURE_COOLDOWN_MS = 30_000;
 const DEFAULT_REQUEST_DEADLINE_MS = 10_000;
 
+type DocumentCommandContext = Pick<RequestContext, 'connectionId' | 'signal'>;
+
+interface OpenDocument {
+	readonly holders: Set<string>;
+	revision: number;
+}
+
 interface SessionRecord {
 	readonly key: string;
 	readonly projectId: string;
@@ -102,7 +110,8 @@ interface SessionRecord {
 	/** The unbounded failure text, kept server-side for logs and diagnostics. */
 	detail?: string;
 	starting?: Promise<void>;
-	readonly openDocuments: Map<string, number>;
+	readonly openDocuments: Map<string, OpenDocument>;
+	readonly documentOperations: Map<string, Promise<void>>;
 	inFlight: number;
 	lastActivity: number;
 	retryAfter: number;
@@ -199,7 +208,11 @@ export class LanguageSessionManager {
 			...(languageId === undefined ? {} : { languageId }),
 		};
 		if (record === undefined) {
-			void this.session(projectId, provider).catch(() => undefined);
+			try {
+				this.session(projectId, provider);
+			} catch {
+				/* Requests that need the session report capacity. */
+			}
 			return { ...base, state: 'starting' };
 		}
 		return {
@@ -209,60 +222,45 @@ export class LanguageSessionManager {
 		};
 	}
 
-	async openDocument(
+	openDocument(
 		projectId: string,
 		path: string,
 		languageId: string,
 		text: string,
 		revision: number,
+		context: DocumentCommandContext,
 	): Promise<void> {
-		const record = await this.readySession(projectId, path);
-		await this.invoke(record, 'language.document.open', {
-			sessionId: record.sessionId,
-			path,
-			languageId,
-			text,
-			revision,
-		});
-		record.openDocuments.set(path, revision);
+		return this.updateDocument(projectId, path, text, revision, context, languageId);
 	}
 
-	async changeDocument(
+	changeDocument(
 		projectId: string,
 		path: string,
 		text: string,
 		revision: number,
+		context: DocumentCommandContext,
 	): Promise<void> {
-		const record = await this.readySession(projectId, path);
-		if (!record.openDocuments.has(path)) {
-			await this.openDocument(
-				projectId,
-				path,
-				record.provider.contribution.languageIds?.[0] ?? 'plaintext',
-				text,
-				revision,
-			);
-			return;
-		}
-		await this.invoke(record, 'language.document.change', {
-			sessionId: record.sessionId,
-			path,
-			text,
-			revision,
-		});
-		record.openDocuments.set(path, revision);
+		return this.updateDocument(projectId, path, text, revision, context);
 	}
 
-	async closeDocument(projectId: string, path: string): Promise<void> {
+	async closeDocument(projectId: string, path: string, connectionId: string): Promise<void> {
 		const provider = this.providerFor(path);
 		if (provider === undefined) return;
 		const record = this.sessions.get(sessionKey(projectId, provider));
-		if (record === undefined || record.state !== 'ready') return;
-		record.openDocuments.delete(path);
-		await this.invoke(record, 'language.document.close', {
-			sessionId: record.sessionId,
-			path,
-		}).catch(() => undefined);
+		if (record !== undefined) await this.releaseDocument(record, path, connectionId);
+	}
+
+	async closeConnection(connectionId: string): Promise<void> {
+		const releases: Promise<void>[] = [];
+		for (const record of this.sessions.values()) {
+			// Pending operations may still establish a hold after this scan.
+			const paths = new Set(record.documentOperations.keys());
+			for (const [path, document] of record.openDocuments)
+				if (document.holders.has(connectionId)) paths.add(path);
+			for (const path of paths)
+				releases.push(this.releaseDocument(record, path, connectionId));
+		}
+		await Promise.all(releases);
 	}
 
 	async positionRequest(
@@ -346,23 +344,100 @@ export class LanguageSessionManager {
 		);
 	}
 
-	private async readySession(
+	private async updateDocument(
 		projectId: string,
 		path: string,
-	): Promise<SessionRecord> {
+		text: string,
+		revision: number,
+		context: DocumentCommandContext,
+		languageId?: string,
+	): Promise<void> {
+		context.signal.throwIfAborted();
+		const record = this.sessionForDocument(projectId, path);
+		await this.queueDocumentOperation(record, path, async () => {
+			await record.starting;
+			context.signal.throwIfAborted();
+			this.assertReady(record);
+			const document = record.openDocuments.get(path);
+			const input = { sessionId: record.sessionId, path, text, revision };
+			if (languageId !== undefined || document === undefined) {
+				await this.invoke(record, 'language.document.open', {
+					...input,
+					languageId: languageId ?? record.provider.contribution.languageIds?.[0] ?? 'plaintext',
+				});
+			} else {
+				await this.invoke(record, 'language.document.change', input);
+			}
+			this.assertReady(record);
+			const updated = document ?? { holders: new Set<string>(), revision };
+			if (!context.signal.aborted) updated.holders.add(context.connectionId);
+			if (updated.holders.size === 0) {
+				await this.closeProviderDocument(record, path);
+			} else {
+				updated.revision = revision;
+				record.openDocuments.set(path, updated);
+			}
+			context.signal.throwIfAborted();
+		});
+	}
+
+	private releaseDocument(record: SessionRecord, path: string, connectionId: string): Promise<void> {
+		return this.queueDocumentOperation(record, path, async () => {
+			const document = record.openDocuments.get(path);
+			if (document === undefined || !document.holders.delete(connectionId) || document.holders.size > 0)
+				return;
+			record.openDocuments.delete(path);
+			await this.closeProviderDocument(record, path);
+		});
+	}
+
+	private async closeProviderDocument(record: SessionRecord, path: string): Promise<void> {
+		if (!this.bySessionId.has(record.sessionId) || record.state !== 'ready') return;
+		await this.invoke(record, 'language.document.close', {
+			sessionId: record.sessionId,
+			path,
+		}).catch(() => undefined);
+	}
+
+	private queueDocumentOperation(
+		record: SessionRecord,
+		path: string,
+		run: () => Promise<void>,
+	): Promise<void> {
+		const previous = record.documentOperations.get(path);
+		const operation = (previous?.catch(() => undefined) ?? Promise.resolve())
+			.then(run)
+			.finally(() => {
+				if (record.documentOperations.get(path) === operation)
+					record.documentOperations.delete(path);
+			});
+		record.documentOperations.set(path, operation);
+		return operation;
+	}
+
+	private sessionForDocument(projectId: string, path: string): SessionRecord {
 		const provider = this.providerFor(path);
 		if (provider === undefined)
 			throw unavailable('no language server serves this file');
-		const record = await this.session(projectId, provider);
+		return this.session(projectId, provider);
+	}
+
+	private assertReady(record: SessionRecord): void {
 		if (record.state !== 'ready' || !this.bySessionId.has(record.sessionId))
 			throw unavailable(record.reason ?? 'language session is unavailable');
+	}
+
+	private async readySession(projectId: string, path: string): Promise<SessionRecord> {
+		const record = this.sessionForDocument(projectId, path);
+		await record.starting;
+		this.assertReady(record);
 		return record;
 	}
 
-	private async session(
+	private session(
 		projectId: string,
 		provider: LanguageServerProvider,
-	): Promise<SessionRecord> {
+	): SessionRecord {
 		const key = sessionKey(projectId, provider);
 		const existing = this.sessions.get(key);
 		if (existing !== undefined) {
@@ -370,9 +445,7 @@ export class LanguageSessionManager {
 				if (this.now() < existing.retryAfter) return existing;
 				this.forget(existing);
 			} else {
-				if (existing.starting !== undefined)
-					await existing.starting.catch(() => undefined);
-				this.touch(existing);
+				if (existing.starting === undefined) this.touch(existing);
 				return existing;
 			}
 		}
@@ -386,6 +459,7 @@ export class LanguageSessionManager {
 			sessionId: `ls-${this.sequence}-${Math.random().toString(36).slice(2, 10)}`,
 			state: 'starting',
 			openDocuments: new Map(),
+			documentOperations: new Map(),
 			inFlight: 0,
 			lastActivity: this.now(),
 			retryAfter: 0,
@@ -413,10 +487,9 @@ export class LanguageSessionManager {
 				record.retryAfter = this.now() + this.failureCooldownMs;
 			} finally {
 				record.starting = undefined;
+				this.touch(record);
 			}
 		})();
-		await record.starting;
-		this.touch(record);
 		return record;
 	}
 
@@ -456,7 +529,7 @@ export class LanguageSessionManager {
 		const record = this.bySessionId.get(notification.sessionId);
 		if (record === undefined) return;
 		const revision =
-			notification.revision ?? record.openDocuments.get(notification.path);
+			notification.revision ?? record.openDocuments.get(notification.path)?.revision;
 		this.options.onDiagnostics?.({
 			projectId: record.projectId,
 			languageServerId: record.provider.languageServerId,
@@ -521,6 +594,7 @@ export class LanguageSessionManager {
 			record.idleTimer = undefined;
 			if (
 				record.openDocuments.size > 0 ||
+				record.documentOperations.size > 0 ||
 				record.inFlight > 0 ||
 				this.now() - record.lastActivity < this.idleMs
 			) {

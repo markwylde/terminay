@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { TerminayClient } from "@terminay/client-core";
+import { LANGUAGE_OPERATIONS } from "@terminay/protocol";
 import { createInMemoryTransportPair } from "@terminay/protocol-conformance";
 import {
   AgentStatusService,
+  CanonicalProjectPathResolver,
   createServerCoreComposition,
   TerminalActivityService,
   TerminalService,
@@ -1021,4 +1023,102 @@ test("shutdown waits for bot reconciliation and never starts triggers after it",
   assert.equal(calls[0], "reconciled");
   assert.ok(!calls.includes("triggers.start"));
   assert.ok(calls.includes("shutdown"));
+});
+
+// @covers language-intelligence: Document text comes from the editor, project state from disk
+test("connection teardown releases its language documents, including an open in flight", { timeout: 10000 }, async () => {
+  const provider = {
+    extensionId: "example.language",
+    languageServerId: "example.language:stub",
+    contribution: { id: "stub", languageIds: ["typescript"], fileExtensions: [".ts"] },
+  };
+  const startedOpen = Promise.withResolvers();
+  const finishOpen = Promise.withResolvers();
+  const exclusiveClosed = Promise.withResolvers();
+  const sharedClosed = Promise.withResolvers();
+  const providerDocuments = new Set();
+  const composition = createServerCoreComposition({
+    allowUnresolvedTestSessions: true,
+    serverId: "language-server",
+    serverVersion: "1.0.0",
+    capabilities: [],
+    ptyFactory: createPtyFactory(),
+    authenticate: ({ hello }) => ({ clientId: hello.clientId, authScope: "write" }),
+    language: {
+      projects: {
+        default: {
+          projectId: "default",
+          resolver: new CanonicalProjectPathResolver("/project", {
+            realpath: (path) => path,
+            stat: (path) => ({ isDirectory: path === "/project", isFile: path !== "/project", size: 0 }),
+          }),
+        },
+      },
+      extensions: {
+        languageServersFor: (selector) => selector === ".ts" ? [provider] : [],
+        onLanguageDiagnostics: () => () => undefined,
+        onLanguageSessionExit: () => () => undefined,
+        onHostStateChanged: () => () => undefined,
+        async invokeLanguage(_extensionId, { method, input }) {
+          if (method === "language.document.open") {
+            if (input.path === "exclusive.ts") {
+              startedOpen.resolve();
+              await finishOpen.promise;
+            }
+            providerDocuments.add(input.path);
+          }
+          if (method === "language.document.close") {
+            providerDocuments.delete(input.path);
+            if (input.path === "exclusive.ts") exclusiveClosed.resolve();
+            if (input.path === "shared.ts") sharedClosed.resolve();
+          }
+          if (method === "language.hover") {
+            return { contents: providerDocuments.has(input.path) ? "const value: 1" : null };
+          }
+          return { ok: true };
+        },
+      },
+    },
+  });
+
+  const connections = ["first", "second"].map(() => {
+    const pair = createInMemoryTransportPair();
+    const serverTask = composition.core.accept(pair.server).start();
+    const client = new TerminayClient({ transport: pair.client, clientId: "same-client" });
+    return { pair, serverTask, client };
+  });
+  const [first, second] = connections;
+  const shared = { projectId: "default", path: "shared.ts", revision: 1 };
+  const open = (connection, path) => connection.client.command(LANGUAGE_OPERATIONS.documentOpen, {
+    ...shared, path, languageId: "typescript", text: "const value = 1;",
+  });
+  try {
+    for (const { pair, client } of connections) {
+      await pair.open();
+      await client.connect();
+    }
+    assert.equal((await open(first, shared.path)).ok, true);
+    assert.equal((await open(second, shared.path)).ok, true);
+    const opening = open(first, "exclusive.ts").catch(() => undefined);
+    await startedOpen.promise;
+
+    await first.client.close();
+    await first.serverTask;
+    finishOpen.resolve();
+    await opening;
+    await exclusiveClosed.promise;
+
+    const hover = await second.client.query(LANGUAGE_OPERATIONS.hover, { ...shared, position: { line: 0, character: 6 } });
+    assert.equal(hover.result.contents, "const value: 1");
+    await second.client.close();
+    await second.serverTask;
+    await sharedClosed.promise;
+    assert.equal(providerDocuments.size, 0);
+    assert.equal(composition.languageSessions.states()[0].openDocuments, 0);
+  } finally {
+    finishOpen.resolve();
+    await Promise.all(connections.map(({ client }) => client.close().catch(() => undefined)));
+    await Promise.all(connections.map(({ serverTask }) => serverTask.catch(() => undefined)));
+    await composition.shutdown();
+  }
 });
