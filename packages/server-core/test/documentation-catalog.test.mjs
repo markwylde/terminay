@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
 	CanonicalProjectPathResolver,
 	DocumentationCatalog,
+	FileServiceError,
 	frontmatterTitle,
 	titleCase,
 } from '../dist/index.js';
@@ -12,6 +13,7 @@ function memoryProject(spec) {
 	const files = new Map(spec.files ?? []);
 	const directories = new Map(spec.directories ?? []);
 	const links = new Set(spec.symlinks ?? []);
+	const unreadableDirectories = new Set(spec.unreadableDirectories ?? []);
 	const missing = (path) => Object.assign(new Error(`ENOENT ${path}`), { code: 'ENOENT' });
 	const storage = {
 		realpath(path) {
@@ -32,6 +34,11 @@ function memoryProject(spec) {
 			return { isSymbolicLink: false };
 		},
 		readDirectory(path) {
+			if (unreadableDirectories.has(path))
+				throw Object.assign(
+					new Error(`EACCES: permission denied, scandir ${path}`),
+					{ code: 'EACCES' },
+				);
 			const entries = directories.get(path);
 			if (!entries) throw missing(path);
 			return entries;
@@ -113,6 +120,133 @@ test('DocumentationCatalog recursively discovers MD/MDX, prunes empty and ignore
 	);
 	assert.equal(result.partial, false);
 	assert.equal(result.observationCapability, 'unavailable');
+});
+
+function unreadableFolderProject(options) {
+	return memoryProject({
+		options,
+		unreadableDirectories: ['/project/volume', '/project/docs/restricted'],
+		files: [
+			['/project/README.md', '# Readme'],
+			['/project/docs/guide.mdx', '# Guide'],
+			['/project/volume/internal.md', '# Internal'],
+			['/project/docs/restricted/private.md', '# Private'],
+		],
+		directories: [
+			[
+				'/project',
+				[
+					{ name: 'volume', isDirectory: true },
+					{ name: 'README.md', isFile: true },
+					{ name: 'docs', isDirectory: true },
+				],
+			],
+			[
+				'/project/docs',
+				[
+					{ name: 'restricted', isDirectory: true },
+					{ name: 'guide.mdx', isFile: true },
+				],
+			],
+			['/project/volume', [{ name: 'internal.md', isFile: true }]],
+			['/project/docs/restricted', [{ name: 'private.md', isFile: true }]],
+		],
+	});
+}
+
+// @covers documentation-sidebar-and-editor: Bounded discovery
+test('DocumentationCatalog skips an unreadable folder and returns later documents as partial', async () => {
+	const result = await unreadableFolderProject().catalog.catalog();
+	assert.deepEqual(
+		result.documents.map((document) => document.relativePath),
+		['docs/guide.mdx', 'README.md'],
+	);
+	assert.deepEqual(
+		result.folders.map((folder) => folder.relativePath),
+		['docs'],
+	);
+	assert.equal(result.partial, true);
+	assert.equal(result.partialReason, 'unreadable_directory');
+	assert.equal(result.nextCursor, undefined);
+});
+
+test('DocumentationCatalog reports a partial result when it finds no readable documents', async () => {
+	const { catalog } = memoryProject({
+		unreadableDirectories: ['/project/volume'],
+		directories: [
+			['/project', [{ name: 'volume', isDirectory: true }]],
+			['/project/volume', []],
+		],
+	});
+	const result = await catalog.catalog();
+	assert.deepEqual(result.documents, []);
+	assert.equal(result.partial, true);
+	assert.equal(result.partialReason, 'unreadable_directory');
+	assert.equal(result.nextCursor, undefined);
+});
+
+test('DocumentationCatalog reports a failed root listing', async () => {
+	const { catalog } = memoryProject({
+		unreadableDirectories: ['/project'],
+		directories: [['/project', []]],
+	});
+	await assert.rejects(catalog.catalog(), { code: 'EACCES' });
+});
+
+test('DocumentationCatalog preserves the file limit and cursor after a skipped folder', async () => {
+	const result = await unreadableFolderProject({ maxFiles: 1 }).catalog.catalog();
+	assert.deepEqual(
+		result.documents.map((document) => document.relativePath),
+		['README.md'],
+	);
+	assert.equal(result.partial, true);
+	assert.equal(result.partialReason, 'file_limit');
+	assert.equal(result.nextCursor, 'README.md');
+});
+
+test('DocumentationCatalog preserves cancellation during a listing after an unreadable folder', async () => {
+	for (const readFailure of [
+		new DOMException('Directory listing aborted', 'AbortError'),
+		new Error('Directory listing failed during cancellation'),
+	]) {
+		const { catalog, storage } = unreadableFolderProject();
+		const controller = new AbortController();
+		const readDirectory = storage.readDirectory;
+		storage.readDirectory = async (path) => {
+			if (path === '/project/docs') {
+				controller.abort();
+				throw readFailure;
+			}
+			return readDirectory(path);
+		};
+		const result = await catalog.catalog(controller.signal);
+		assert.deepEqual(
+			result.documents.map((document) => document.relativePath),
+			['README.md'],
+		);
+		assert.equal(result.partial, true);
+		assert.equal(result.partialReason, 'cancelled');
+	}
+});
+
+test('DocumentationCatalog propagates a file-service error from a descendant listing', async () => {
+	const { catalog, storage } = unreadableFolderProject();
+	const failure = new FileServiceError('path_escape', 'Outside the project');
+	const readDirectory = storage.readDirectory;
+	storage.readDirectory = (path) => {
+		if (path === '/project/docs') throw failure;
+		return readDirectory(path);
+	};
+	await assert.rejects(catalog.catalog(), (error) => error === failure);
+});
+
+test('DocumentationCatalog reports a metadata read failure after skipping a folder', async () => {
+	const { catalog, storage } = unreadableFolderProject();
+	const failure = new Error('Metadata read failed');
+	storage.readRange = () => {
+		throw failure;
+	};
+	await assert.rejects(catalog.catalog(), (error) => error === failure);
 });
 
 // @covers documentation-sidebar-and-editor: Ignore rules and symlink containment
