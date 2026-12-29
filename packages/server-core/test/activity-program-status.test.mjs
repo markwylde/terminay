@@ -402,8 +402,8 @@ test("a composed server answers OpenCode's query and forwards its records, repla
   relay.subscribe((delivery) => early.push(delivery));
 
   process.emitData("\x1b[?1049h\x1b]7501;?\x1b\\\x1b[c");
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(process.writes, [REPLY]);
+  await composition.terminal.settlePresentation(identity);
+  assert.deepEqual(process.writes, [REPLY, "\x1b[?1;2c"]);
   assert.deepEqual(inputs, []);
   assert.deepEqual(early, [], "the query is not forwarded");
 

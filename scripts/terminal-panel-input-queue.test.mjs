@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import test from 'node:test'
 import { build } from 'esbuild'
@@ -1094,4 +1095,43 @@ test('an oversized binary input that does not fit a partly filled keyboard queue
   queue.resumeInput()
   await settle()
   assert.deepEqual(writes, [])
+})
+
+test('xterm reply permission follows individual writes without suppressing user input', async () => {
+  const { Terminal } = createRequire(import.meta.url)('@xterm/xterm')
+  const { installTerminalQueryReplyGate } = await import('../src/components/terminalQueryReplyGate.ts')
+  const terminal = new Terminal()
+  try {
+    const replies = []
+    const gate = installTerminalQueryReplyGate(terminal)
+    terminal.onData((data) => {
+      if (!gate.suppressesReply()) replies.push(data)
+    })
+    const query = (row, col) => new TextEncoder().encode(`\x1b[${row};${col}H\x1b[6n`)
+    const observer = query(2, 3)
+    const paused = deferred()
+    const resume = deferred()
+    const handler = terminal.parser.registerOscHandler(9010, () => {
+      paused.resolve()
+      return resume.promise
+    })
+    const live = new TextEncoder().encode('\0'.repeat(132_000) + '\x1b]9010;pause\x07\x1b[4;5H\x1b[6n')
+    const superseded = query(6, 7)
+    let current = true
+    gate.permit(live, () => true)
+    gate.permit(superseded, () => current)
+    terminal.write(observer)
+    terminal.write(live)
+    const parsed = new Promise((resolve) => terminal.write(superseded, resolve))
+    current = false
+    terminal.input('typed')
+    await paused.promise
+    terminal.input('typed while parse was paused')
+    resume.resolve(true)
+    await parsed
+    handler.dispose()
+    assert.deepEqual(replies, ['typed', 'typed while parse was paused', '\x1b[4;5R'])
+  } finally {
+    terminal.dispose()
+  }
 })

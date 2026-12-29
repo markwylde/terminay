@@ -4,6 +4,7 @@ import {
 	type TerminalPresentationRecovery,
 } from './presentationRecovery.js';
 import { createRequire } from 'node:module';
+import { installCheckpointColorReports } from './checkpointColorReports.js';
 import { serializeCheckpointMouseModes } from './checkpointMouseModes.js';
 import type {
 	TerminalDimensions,
@@ -216,13 +217,14 @@ interface MutableSession {
 	oversizedAt: OversizedCheckpoint | undefined;
 	lastCheckpointAt: number;
 	safeScanner: SafeBoundaryScanner;
+	reply?: (data: string) => void;
 	queue: Promise<void>;
 }
 
 /**
- * Server-owned canonical xterm state. It has no PTY input path: deliberately
- * no `onData` or `onBinary` listener is installed, so xterm device/status,
- * colour, cursor, focus, mouse, or window-query replies cannot reach a PTY.
+ * Server-owned canonical xterm state. Only a live writer can supply a
+ * reply sink for its current parse. Snapshot restoration and other consumers
+ * leave that sink unset.
  */
 export class TerminalPresentationCheckpointAuthority {
 	readonly limits: Readonly<Limits>;
@@ -269,8 +271,7 @@ export class TerminalPresentationCheckpointAuthority {
 				'checkpoint_limit',
 				'terminal checkpoint session limit reached',
 			);
-		// SerializeAddon reads xterm's proposed buffer API. This grants no PTY
-		// capability; the authority still has no input/reply bridge.
+		// SerializeAddon reads xterm's proposed buffer API.
 		const terminal = new Terminal({
 			cols: dimensions.cols,
 			rows: dimensions.rows,
@@ -288,7 +289,7 @@ export class TerminalPresentationCheckpointAuthority {
 				'checkpoint_limit',
 				'initial terminal checkpoint exceeds its serialized size limit',
 			);
-		this.sessions.set(key, {
+		const session: MutableSession = {
 			identity: Object.freeze({ ...identity }),
 			terminal,
 			serializer,
@@ -313,7 +314,10 @@ export class TerminalPresentationCheckpointAuthority {
 			lastCheckpointAt: this.now(),
 			safeScanner: new SafeBoundaryScanner(),
 			queue: Promise.resolve(),
-		});
+		};
+		terminal.onData((data) => session.reply?.(data));
+		installCheckpointColorReports(terminal, (data) => session.reply?.(data));
+		this.sessions.set(key, session);
 	}
 
 	/** Install a trusted host snapshot without inventing raw output bytes. */
@@ -360,6 +364,7 @@ export class TerminalPresentationCheckpointAuthority {
 		identity: TerminalIdentity,
 		position: number,
 		bytes: Uint8Array,
+		reply?: (data: string) => void,
 	): Promise<void> {
 		const session = this.requireSession(identity);
 		validatePosition(position);
@@ -411,6 +416,7 @@ export class TerminalPresentationCheckpointAuthority {
 		return this.enqueue(session, async () => {
 			try {
 				session.safeScanner.ingest(copy);
+				session.reply = reply;
 				await writeTerminal(
 					session.terminal,
 					session.decoder.decode(copy, { stream: true }),
@@ -420,6 +426,7 @@ export class TerminalPresentationCheckpointAuthority {
 				if (session.safeScanner.safe && this.shouldCheckpoint(session))
 					this.snapshot(session, sequence);
 			} finally {
+				session.reply = undefined;
 				session.queuedBytes -= copy.byteLength;
 			}
 		});
