@@ -419,12 +419,14 @@ export class RecordingService {
 				...entry,
 				metadata: {
 					...metadata,
+					relativeCastPath: entry.metadata.relativeCastPath,
 					bytesWritten: initialSize,
 					castSize: initialSize,
 				},
 			},
 			metadata: {
 				...metadata,
+				relativeCastPath: entry.metadata.relativeCastPath,
 				bytesWritten: initialSize,
 				castSize: initialSize,
 			},

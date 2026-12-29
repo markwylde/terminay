@@ -167,11 +167,6 @@ function sanitizeError(_error: unknown): string {
 
 function ensurePrivateDirectory(directory: string): void {
   mkdirSync(directory, { recursive: true, mode: 0o700 })
-  try {
-    chmodSync(directory, 0o700)
-  } catch {
-    // Windows does not implement POSIX permission bits.
-  }
 }
 
 function writeJsonAtomically(filePath: string, value: unknown): void {
@@ -321,9 +316,13 @@ export class TerminalRecordingService {
     const root = this.registerRoot(this.resolveRecordingRoot(terminalSettings.recording.directory), true)
     const dateDirectory = path.join(root, formatDatePart(now))
     ensurePrivateDirectory(dateDirectory)
+    const canonicalDirectory = realpathSync(dateDirectory)
+    if (canonicalDirectory === root || !isWithin(root, canonicalDirectory)) {
+      throw new Error('Recording directory is outside the recording root.')
+    }
     const recordingId = randomUUID()
-    const castPath = path.join(dateDirectory, `${recordingId}.cast`)
-    const metadataPath = path.join(dateDirectory, `${recordingId}.json`)
+    const castPath = path.join(canonicalDirectory, `${recordingId}.cast`)
+    const metadataPath = path.join(canonicalDirectory, `${recordingId}.json`)
     const cols = Math.max(2, Math.floor(sessionMetadata.cols ?? 80))
     const rows = Math.max(1, Math.floor(sessionMetadata.rows ?? 24))
     const title = sessionMetadata.title || 'Terminal'
@@ -698,13 +697,6 @@ export class TerminalRecordingService {
   private registerRoot(rawRoot: string, create: boolean): string {
     const resolved = canonicalizePotentialPath(rawRoot)
     if (create) ensurePrivateDirectory(resolved)
-    else if (existsSync(resolved)) {
-      try {
-        chmodSync(resolved, 0o700)
-      } catch {
-        // Windows does not implement POSIX permission bits.
-      }
-    }
     const canonical = existsSync(resolved) ? realpathSync(resolved) : resolved
     if (!this.recordingRoots.has(canonical)) {
       this.recordingRoots.add(canonical)
