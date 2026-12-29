@@ -329,6 +329,7 @@ export class ServerLanguageAdapter {
 			parsed.languageId,
 			parsed.text,
 			parsed.revision,
+			request.context,
 		);
 		return { projectId, path: parsed.path, revision: parsed.revision };
 	}
@@ -348,6 +349,7 @@ export class ServerLanguageAdapter {
 			parsed.path,
 			parsed.text,
 			parsed.revision,
+			request.context,
 		);
 		return { projectId, path: parsed.path, revision: parsed.revision };
 	}
@@ -360,7 +362,11 @@ export class ServerLanguageAdapter {
 			parsed.projectId,
 			parsed.path,
 		);
-		await this.options.sessions.closeDocument(projectId, parsed.path);
+		await this.options.sessions.closeDocument(
+			projectId,
+			parsed.path,
+			request.context.connectionId,
+		);
 		return { projectId, path: parsed.path, revision: parsed.revision };
 	}
 

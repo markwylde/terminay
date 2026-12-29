@@ -288,3 +288,40 @@ test("a malformed change body is rejected like a malformed open body", async () 
   await assert.rejects(change({}, new Uint8Array(MAX_LANGUAGE_DOCUMENT_BYTES + 1)), (error) => error.code === "resource");
   assert.deepEqual(documentInvocations(harnessed.invocations), []);
 });
+
+// @covers language-intelligence: Document text comes from the editor, project state from disk
+test("closing a document in one connection preserves hover in another", async () => {
+  let providerDocumentOpen = false;
+  const { operations, invocations, sessions } = harness({
+    result({ method }) {
+      if (method === "language.document.open") providerDocumentOpen = true;
+      if (method === "language.document.close") providerDocumentOpen = false;
+      if (method === "language.hover") {
+        return { contents: providerDocumentOpen ? "const a: 1" : null };
+      }
+      return { ok: true };
+    },
+  });
+  const document = { projectId: "default", path: "main.ts", revision: 1 };
+  const second = context();
+  second.connectionId = "connection-b";
+  const openDocument = operations.commands[LANGUAGE_OPERATIONS.documentOpen];
+  const closeDocument = operations.commands[LANGUAGE_OPERATIONS.documentClose];
+
+  try {
+    await openDocument(open({ text: "const a = 1;" }));
+    await openDocument({ ...open({ text: "const a = 1;" }), context: second });
+    await closeDocument(command(LANGUAGE_OPERATIONS.documentClose, document));
+
+    const hover = await operations.queries[LANGUAGE_OPERATIONS.hover]({
+      ...query(LANGUAGE_OPERATIONS.hover, { ...document, position: { line: 0, character: 6 } }),
+      context: second,
+    });
+    assert.equal(hover.contents, "const a: 1", "the second connection can hover without another edit");
+
+    await closeDocument({ ...command(LANGUAGE_OPERATIONS.documentClose, document), context: second });
+    assert.equal(invocations.filter(({ method }) => method === "language.document.close").length, 1);
+  } finally {
+    await sessions.shutdown();
+  }
+});
