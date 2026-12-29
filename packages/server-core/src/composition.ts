@@ -994,6 +994,13 @@ export function createServerCoreComposition(
 						).homeDirectory,
 					}),
 					...options.workspaceOperations,
+					projectRootChanged: (projectId) => {
+						language?.adapter.clearProjectDiagnostics(projectId);
+						void language?.sessions
+							.closeProject(projectId, 'project root changed')
+							.catch(() => undefined);
+						options.workspaceOperations?.projectRootChanged?.(projectId);
+					},
 					closeTerminalSessions: async (sessionIds) => {
 						await Promise.allSettled(
 							sessionIds.map((sessionId) => terminal.kill(sessionId)),

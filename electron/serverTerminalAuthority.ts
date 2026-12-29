@@ -1763,7 +1763,7 @@ export class ServerTerminalAuthority {
 		};
 		return Object.freeze({
 			canonicalRoot,
-			commit: async () => {
+			commit: async (onBound?: () => void) => {
 				this.mdxRuntimeProjects.get(projectId)?.runtime.disposeAll();
 				this.fileProjectRoots.set(projectId, canonicalRoot);
 				this.agentScope.setProject(projectId, canonicalRoot);
@@ -1772,6 +1772,7 @@ export class ServerTerminalAuthority {
 				this.mdxRuntimeProjects.set(projectId, mdxRuntimeContext);
 				this.fileContentProjects.set(projectId, contentContext);
 				this.fileSessionProjects.set(projectId, sessionContext);
+				onBound?.();
 				await this.git.bindProject(projectId, canonicalRoot);
 				this.folders.projectBound(projectId);
 			},

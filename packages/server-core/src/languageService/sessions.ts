@@ -297,11 +297,12 @@ export class LanguageSessionManager {
 		}
 	}
 
-	/** Stop every language server running for a closed project. */
-	async closeProject(projectId: string): Promise<void> {
-		for (const record of [...this.sessions.values()])
-			if (record.projectId === projectId)
-				await this.stopSession(record, 'project closed');
+	/** Detach a project's sessions immediately and stop their language servers. */
+	async closeProject(projectId: string, detail = 'project closed'): Promise<void> {
+		const records = [...this.sessions.values()].filter(
+			(record) => record.projectId === projectId,
+		);
+		await Promise.all(records.map((record) => this.stopSession(record, detail)));
 	}
 
 	async stopExtension(extensionId: string): Promise<void> {
@@ -391,7 +392,7 @@ export class LanguageSessionManager {
 	}
 
 	private async closeProviderDocument(record: SessionRecord, path: string): Promise<void> {
-		if (this.sessions.get(record.key) !== record || record.state !== 'ready') return;
+		if (!this.bySessionId.has(record.sessionId) || record.state !== 'ready') return;
 		await this.invoke(record, 'language.document.close', {
 			sessionId: record.sessionId,
 			path,
@@ -422,7 +423,7 @@ export class LanguageSessionManager {
 	}
 
 	private assertReady(record: SessionRecord): void {
-		if (record.state !== 'ready' || this.sessions.get(record.key) !== record)
+		if (record.state !== 'ready' || !this.bySessionId.has(record.sessionId))
 			throw unavailable(record.reason ?? 'language session is unavailable');
 	}
 
@@ -501,7 +502,7 @@ export class LanguageSessionManager {
 		record.inFlight += 1;
 		this.touch(record);
 		try {
-			return await this.options.extensions.invokeLanguage(
+			const result = await this.options.extensions.invokeLanguage(
 				record.provider.extensionId,
 				{
 					method,
@@ -510,6 +511,9 @@ export class LanguageSessionManager {
 					...(options.signal === undefined ? {} : { signal: options.signal }),
 				},
 			);
+			if (!this.bySessionId.has(record.sessionId))
+				throw unavailable('language session stopped');
+			return result;
 		} catch (error) {
 			if (options.signal?.aborted === true) throw error;
 			throw unavailable(boundedReason(error));
@@ -583,7 +587,7 @@ export class LanguageSessionManager {
 	}
 
 	private touch(record: SessionRecord): void {
-		if (this.sessions.get(record.key) !== record) return;
+		if (!this.bySessionId.has(record.sessionId)) return;
 		record.lastActivity = this.now();
 		if (record.idleTimer !== undefined) this.cancelSchedule(record.idleTimer);
 		record.idleTimer = this.schedule(() => {

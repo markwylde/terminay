@@ -325,3 +325,22 @@ test("closing a document in one connection preserves hover in another", async ()
     await sessions.shutdown();
   }
 });
+
+test("clearing diagnostics for a changed root drops only that project's queued events", async () => {
+  const { adapter, advance, journal, sessions } = harness();
+  const event = {
+    languageServerId: "example.language:stub",
+    path: "main.ts",
+    diagnostics: [],
+    isTruncated: false,
+  };
+  adapter.publishDiagnostics({ ...event, projectId: "default" });
+  adapter.publishDiagnostics({ ...event, projectId: "other" });
+  adapter.clearProjectDiagnostics("default");
+  advance(5);
+
+  const { events } = await journal.replay(0);
+  assert.deepEqual(events.map(({ payload }) => payload.projectId), ["other"]);
+  adapter.dispose();
+  await sessions.shutdown();
+});
