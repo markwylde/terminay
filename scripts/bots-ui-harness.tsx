@@ -50,6 +50,8 @@ type Scenario = {
 	/** The page's fixed date, set by the test before the page loads. */
 	now?: number;
 	view: 'dashboard' | 'tab' | 'sidebar' | 'engine';
+	/** Keep Chat and Settings mounted when switching tabs, as Home does. */
+	keepBotTabsMounted?: boolean;
 	/** How far this device has read each bot's chat, as Chat left it. */
 	botReads?: Record<string, number>;
 	/** Device storage to seed, by key. */
@@ -148,6 +150,7 @@ declare global {
 	interface Window {
 		__calls: Call[];
 		__harness: {
+			openBot: BotTabHost['openBot'];
 			/** Show another bot in the same tab. */
 			showBot: (botId: string) => void;
 			setSessions: (botId: string, sessions: BotSessionRecord[]) => void;
@@ -1323,7 +1326,13 @@ function Harness() {
 	const [connection, setConnection] = useState<
 		ReturnType<typeof serverConnection> & { client?: typeof client }
 	>(() => serverConnection('local'));
+	const openBot: BotTabHost['openBot'] = (target) => {
+		window.__opened.push(target);
+		setTabView(botTabView(target));
+		requestBotFocus(target);
+	};
 	window.__harness = {
+		openBot,
 		showBot: setTabBot,
 		setSessions: (botId, next) => {
 			sessionsNow = new Map(sessionsNow).set(botId, next);
@@ -1356,13 +1365,7 @@ function Harness() {
 		...connection,
 	} as ServerBots;
 	const host: BotTabHost = {
-		// Home would bring the bot's chat or settings tab forward; the harness
-		// shows one tab, so it switches that tab's view and passes the request on.
-		openBot: (target) => {
-			window.__opened.push(target);
-			setTabView(botTabView(target));
-			requestBotFocus(target);
-		},
+		openBot,
 		setTitle: () => {},
 		close: (why) => window.__closed.push(why ?? null),
 		isVisible: visible,
@@ -1410,6 +1413,20 @@ function Harness() {
 						onNewBot={() => window.__calls.push({ op: 'new-bot', args: [] })}
 					/>
 				</aside>
+			) : scenario.keepBotTabsMounted ? (
+				(['chat', 'settings'] as const).map((view) => (
+					<div
+						key={view}
+						style={{ display: view === tabView ? 'contents' : 'none' }}
+					>
+						<BotTab
+							server={server}
+							botId={tabBot}
+							view={view}
+							host={{ ...host, isVisible: visible && view === tabView }}
+						/>
+					</div>
+				))
 			) : (
 				<BotTab
 					server={server}
