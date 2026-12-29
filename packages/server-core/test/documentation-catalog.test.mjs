@@ -125,18 +125,18 @@ test('DocumentationCatalog recursively discovers MD/MDX, prunes empty and ignore
 function unreadableFolderProject(options) {
 	return memoryProject({
 		options,
-		unreadableDirectories: ['/project/volume', '/project/docs/restricted'],
+		unreadableDirectories: ['/project/0-volume', '/project/docs/restricted'],
 		files: [
 			['/project/README.md', '# Readme'],
 			['/project/docs/guide.mdx', '# Guide'],
-			['/project/volume/internal.md', '# Internal'],
+			['/project/0-volume/internal.md', '# Internal'],
 			['/project/docs/restricted/private.md', '# Private'],
 		],
 		directories: [
 			[
 				'/project',
 				[
-					{ name: 'volume', isDirectory: true },
+					{ name: '0-volume', isDirectory: true },
 					{ name: 'README.md', isFile: true },
 					{ name: 'docs', isDirectory: true },
 				],
@@ -148,7 +148,7 @@ function unreadableFolderProject(options) {
 					{ name: 'guide.mdx', isFile: true },
 				],
 			],
-			['/project/volume', [{ name: 'internal.md', isFile: true }]],
+			['/project/0-volume', [{ name: 'internal.md', isFile: true }]],
 			['/project/docs/restricted', [{ name: 'private.md', isFile: true }]],
 		],
 	});
@@ -194,14 +194,21 @@ test('DocumentationCatalog reports a failed root listing', async () => {
 });
 
 test('DocumentationCatalog preserves the file limit and cursor after a skipped folder', async () => {
-	const result = await unreadableFolderProject({ maxFiles: 1 }).catalog.catalog();
+	const { catalog } = unreadableFolderProject({ maxFiles: 1 });
+	const result = await catalog.catalog();
 	assert.deepEqual(
 		result.documents.map((document) => document.relativePath),
 		['README.md'],
 	);
 	assert.equal(result.partial, true);
 	assert.equal(result.partialReason, 'file_limit');
-	assert.equal(result.nextCursor, 'README.md');
+	assert.equal(result.nextCursor, 'docs');
+	assert.equal(result.skippedUnreadableDirectory, true);
+
+	const second = await catalog.catalog({ cursor: result.nextCursor });
+	assert.deepEqual(second.documents.map((document) => document.relativePath), ['docs/guide.mdx']);
+	assert.equal(second.partialReason, 'unreadable_directory');
+	assert.equal(second.nextCursor, undefined);
 });
 
 test('DocumentationCatalog preserves cancellation during a listing after an unreadable folder', async () => {
@@ -400,12 +407,248 @@ test('entry, file, depth, result, duration, and cancellation bounds mark partial
 	}).catalog.catalog();
 	assert.equal(duration.partial, true);
 	assert.equal(duration.partialReason, 'duration_limit');
+	assert.equal(duration.nextCursor, undefined);
 
 	const abort = new AbortController();
 	abort.abort();
 	const cancelled = await memoryProject(files).catalog.catalog(abort.signal);
 	assert.equal(cancelled.partial, true);
 	assert.equal(cancelled.partialReason, 'cancelled');
+});
+
+for (const limits of [{ maxFiles: 2 }, { maxResultBytes: 160 }]) {
+	// @covers documentation-sidebar-and-editor: Document catalog query
+	test(`pagination returns each document once when titles differ from scan order (${Object.keys(limits)[0]})`, async () => {
+		const files = [
+			['a.md', 'Zulu'],
+			['b.md', 'Alpha'],
+			['c.md', 'Beta'],
+			['d.md', 'Aardvark'],
+		];
+		const { catalog } = memoryProject({
+			files: files.map(([path, title]) => [`/project/${path}`, `---\ntitle: ${title}\n---\n`]),
+			directories: [['/project', files.map(([name]) => ({ name, isFile: true }))]],
+			options: limits,
+		});
+
+		const paths = [];
+		let cursor;
+		for (let page = 0; page < 8; page++) {
+			const result = await catalog.catalog({ cursor });
+			paths.push(...result.documents.map((document) => document.relativePath));
+			cursor = result.nextCursor;
+			if (!result.partial || cursor === undefined) break;
+		}
+
+		assert.deepEqual(paths.sort(), files.map(([path]) => path));
+	});
+}
+
+// @covers documentation-sidebar-and-editor: Document catalog query
+test('pagination reaches documents past an entry limit even when earlier pages contain no documents', async () => {
+	const { catalog } = memoryProject({
+		files: [['/project/docs/guide.md', '# Guide'], ['/project/z-last.md', '# Last']],
+		directories: [
+			['/project', [
+				{ name: 'a.txt', isFile: true },
+				{ name: 'b.txt', isFile: true },
+				{ name: 'docs', isDirectory: true },
+				{ name: 'z-last.md', isFile: true },
+			]],
+			['/project/docs', [
+				{ name: 'draft.txt', isFile: true },
+				{ name: 'guide.md', isFile: true },
+			]],
+		],
+		options: { maxEntries: 2 },
+	});
+
+	const paths = [];
+	let cursor;
+	for (let page = 0; page < 8; page++) {
+		const result = await catalog.catalog({ cursor });
+		paths.push(...result.documents.map((document) => document.relativePath));
+		cursor = result.nextCursor;
+		if (!result.partial || cursor === undefined) break;
+	}
+
+	assert.deepEqual(paths, ['docs/guide.md', 'z-last.md']);
+});
+
+test('pre-order cursors resume directory children and skip earlier sibling subtrees', async () => {
+	const guide = [
+		{ name: 'intro.md', isFile: true },
+		{ name: 'draft.txt', isFile: true },
+	];
+	const { catalog } = memoryProject({
+		files: [
+			['/project/guide/intro.md', '# Intro'],
+			['/project/guide-extra.md', '# Extra'],
+			['/project/guide.md', '# Guide'],
+		],
+		directories: [
+			['/project', [
+				{ name: 'guide-extra.md', isFile: true },
+				{ name: 'guide', isDirectory: true },
+				{ name: 'guide.md', isFile: true },
+				{ name: 'empty', isDirectory: true },
+			]],
+			['/project/empty', []],
+			['/project/guide', guide],
+		],
+		options: { maxEntries: 1, maxFiles: 1 },
+	});
+
+	const cursors = [];
+	const paths = [];
+	let cursor;
+	for (let page = 0; page < 6; page++) {
+		const result = await catalog.catalog({ cursor });
+		assert.equal(result.scannedEntries, 1);
+		assert.equal(result.partial, result.nextCursor !== undefined);
+		cursors.push(result.nextCursor);
+		paths.push(...result.documents.map((document) => document.relativePath));
+		cursor = result.nextCursor;
+		guide.reverse();
+		if (!result.partial) break;
+	}
+
+	assert.deepEqual(cursors, ['empty', 'guide', 'guide/draft.txt', 'guide/intro.md', 'guide-extra.md', undefined]);
+	assert.deepEqual(paths, ['guide/intro.md', 'guide-extra.md', 'guide.md']);
+
+	const afterRemovedEntry = await catalog.catalog({ cursor: 'guide/former.md' });
+	assert.equal(afterRemovedEntry.documents[0]?.relativePath, 'guide/intro.md');
+	const afterRemovedAncestor = await catalog.catalog({ cursor: 'guide-/deleted.md' });
+	assert.equal(afterRemovedAncestor.documents[0]?.relativePath, 'guide-extra.md');
+});
+
+test('a cursor ending in an ignored or linked directory cannot enter it', async () => {
+	const { catalog } = memoryProject({
+		files: [['/project/readme.md', '# Readme']],
+		directories: [['/project', [
+			{ name: '.git', isDirectory: true },
+			{ name: 'link', isDirectory: true, isSymbolicLink: true },
+			{ name: 'readme.md', isFile: true },
+		]]],
+		options: { maxEntries: 2 },
+	});
+
+	for (const cursor of ['.git/x.md', 'link/x.md', 'link']) {
+		const result = await catalog.catalog({ cursor });
+		assert.equal(result.documents[0]?.relativePath, 'readme.md');
+		assert.equal(result.partial, false);
+	}
+});
+
+test('a deferred document admits its ancestor folders only when the records fit together', async () => {
+	const maxResultBytes = 220;
+	const { catalog } = memoryProject({
+		files: [['/project/a.md', '# A'], ['/project/z/b.md', '# B']],
+		directories: [
+			['/project', [{ name: 'a.md', isFile: true }, { name: 'z', isDirectory: true }]],
+			['/project/z', [{ name: 'b.md', isFile: true }]],
+		],
+		options: { maxResultBytes },
+	});
+	const first = await catalog.catalog();
+	assert.equal(first.partialReason, 'result_limit');
+	assert.equal(first.nextCursor, 'z');
+	assert.deepEqual(first.folders, []);
+	assert.deepEqual(first.documents.map((document) => document.relativePath), ['a.md']);
+
+	const second = await catalog.catalog({ cursor: first.nextCursor });
+	assert.equal(second.partial, false);
+	assert.equal(second.nextCursor, undefined);
+	assert.deepEqual(second.folders.map((folder) => folder.relativePath), ['z']);
+	assert.deepEqual(second.documents.map((document) => document.relativePath), ['z/b.md']);
+	for (const { folders, documents } of [first, second]) {
+		assert.ok(new TextEncoder().encode(JSON.stringify({ folders, documents })).length <= maxResultBytes);
+	}
+});
+
+test('a document that cannot fit into an empty page returns a terminal partial result', async () => {
+	const { catalog } = memoryProject({
+		files: [
+			['/project/a.md', '# A'],
+			['/project/b.md', `---\ntitle: ${'B'.repeat(150)}\n---\n`],
+		],
+		directories: [['/project', [{ name: 'a.md', isFile: true }, { name: 'b.md', isFile: true }]]],
+		options: { maxResultBytes: 160 },
+	});
+
+	const first = await catalog.catalog();
+	assert.equal(first.nextCursor, 'a.md');
+	const second = await catalog.catalog({ cursor: first.nextCursor });
+	assert.equal(second.partialReason, 'result_limit');
+	assert.equal(second.nextCursor, undefined);
+	assert.deepEqual(second.documents, []);
+});
+
+test('a depth omission allows continuation to later siblings', async () => {
+	const { catalog } = memoryProject({
+		files: [['/project/b.md', '# B'], ['/project/c.md', '# C']],
+		directories: [
+			['/project', [
+				{ name: 'a', isDirectory: true },
+				{ name: 'b.md', isFile: true },
+				{ name: 'c.md', isFile: true },
+			]],
+			['/project/a', [{ name: 'too-deep', isDirectory: true }]],
+		],
+		options: { maxDepth: 1, maxFiles: 1 },
+	});
+
+	const first = await catalog.catalog();
+	assert.equal(first.partialReason, 'depth_limit');
+	assert.equal(first.nextCursor, 'b.md');
+	const afterTooDeep = await catalog.catalog({ cursor: 'a/too-deep' });
+	assert.equal(afterTooDeep.partialReason, 'depth_limit');
+	assert.equal(afterTooDeep.nextCursor, 'b.md');
+	assert.deepEqual(afterTooDeep.documents.map((document) => document.relativePath), ['b.md']);
+	const second = await catalog.catalog({ cursor: first.nextCursor });
+	assert.equal(second.partial, false);
+	assert.deepEqual(second.documents.map((document) => document.relativePath), ['c.md']);
+});
+
+test('duration-limited pages resume after the last newly scanned entry', async () => {
+	let now = 0;
+	const { catalog, storage } = memoryProject({
+		files: [['/project/a.md', '# A'], ['/project/b.md', '# B']],
+		directories: [['/project', [{ name: 'a.md', isFile: true }, { name: 'b.md', isFile: true }]]],
+		options: { maxDurationMs: 1, now: () => now },
+	});
+	const readRange = storage.readRange;
+	storage.readRange = (...args) => {
+		now += 1;
+		return readRange(...args);
+	};
+
+	const first = await catalog.catalog();
+	assert.equal(first.partialReason, 'duration_limit');
+	assert.equal(first.nextCursor, 'a.md');
+	now = 0;
+	const second = await catalog.catalog({ cursor: first.nextCursor });
+	assert.equal(second.partial, false);
+	assert.deepEqual(second.documents.map((document) => document.relativePath), ['b.md']);
+});
+
+test('the record cap paginates independently of the byte cap', async () => {
+	const cap = 10_000;
+	const names = Array.from({ length: cap + 1 }, (_, index) =>
+		`note-${String(index).padStart(5, '0')}.md`);
+	const { catalog } = memoryProject({
+		files: names.map((name) => [`/project/${name}`, '# Note']),
+		directories: [['/project', names.map((name) => ({ name, isFile: true }))]],
+		options: { maxFiles: cap + 1, maxResultBytes: 4 * 1024 * 1024 },
+	});
+
+	const first = await catalog.catalog();
+	assert.equal(first.partialReason, 'result_limit');
+	assert.equal(first.documents.length, cap);
+	assert.equal(first.nextCursor, names[cap - 1]);
+	const second = await catalog.catalog({ cursor: first.nextCursor });
+	assert.equal(second.partial, false);
+	assert.deepEqual(second.documents.map((document) => document.relativePath), [names[cap]]);
 });
 
 // @covers documentation-sidebar-and-editor: Document catalog query

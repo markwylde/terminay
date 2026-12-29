@@ -61,7 +61,12 @@ test('DocumentationClient forwards cancellation and pagination', async () => {
 			assert.equal(payload.knownRevision, 'r1');
 			assert.equal(options.signal, abort.signal);
 			return {
-				result: validMetadata({ partial: true, partialReason: 'file_limit', nextCursor: 'docs/next.md' }),
+				result: validMetadata({
+					partial: true,
+					partialReason: 'file_limit',
+					nextCursor: 'docs/next.md',
+					skippedUnreadableDirectory: true,
+				}),
 				body: validBody(),
 			};
 		},
@@ -72,20 +77,24 @@ test('DocumentationClient forwards cancellation and pagination', async () => {
 		{ signal: abort.signal },
 	);
 	assert.equal(catalog.nextCursor, 'docs/next.md');
+	assert.equal(catalog.skippedUnreadableDirectory, true);
 	assert.equal(catalog.partial, true);
 	abort.abort();
 	await assert.rejects(() => client.catalog('project-a', {}, { signal: abort.signal }), /aborted/i);
 });
 
 test('DocumentationClient rejects invalid metadata and body', async () => {
+	let metadata = validMetadata({ observationCapability: 'nope' });
 	const client = new DocumentationClient({
 		async query() {},
 		async command() {},
 		async queryWithBody() {
-			return { result: validMetadata({ observationCapability: 'nope' }), body: validBody() };
+			return { result: metadata, body: validBody() };
 		},
 	});
 	await assert.rejects(() => client.catalog('project-a'), /observation capability/);
+	metadata = validMetadata({ skippedUnreadableDirectory: 'true' });
+	await assert.rejects(() => client.catalog('project-a'), /skippedUnreadableDirectory is invalid/);
 	const truncated = new DocumentationClient({
 		async query() {},
 		async command() {},

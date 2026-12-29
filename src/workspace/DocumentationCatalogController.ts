@@ -168,6 +168,7 @@ export class DocumentationCatalogController {
 		this.emit();
 		try {
 			const pages: DocumentationCatalog[] = [];
+			const seenCursors = new Set<string>();
 			let cursor: string | undefined;
 			do {
 				const page = await this.options.client.catalog(this.options.projectId, {
@@ -179,7 +180,9 @@ export class DocumentationCatalogController {
 				if (this.disposed || request !== this.requestId) return;
 				pages.push(page);
 				cursor = page.nextCursor;
-			} while (cursor !== undefined && pages.at(-1)?.partial === true && pages.length < 8);
+				if (!page.partial || cursor === undefined || seenCursors.has(cursor)) break;
+				seenCursors.add(cursor);
+			} while (pages.length < 8);
 			const latest = mergePages(pages);
 			if (this.disposed || request !== this.requestId) return;
 			this.catalogValue = latest;
@@ -223,24 +226,31 @@ function mergePages(pages: readonly DocumentationCatalog[]): DocumentationCatalo
 	const latest = pages.at(-1);
 	if (latest === undefined) throw new Error('documentation catalog page is missing');
 	if (pages.length === 1) return latest;
-	const documents = pages.flatMap((page) => page.documents);
-	const folders = uniqueFolders(pages.flatMap((page) => page.folders));
+	const documents = uniqueRecords(pages.flatMap((page) => page.documents));
+	const folders = uniqueRecords(pages.flatMap((page) => page.folders));
+	const earlierOmission = pages.find(
+		(page) => page.partialReason === 'depth_limit' || page.skippedUnreadableDirectory,
+	);
+	const partialReason = earlierOmission?.partialReason === 'depth_limit'
+		? 'depth_limit'
+		: 'unreadable_directory';
 	return Object.freeze({
 		...latest,
 		folders,
 		documents,
+		...(!latest.partial && earlierOmission ? { partial: true, partialReason } : {}),
 	});
 }
 
-function uniqueFolders(
-	folders: readonly DocumentationCatalog['folders'][number][],
-): DocumentationCatalog['folders'] {
+function uniqueRecords<T extends { readonly relativePath: string }>(
+	records: readonly T[],
+): readonly T[] {
 	const seen = new Set<string>();
-	const result = [];
-	for (const folder of folders) {
-		if (seen.has(folder.relativePath)) continue;
-		seen.add(folder.relativePath);
-		result.push(folder);
+	const result: T[] = [];
+	for (const record of records) {
+		if (seen.has(record.relativePath)) continue;
+		seen.add(record.relativePath);
+		result.push(record);
 	}
 	return Object.freeze(result);
 }

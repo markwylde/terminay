@@ -93,3 +93,44 @@ test('local and extension-backed adapters share the docs.catalog operation name'
 	assert.deepEqual(Object.keys(local.operations().queries), Object.keys(remote.operations().queries));
 	assert.deepEqual(Object.keys(local.operations().queries), [DOCUMENTATION_OPERATIONS.catalog]);
 });
+
+test('docs.catalog rejects malformed continuation paths', async () => {
+	const adapter = new ServerDocumentationCatalogAdapter({
+		serverId: 'server-a',
+		projects: new Map([['project-a', project().context]]),
+	});
+	const query = adapter.operations().queries[DOCUMENTATION_OPERATIONS.catalog];
+	for (const cursor of ['', '/a', 'a/', 'a//b', './a', 'a/../b', 'a\\b', 'a\0b', 123]) {
+		await assert.rejects(
+			() => query(request('project-a', 'project-a', { cursor })),
+			(error) => error instanceof FileServiceError && error.code === 'invalid_path',
+		);
+	}
+});
+
+test('docs.catalog serializes unreadable omissions on resumable pages', async () => {
+	const catalog = {
+		async catalog() {
+			return {
+				revision: 'r1',
+				folders: [],
+				documents: [],
+				scannedEntries: 1,
+				scannedFiles: 0,
+				partial: true,
+				partialReason: 'entry_limit',
+				nextCursor: 'restricted',
+				skippedUnreadableDirectory: true,
+				observationCapability: 'unavailable',
+			};
+		},
+	};
+	const adapter = new ServerDocumentationCatalogAdapter({
+		serverId: 'server-a',
+		projects: new Map([['project-a', { projectId: 'project-a', catalog }]]),
+	});
+	const response = await adapter.operations().queries[DOCUMENTATION_OPERATIONS.catalog](request('project-a'));
+	assert.equal(response.result.partialReason, 'entry_limit');
+	assert.equal(response.result.nextCursor, 'restricted');
+	assert.equal(response.result.skippedUnreadableDirectory, true);
+});

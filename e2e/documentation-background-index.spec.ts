@@ -1,5 +1,6 @@
-import { chmod, readdir } from 'node:fs/promises';
+import { chmod, readdir, writeFile } from 'node:fs/promises';
 import { expect, test } from './support/browser-workspace';
+import { keepReviewImages, reviewImage } from './support/review-images';
 import {
 	openDocumentationSidebar,
 	selectSidebarGroup,
@@ -173,4 +174,57 @@ test('Documentation lists readable documents when a project folder is unreadable
 	} finally {
 		await chmod(unreadable, 0o700);
 	}
+});
+
+test.describe('large Documentation catalog', () => {
+	test.beforeEach(async ({ page }, info) => {
+		if (!keepReviewImages(info)) return;
+		await page.addInitScript(() => {
+			localStorage.setItem('terminay.connection-host-settings.v1', JSON.stringify({ appearance: 'system' }));
+		});
+	});
+
+	// @covers documentation-sidebar-and-editor: Document catalog query
+	test('documents on both sides of the entry limit appear once', async ({
+		createWorkspace,
+		mainWindow,
+	}, info) => {
+		test.setTimeout(90_000);
+		const workspace = await createWorkspace({
+			name: 'documentation-paged-catalog',
+			seed: {
+				directories: ['entries'],
+				files: {
+					'a-readme.md': '---\ntitle: Getting Started\n---\n# Getting Started',
+					'z-guide.md': '---\ntitle: Project Guide\n---\n# Project Guide',
+				},
+			},
+		});
+		// The catalog admits 25,000 entries per request, including non-Markdown entries.
+		const files = 25_001;
+		const batchSize = 256;
+		for (let start = 0; start < files; start += batchSize) {
+			await Promise.all(Array.from({ length: Math.min(batchSize, files - start) }, (_, offset) =>
+				writeFile(workspace.path('entries', `file-${start + offset}.txt`), ''),
+			));
+		}
+		await setProjectRoot(mainWindow, workspace.rootDir);
+		const pane = await openDocumentationSidebar(mainWindow);
+		const tree = pane.getByRole('tree');
+		await expect(tree.getByRole('treeitem', { name: /^Project Guide/ })).toHaveCount(1, { timeout: 30_000 });
+		await expect(tree.getByRole('treeitem', { name: /^Getting Started/ })).toHaveCount(1);
+		await expect(tree.getByRole('treeitem')).toHaveCount(2);
+		await expect(pane.getByText('Showing a partial document catalog.')).toHaveCount(0);
+
+		if (keepReviewImages(info)) {
+			for (const colorScheme of ['light', 'dark'] as const) {
+				await mainWindow.emulateMedia({ colorScheme });
+				await mainWindow.waitForFunction(
+					(scheme) => document.documentElement.dataset.tdsTheme === scheme,
+					colorScheme,
+				);
+				await reviewImage(mainWindow, info, `documentation-pagination-${colorScheme}`);
+			}
+		}
+	});
 });

@@ -340,3 +340,97 @@ test('stop cancels a pending coalesced refresh but keeps the watch subscription'
 	assert.equal(controller.snapshot.catalog?.documents.length, 2);
 	controller.dispose();
 });
+
+function refreshCatalog(controller: DocumentationCatalogController): Promise<void> {
+	return new Promise<void>((resolve) => {
+		const unsubscribe = controller.subscribe(() => {
+			if (controller.snapshot.loading) return;
+			unsubscribe();
+			resolve();
+		});
+		controller.refresh();
+	});
+}
+
+// @covers documentation-sidebar-and-editor: Document catalog query
+test('catalog pages follow empty-page cursors and merge documents by relative path', async () => {
+	const shared = document('docs/guide.md');
+	const other = document('docs/other.md', shared.title);
+	const folder = { kind: 'folder' as const, relativePath: 'docs', title: 'Docs' };
+	const client = fakeClient([
+		catalog([], { partial: true, nextCursor: 'draft.txt' }),
+		catalog([], { partial: true, nextCursor: 'notes.txt' }),
+		catalog([shared], { folders: [folder], partial: true, nextCursor: shared.relativePath }),
+		catalog([document(shared.relativePath, 'Changed title'), other], { folders: [folder] }),
+	]);
+	const controller = new DocumentationCatalogController({
+		client,
+		projectId: 'project-a',
+		scopeKey: '/project',
+	});
+
+	await refreshCatalog(controller);
+
+	assert.deepEqual(client.calls, [{}, { cursor: 'draft.txt' }, { cursor: 'notes.txt' }, { cursor: shared.relativePath }]);
+	assert.deepEqual(controller.snapshot.catalog?.documents, [shared, other]);
+	assert.deepEqual(controller.snapshot.catalog?.folders, [folder]);
+	assert.equal(controller.snapshot.partial, false);
+	controller.dispose();
+});
+
+// @covers documentation-sidebar-and-editor: Document catalog query
+for (const partialReason of ['depth_limit', 'unreadable_directory'] as const) {
+	test(`a prior ${partialReason} omission keeps the merged catalog partial after its last page`, async () => {
+		const omission = partialReason === 'depth_limit'
+			? { partialReason }
+			: { partialReason: 'file_limit', skippedUnreadableDirectory: true };
+		const client = fakeClient([
+			catalog([document('first.md')], { ...omission, partial: true, nextCursor: 'first.md' }),
+			catalog([document('last.md')]),
+		]);
+		const controller = new DocumentationCatalogController({ client, projectId: 'project-a', scopeKey: '/project' });
+
+		await refreshCatalog(controller);
+
+		assert.equal(controller.snapshot.partial, true);
+		assert.equal(controller.snapshot.catalog?.partialReason, partialReason);
+		assert.deepEqual(controller.snapshot.catalog?.documents.map((entry) => entry.relativePath), ['first.md', 'last.md']);
+		controller.dispose();
+	});
+}
+
+test('a cursor cycle stops paging and keeps the merged catalog partial', async () => {
+	const client = fakeClient([
+		catalog([], { partial: true, nextCursor: 'a' }),
+		catalog([document('b.md')], { partial: true, nextCursor: 'b' }),
+		catalog([document('b.md')], { partial: true, nextCursor: 'a' }),
+	]);
+	const controller = new DocumentationCatalogController({ client, projectId: 'project-a', scopeKey: '/project' });
+
+	await refreshCatalog(controller);
+
+	assert.equal(client.calls.length, 3);
+	assert.equal(controller.snapshot.error, undefined);
+	assert.equal(controller.snapshot.partial, true);
+	assert.equal(controller.snapshot.catalog?.documents.length, 1);
+	controller.dispose();
+});
+
+for (const moreAfterLastPage of [false, true]) {
+	test(`the eighth page retains its completion state (more pages: ${moreAfterLastPage})`, async () => {
+		const client = fakeClient(Array.from({ length: 8 }, (_, index) => {
+			const path = `${index}.md`;
+			const hasMore = index < 7 || moreAfterLastPage;
+			return catalog([document(path)], hasMore ? { partial: true, nextCursor: path } : {});
+		}));
+		const controller = new DocumentationCatalogController({ client, projectId: 'project-a', scopeKey: '/project' });
+
+		await refreshCatalog(controller);
+
+		assert.equal(client.calls.length, 8);
+		assert.equal(controller.snapshot.error, undefined);
+		assert.equal(controller.snapshot.partial, moreAfterLastPage);
+		assert.equal(controller.snapshot.catalog?.documents.length, 8);
+		controller.dispose();
+	});
+}
