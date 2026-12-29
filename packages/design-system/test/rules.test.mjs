@@ -255,6 +255,24 @@ test('text is 4.5:1 and field lines are 3:1', () => {
 	}
 });
 
+// @covers design-system: Collection header alerts have an independent target
+test('collection alert text is 4.5:1 on its tinted background in both themes', () => {
+	const css = read('src/styles.css');
+	const alert = css.match(/\.tds-hd-alert \{([^}]+)\}/)?.[1] ?? '';
+	const [, tint, percent, surface] = alert.match(/background: color-mix\(in srgb, var\(--tds-([a-z-]+)\) (\d+)%, var\(--tds-([a-z-]+)\)\)/) ?? [];
+	const [, ink] = alert.match(/\n\tcolor: var\(--tds-([a-z-]+)\)/) ?? [];
+	assert.ok(tint && percent && surface && ink, 'alert uses theme tokens for its text and tint');
+	const alpha = Number(percent) / 100;
+	for (const [theme, block] of Object.entries(tokenSets(css))) {
+		const tokens = tokensOf(block);
+		const background = [1, 3, 5].map((index) => {
+			const channel = (name) => Number.parseInt(tokens[name].slice(index, index + 2), 16);
+			return Math.round(channel(tint) * alpha + channel(surface) * (1 - alpha)).toString(16).padStart(2, '0');
+		}).join('');
+		assert.ok(contrast(tokens[ink], `#${background}`) >= 4.5, theme);
+	}
+});
+
 // @covers design-system: Shared parts follow the system's light or dark setting
 test('every theme declares the same tokens, and the system light set equals the light set', () => {
 	const sets = tokenSets(read('src/styles.css'));

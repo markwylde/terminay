@@ -78,6 +78,7 @@ export type BareIcon = keyof typeof BARE_ICONS;
 
 export type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & {
 	icon: BareIcon;
+	kind?: 'primary';
 	/** What it does, for people who cannot see the icon. */
 	label: string;
 	/** Added to the tooltip. Never the only place a shortcut can be learned. */
@@ -88,6 +89,7 @@ export type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'chi
 
 export function IconButton({
 	icon,
+	kind,
 	label,
 	shortcut,
 	className,
@@ -100,6 +102,7 @@ export function IconButton({
 		<button
 			type="button"
 			title={shortcut ? `${label} (${shortcut})` : label}
+			data-kind={kind}
 			{...rest}
 			aria-label={label}
 			className={`tds-icon-button${className ? ` ${className}` : ''}`}

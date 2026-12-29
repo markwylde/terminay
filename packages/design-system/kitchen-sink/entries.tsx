@@ -9,12 +9,15 @@ import {
 	House,
 	LayoutGrid,
 	List,
+	ListFilter,
 	Pencil,
 	Plus,
 	Rows3,
+	Search as SearchIcon,
+	SlidersHorizontal,
 	Trash2,
 } from 'lucide-react';
-import { type ComponentType, useRef, useState } from 'react';
+import { type ComponentType, useLayoutEffect, useRef, useState } from 'react';
 import {
 	Actions,
 	Avatar,
@@ -36,6 +39,7 @@ import {
 	DialogActions,
 	DisplayMenu,
 	FilterMenu,
+	type FilterGroup,
 	Dark,
 	ContextMenu,
 	cutPath,
@@ -92,6 +96,7 @@ import {
 	Tabs,
 	Text,
 	TreeRow,
+	useCollectionSearchShortcut,
 	useConfirm,
 	useContextMenu,
 	usePageWide,
@@ -1330,13 +1335,151 @@ const fleet: { name: string; status: StatusName; detail: string; next: string }[
 	{ name: 'Nightly build', status: 'stopped', detail: 'claude · Opus', next: 'None' },
 ];
 
+const collectionSorts = [
+	{ value: 'name', label: 'Name' },
+	{ value: 'recent', label: 'Most recent' },
+];
+
+function CollectionDemoActions({
+	groups,
+	searching,
+	onSearch,
+	onToggleSearch,
+}: {
+	groups: FilterGroup[];
+	searching: boolean;
+	onSearch: () => void;
+	onToggleSearch: () => void;
+}) {
+	const wide = usePageWide();
+	const [opened, setOpened] = useState<'More' | 'Filter' | 'Display' | 'Sort' | null>(null);
+	const [view, setView] = useState('grid');
+	const [sort, setSort] = useState('name');
+	const [finished, setFinished] = useState(true);
+	const more = useRef<HTMLButtonElement>(null);
+	const sortRow = useRef<HTMLButtonElement>(null);
+	const returnToSort = useRef(false);
+	useCollectionSearchShortcut(more, searching, onSearch, opened !== null);
+	useLayoutEffect(() => {
+		if (opened === 'Display' && returnToSort.current) {
+			returnToSort.current = false;
+			sortRow.current?.focus({ preventScroll: true });
+		}
+	}, [opened]);
+	useLayoutEffect(() => {
+		if (wide) setOpened(null);
+	}, [wide]);
+
+	const views = {
+		value: view,
+		onChange: setView,
+		options: [
+			{ value: 'grid', label: 'Grid', icon: LayoutGrid },
+			{ value: 'list', label: 'List', icon: List },
+			{ value: 'stack', label: 'Stack', icon: Rows3 },
+			{ value: 'columns', label: 'Columns', icon: Columns3 },
+		],
+	};
+	const showFinished = <SwitchRow label="Show finished" checked={finished} onChange={setFinished} />;
+	if (wide) {
+		return (
+			<>
+				<SearchToggle
+					open={searching}
+					onToggle={onToggleSearch}
+					data={{ 'data-collection-search-trigger': '' }}
+				/>
+				<FilterMenu groups={groups} />
+				<DisplayMenu views={views}>
+					<Choice label="Sort" value={sort} onChange={setSort} options={collectionSorts} />
+					{showFinished}
+				</DisplayMenu>
+				<Button kind="primary" icon={Plus}>New bot</Button>
+			</>
+		);
+	}
+
+	const close = () => setOpened(null);
+	const fromMore = { anchor: more, onClose: close };
+	return (
+		<>
+			<IconButton icon="add" label="New bot" kind="primary" />
+			<IconButton
+				ref={more}
+				icon="more"
+				label="More"
+				data-collection-search-trigger=""
+				aria-haspopup="menu"
+				aria-expanded={opened !== null}
+				onClick={() => setOpened(opened ? null : 'More')}
+			/>
+			<Menu
+				open={opened === 'More'}
+				onClose={close}
+				anchor={more}
+				label="More"
+				items={[
+					{ id: 'search', label: 'Search', icon: SearchIcon, shortcut: '/', onSelect: onSearch },
+					{ id: 'filter', label: 'Filter', icon: ListFilter, onSelect: () => setOpened('Filter') },
+					{ id: 'display', label: 'Display', icon: SlidersHorizontal, onSelect: () => setOpened('Display') },
+				]}
+			/>
+			{opened === 'Filter' ? <FilterMenu groups={groups} from={fromMore} /> : null}
+			{opened === 'Display' ? (
+				<DisplayMenu views={views} from={fromMore}>
+					<Row
+						title="Sort"
+						pressRef={sortRow}
+						value={collectionSorts.find((option) => option.value === sort)?.label}
+						end="choose"
+						onPress={() => setOpened('Sort')}
+					/>
+					{showFinished}
+				</DisplayMenu>
+			) : null}
+			<Menu
+				open={opened === 'Sort'}
+				onClose={close}
+				anchor={more}
+				label="Sort"
+				items={collectionSorts.map((option) => ({
+					id: option.value,
+					label: option.label,
+					checked: sort === option.value,
+					onSelect: () => {
+						setSort(option.value);
+						returnToSort.current = true;
+						setOpened('Display');
+					},
+				}))}
+			/>
+		</>
+	);
+}
+
 function CollectionDemo() {
 	const [text, setText] = useState('');
 	const [searching, setSearching] = useState(false);
-	const [view, setView] = useState<'grid' | 'list' | 'stack' | 'columns'>('grid');
+	const search = useRef<HTMLInputElement>(null);
+	useLayoutEffect(() => {
+		if (searching) search.current?.focus({ preventScroll: true });
+	}, [searching]);
+	const openSearch = () => {
+		setSearching(true);
+		search.current?.focus({ preventScroll: true });
+	};
+	const closeSearch = () => {
+		search.current?.closest('.tds-page')
+			?.querySelector<HTMLButtonElement>('[data-collection-search-trigger]')
+			?.focus({ preventScroll: true });
+		setSearching(false);
+		setText('');
+	};
+	const toggleSearch = () => {
+		if (searching) closeSearch();
+		else openSearch();
+	};
 	const [tones, setTones] = useState<string[]>([]);
-	const [sort, setSort] = useState('name');
-	const [finished, setFinished] = useState(true);
 	const [folded, setFolded] = useState(false);
 	const toggle = (tone: string) => setTones((now) => (now.includes(tone) ? now.filter((each) => each !== tone) : [...now, tone]));
 	const names: Record<string, string> = { 'needs-you': 'Needs you', working: 'Working', stopped: 'Stopped' };
@@ -1348,56 +1491,22 @@ function CollectionDemo() {
 					title="Bots"
 					note={<CollectionCount total={shown.length} alert={{ label: '1 needs you', onPress: () => setTones(['needs-you']) }} />}
 					actions={
-						<>
-							<SearchToggle
-								open={searching || text !== ''}
-								onToggle={() => {
-									setSearching((now) => !now);
-									setText('');
-								}}
-							/>
-							<FilterMenu
-								groups={[
-									{
-										id: 'status',
-										label: 'Status',
-										value: tones,
-										onToggle: toggle,
-										options: [
-											{ value: 'needs-you', label: 'Needs you', count: 1 },
-											{ value: 'working', label: 'Working', count: 1 },
-											{ value: 'stopped', label: 'Stopped', count: 1 },
-										],
-									},
-								]}
-							/>
-							<DisplayMenu
-								views={{
-									value: view,
-									onChange: (next) => setView(next as typeof view),
-									options: [
-										{ value: 'grid', label: 'Grid', icon: LayoutGrid },
-										{ value: 'list', label: 'List', icon: List },
-										{ value: 'stack', label: 'Stack', icon: Rows3 },
-										{ value: 'columns', label: 'Columns', icon: Columns3 },
-									],
-								}}
-							>
-								<Choice
-									label="Sort"
-									value={sort}
-									onChange={setSort}
-									options={[
-										{ value: 'name', label: 'Name' },
-										{ value: 'recent', label: 'Most recent' },
-									]}
-								/>
-								<SwitchRow label="Show finished" checked={finished} onChange={setFinished} />
-							</DisplayMenu>
-							<Button kind="primary" icon={Plus}>
-								New bot
-							</Button>
-						</>
+						<CollectionDemoActions
+							groups={[{
+								id: 'status',
+								label: 'Status',
+								value: tones,
+								onToggle: toggle,
+								options: [
+									{ value: 'needs-you', label: 'Needs you', count: 1 },
+									{ value: 'working', label: 'Working', count: 1 },
+									{ value: 'stopped', label: 'Stopped', count: 1 },
+								],
+							}]}
+							searching={searching}
+							onSearch={openSearch}
+							onToggleSearch={toggleSearch}
+						/>
 					}
 				/>
 			}
@@ -1405,7 +1514,20 @@ function CollectionDemo() {
 			<CollectionBar
 				search={
 					searching || text !== '' ? (
-						<Search label="Search bots" value={text} onChange={setText} count={shown.length} />
+						<Search
+							label="Search bots"
+							value={text}
+							onChange={setText}
+							count={shown.length}
+							inputRef={search}
+							onClose={closeSearch}
+							onKeyDown={(event) => {
+								if (event.key === 'Escape') {
+									event.stopPropagation();
+									closeSearch();
+								}
+							}}
+						/>
 					) : null
 				}
 				chips={tones.map((tone) => ({ id: tone, label: names[tone] ?? tone, onRemove: () => toggle(tone) }))}

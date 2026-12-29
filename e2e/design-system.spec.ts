@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { expect, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { build } from 'esbuild';
 import { test } from './support/isolated-test';
-import { keepReviewImages, saveReviewImage } from './support/review-images';
+import { keepReviewImages, reviewImage, saveReviewImage } from './support/review-images';
 import { expectBleedsIntoButton } from './support/joined-menu';
 
 /**
@@ -198,9 +198,10 @@ function measure(page: Page) {
 			// A bare icon's visible edge is its glyph's ink: its 20px box ends
 			// --tds-ink-end past the edge (1.7px for the sidebar's panel icon),
 			// and its button hangs further.
-			const button = last.matches('.tds-icon-button, .tds-sidebar-toggle')
+			const iconButton = '.tds-icon-button:not([data-kind="primary"]), .tds-sidebar-toggle';
+			const button = last.matches(iconButton)
 				? last
-				: last.querySelector(':scope > .tds-icon-button, :scope > .tds-sidebar-toggle');
+				: last.querySelector(`:scope > :is(${iconButton})`);
 			const glyph = button?.querySelector('svg');
 			if (button && glyph) {
 				const end = button.matches('.tds-sidebar-toggle')
@@ -314,6 +315,266 @@ for (const width of [320, 390, 599, 600, 960, 1440]) {
 		});
 	}
 }
+
+for (const width of [320, 390]) {
+	// @covers design-system: Collection header alerts have an independent target
+	test(`collection header keeps title, count and alert usable at ${width}px with touch`, async ({
+		browser,
+	}, info) => {
+		const page = await browser.newPage({ hasTouch: true });
+		try {
+			await open(page, 'collection', width, true);
+			await page.setViewportSize({ width, height: 859 });
+			const frame = page.locator('.ks-frame');
+			const heading = frame.getByRole('heading', { name: /^Bots/ });
+			const alert = heading.getByRole('button', { name: '1 needs you' });
+			await expect(alert).toBeAttached();
+			if (keepReviewImages(info)) {
+				await frame.screenshot({ path: info.outputPath('collection-header-touch.png') });
+			}
+
+			const title = heading.locator('.tds-cut');
+			const titleSize = await title.evaluate((element) => ({
+				visible: element.clientWidth,
+				required: element.scrollWidth,
+			}));
+			expect.soft(titleSize.visible, 'Bots title must have room for all its text').toBeGreaterThanOrEqual(titleSize.required);
+			const countOverlapsActions = await heading.locator('.tds-hd-note').evaluate((note) => {
+				const text = document.createTreeWalker(note, NodeFilter.SHOW_TEXT);
+				let node = text.nextNode();
+				while (node && node.textContent?.trim() !== '3') node = text.nextNode();
+				if (!node) throw new Error('Missing collection count');
+				const range = document.createRange();
+				range.selectNodeContents(node);
+				const count = range.getBoundingClientRect();
+				const actions = note.closest('.tds-hd')?.querySelector('.tds-hd-actions')?.getBoundingClientRect();
+				if (!actions) throw new Error('Missing header actions');
+				return count.width === 0 || count.right > actions.left;
+			});
+			expect.soft(countOverlapsActions, 'Collection count must fit before the actions').toBe(false);
+
+			const target = await alert.evaluate((element) => {
+				const { x, y, width, height } = element.getBoundingClientRect();
+				const center = { x: x + width / 2, y: y + height / 2 };
+				const hit = document.elementFromPoint(center.x, center.y);
+				element.setAttribute('data-test-presses', '0');
+				element.addEventListener('click', () => {
+					const presses = Number(element.getAttribute('data-test-presses'));
+					element.setAttribute('data-test-presses', String(presses + 1));
+				});
+				return {
+					...center,
+					width,
+					height,
+					hit: hit?.closest('button')?.textContent?.trim() || hit?.tagName || null,
+				};
+			});
+			expect.soft(target.hit, 'Alert centre must hit the alert button').toBe('1 needs you');
+			expect.soft(Math.min(target.width, target.height), 'Alert touch target in pixels').toBeGreaterThanOrEqual(44);
+
+			await page.touchscreen.tap(target.x, target.y);
+			await expect.soft(alert, 'One tap must activate the alert once').toHaveAttribute('data-test-presses', '1', { timeout: 1000 });
+			await expect.soft(frame.getByRole('button', { name: 'Remove filter: Needs you' })).toBeVisible({ timeout: 1000 });
+			await expect.soft(frame.getByRole('button', { name: /^Filter/ }).filter({ visible: true }).and(frame.locator('[aria-expanded="true"]'))).toHaveCount(0);
+			await expect.soft(frame.getByRole('group', { name: 'Filter', exact: true })).toHaveCount(0);
+		} finally {
+			await page.close();
+		}
+	});
+}
+
+async function expectCollectionHeaderFits(header: Locator, hit: number) {
+	const sizing = await header.evaluate((element) => {
+		const title = element.querySelector<HTMLElement>('.tds-hd-title .tds-cut');
+		const note = element.querySelector('.tds-hd-note');
+		const alert = note?.querySelector('button');
+		const actions = element.querySelector('.tds-hd-actions');
+		if (!title || !note || !alert || !actions) throw new Error('Missing collection header parts');
+		const target = alert.getBoundingClientRect();
+		const heading = title.getBoundingClientRect();
+		const controls = actions.getBoundingClientRect();
+		const hitsAlert = document.elementFromPoint(target.right - 2, target.y + target.height / 2);
+		return {
+			hitSize: Math.min(target.width, target.height),
+			textFits: title.clientWidth >= title.scrollWidth && target.right <= controls.left,
+			sameRow: heading.top < controls.bottom && heading.bottom > controls.top,
+			alertEdgeWorks: alert.contains(hitsAlert),
+			pageFits: element.scrollWidth === element.clientWidth,
+		};
+	});
+	expect(sizing).toMatchObject({ textFits: true, sameRow: true, alertEdgeWorks: true, pageFits: true });
+	expect(sizing.hitSize).toBeGreaterThanOrEqual(hit);
+}
+
+async function expectCollectionPopupJoined(button: Locator, content: Locator) {
+	await expect(content).toBeVisible();
+	await expect(button).toHaveAttribute('data-joined', 'bottom');
+	const popup = content.page().locator('.tds-menu-wrap[data-join="bottom"]').filter({ has: content });
+	await expect(popup).toBeVisible();
+	const anchor = await button.boundingBox();
+	const panel = await popup.boundingBox();
+	if (!anchor || !panel) throw new Error('Missing collection popup or anchor');
+	await expect(button).toHaveCSS('border-bottom-left-radius', '0px');
+	await expect(button).toHaveCSS('border-bottom-right-radius', '0px');
+	await expect(button).toHaveCSS('background-color', await popup.locator('.tds-menu').evaluate((menu) => getComputedStyle(menu).backgroundColor));
+	expect(Math.abs(panel.y - (anchor.y + anchor.height - 1))).toBeLessThanOrEqual(1);
+	expect(Math.min(
+		Math.abs(panel.x - anchor.x),
+		Math.abs(panel.x + panel.width - (anchor.x + anchor.width)),
+	)).toBeLessThanOrEqual(1);
+}
+
+// @covers design-system: Collection header alerts have an independent target
+// @covers design-system: The Bots collection example adapts its header actions
+test('collection header keeps its desktop actions and the mouse alert accepts the keyboard', async ({ page }, info) => {
+	await open(page, 'collection', 1120);
+	const header = page.locator('.tds-hd');
+	const actions = header.locator('.tds-hd-actions');
+	await expect(actions.getByRole('button')).toHaveText(['', 'Filter', 'Display', 'New bot']);
+	await expect(actions.getByRole('button', { name: 'Search' })).toBeVisible();
+	await expectCollectionHeaderFits(header, 32);
+
+	for (const theme of ['dark', 'light']) {
+		await page.locator('html').evaluate((root, value) => root.setAttribute('data-tds-theme', value), theme);
+		await reviewImage(page.locator('.ks-frame'), info, `desktop-${theme}`);
+	}
+	const alert = header.getByRole('button', { name: '1 needs you' });
+	await page.keyboard.press('Tab');
+	await expect(alert).toBeFocused();
+	await page.keyboard.press('Space');
+	await expect(page.getByRole('button', { name: 'Remove filter: Needs you' })).toBeVisible();
+	await actions.getByRole('button', { name: /^Filter/ }).click();
+	await expectCollectionPopupJoined(actions.getByRole('button', { name: /^Filter/ }), page.getByRole('group', { name: 'Filter', exact: true }));
+	await page.keyboard.press('Escape');
+	await actions.getByRole('button', { name: 'Display' }).click();
+	await expectCollectionPopupJoined(actions.getByRole('button', { name: 'Display' }), page.getByRole('group', { name: 'Display', exact: true }));
+});
+
+// @covers design-system: Collection header alerts have an independent target
+test('collection header fits 600px with wide touch controls and an active filter', async ({ page }) => {
+	await open(page, 'collection', 600, true);
+	await page.getByRole('button', { name: '1 needs you' }).click();
+	await expect(page.getByRole('button', { name: 'Filter 1' })).toBeVisible();
+	await expectCollectionHeaderFits(page.locator('.tds-hd'), 44);
+	await page.locator('html').evaluate((root) => { root.style.fontSize = '125%'; });
+	const fits = await page.locator('.tds-hd').evaluate((element) => element.scrollWidth <= element.clientWidth);
+	expect(fits, 'larger text keeps the wide actions in the header').toBe(true);
+});
+
+// @covers design-system: Collection header alerts have an independent target
+// @covers design-system: The Bots collection example adapts its header actions
+test('collection header More commands work by touch and keyboard using one sheet', async ({ browser }, info) => {
+	const page = await browser.newPage({
+		hasTouch: true,
+		reducedMotion: 'reduce',
+		viewport: { width: 390, height: 859 },
+	});
+	try {
+		await showEntry(page, 'collection', 390, true);
+		const frame = page.locator('.ks-frame');
+		const header = frame.locator('.tds-hd');
+		const more = header.getByRole('button', { name: 'More', exact: true });
+		const newBot = header.getByRole('button', { name: 'New bot', exact: true });
+		const sheet = frame.locator('.tds-sheet');
+		await expect(header.locator('.tds-hd-actions').getByRole('button')).toHaveCount(2);
+		await expect(newBot).toBeVisible();
+		await expectCollectionHeaderFits(header, 44);
+
+		for (const theme of ['dark', 'light']) {
+			await page.locator('html').evaluate((root, value) => root.setAttribute('data-tds-theme', value), theme);
+			await reviewImage(frame, info, `mobile-${theme}`);
+		}
+		await page.locator('html').evaluate((root) => { root.style.fontSize = '125%'; });
+		await expectCollectionHeaderFits(header, 44);
+		await page.locator('html').evaluate((root) => { root.style.removeProperty('font-size'); });
+
+		await page.keyboard.press('Tab');
+		await expect(header.getByRole('button', { name: '1 needs you' })).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(frame.getByRole('button', { name: 'Remove filter: Needs you' })).toBeVisible();
+		await page.keyboard.press('Tab');
+		await expect(newBot).toBeFocused();
+		await expect(newBot).toHaveCSS('outline-offset', '2px');
+
+		await more.tap();
+		const commands = sheet.getByRole('menu', { name: 'More' });
+		await expect(commands.getByRole('menuitem')).toHaveCount(3);
+		await reviewImage(frame, info, 'mobile-more-light');
+		await commands.getByRole('menuitem', { name: 'Filter' }).tap();
+		await expect(sheet).toHaveCount(1);
+		await expect(commands).toHaveCount(0);
+		await sheet.getByText('Status', { exact: true }).tap();
+		await page.keyboard.press('/');
+		await expect(frame.getByRole('searchbox', { name: 'Search bots' })).toHaveCount(0);
+		const working = sheet.getByRole('button', { name: 'Working 1' });
+		await working.tap();
+		await expect(working).toHaveAttribute('aria-pressed', 'true');
+		await sheet.getByRole('button', { name: 'Close' }).tap();
+		await expect(frame.getByRole('button', { name: 'Remove filter: Working' })).toBeVisible();
+
+		await more.focus();
+		await page.keyboard.press('Enter');
+		await expect(commands.getByRole('menuitem', { name: /Search/ })).toBeFocused();
+		await page.keyboard.press('ArrowUp');
+		await expect(commands.getByRole('menuitem', { name: 'Display' })).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect(sheet).toHaveCount(1);
+		await expect(sheet.getByRole('button', { name: 'Grid', exact: true })).toBeFocused();
+		await page.keyboard.press('Tab');
+		await expect(sheet.getByRole('button', { name: 'List', exact: true })).toBeFocused();
+		await page.keyboard.press('Space');
+		await expect(sheet.getByRole('button', { name: 'List', exact: true })).toHaveAttribute('aria-pressed', 'true');
+		await sheet.getByRole('button', { name: 'Sort', exact: true }).press('Enter');
+		await expect(sheet).toHaveCount(1);
+		await expect(sheet.getByRole('menuitemradio', { name: 'Name' })).toBeFocused();
+		await page.keyboard.press('ArrowDown');
+		await page.keyboard.press('Enter');
+		await expect(sheet.getByText('Most recent', { exact: true })).toBeVisible();
+		const sort = sheet.getByRole('button', { name: 'Sort', exact: true });
+		await expect(sort).toBeFocused();
+		await page.keyboard.press('Enter');
+		await sheet.getByRole('button', { name: 'Close' }).tap();
+		await expect(sheet).toHaveCount(0);
+		await expect(more).toBeFocused();
+
+		await page.keyboard.press('Enter');
+		await page.keyboard.press('Enter');
+		const search = frame.getByRole('searchbox', { name: 'Search bots' });
+		await expect(search).toBeFocused();
+		await expect(sheet).toHaveCount(0);
+		await more.tap();
+		await commands.getByRole('menuitem', { name: /Search/ }).tap();
+		await expect(search).toBeFocused();
+		await search.fill('bird');
+		await frame.getByRole('button', { name: 'Close search' }).tap();
+		await expect(search).toHaveCount(0);
+		await expect(more).toBeFocused();
+		await page.keyboard.press('/');
+		await expect(search).toBeFocused();
+		await expect(search).toHaveValue('');
+		await page.keyboard.press('Escape');
+		await expect(more).toBeFocused();
+	} finally {
+		await page.close();
+	}
+});
+
+// @covers design-system: The Bots collection example adapts its header actions
+test('collection header More joins its button in a narrow desktop pane', async ({ page }) => {
+	await open(page, 'collection', 960);
+	await page.locator('.tds-page').evaluate((pane) => { pane.style.width = '390px'; });
+	const more = page.getByRole('button', { name: 'More', exact: true });
+	await more.click();
+	const commands = page.getByRole('menu', { name: 'More', exact: true });
+	await expectCollectionPopupJoined(more, commands);
+	await commands.getByRole('menuitem', { name: 'Filter' }).click();
+	await expectCollectionPopupJoined(more, page.getByRole('group', { name: 'Filter', exact: true }));
+	await page.keyboard.press('Escape');
+	await expect(more).toBeFocused();
+	await more.click();
+	await commands.getByRole('menuitem', { name: 'Display' }).click();
+	await expectCollectionPopupJoined(more, page.getByRole('group', { name: 'Display', exact: true }));
+});
 
 test("every native control is one of the package's own, so a host's element styles pass it by", async ({
 	page,

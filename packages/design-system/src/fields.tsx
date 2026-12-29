@@ -11,7 +11,7 @@ import {
 	useRef,
 	useState,
 } from 'react';
-import { Button } from './buttons.tsx';
+import { Button, IconButton } from './buttons.tsx';
 import { Icon } from './icons.tsx';
 import { isImeComposing } from './keys.ts';
 import { type Join, moveFocus, Popup } from './overlays.tsx';
@@ -533,6 +533,8 @@ export type SearchProps = {
 	hint?: string;
 	value: string;
 	onChange: (value: string) => void;
+	/** Offers a Close search button when search can be dismissed. */
+	onClose?: () => void;
 	/** How many match. Shown while something is typed. */
 	count?: number;
 	onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
@@ -541,7 +543,7 @@ export type SearchProps = {
 };
 
 /** The first row of the list it searches (rule 36). */
-export function Search({ label, hint, value, onChange, count, onKeyDown, inputRef, data }: SearchProps) {
+export function Search({ label, hint, value, onChange, onClose, count, onKeyDown, inputRef, data }: SearchProps) {
 	return (
 		<search className="tds-find">
 			<span className="tds-slot">
@@ -575,6 +577,7 @@ export function Search({ label, hint, value, onChange, count, onKeyDown, inputRe
 			<span className="tds-find-count" role="status">
 				{value && count !== undefined ? (count === 1 ? '1 match' : `${count} matches`) : ''}
 			</span>
+			{onClose ? <IconButton icon="close" label="Close search" onClick={onClose} /> : null}
 		</search>
 	);
 }
