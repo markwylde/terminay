@@ -34,6 +34,7 @@ const browserOnlySpecs = [
   'home-tab-overflow.spec.ts',
   'project-start-chooser.spec.ts',
   'recording-state-across-clients.spec.ts',
+  'server-entry-recovery.spec.ts',
   'shared-column-widths.spec.ts',
 ]
 const mixedWorkspaceSpecs = ['compact-rail-drawer.spec.ts', 'linked-folders.spec.ts', 'macros.spec.ts']
