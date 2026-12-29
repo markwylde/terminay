@@ -314,7 +314,7 @@ Authorized clients SHALL receive bounded, ordered Git progress and status-change
 
 ### Requirement: Server-owned worktree removal
 
-Worktree removal SHALL be server-owned and identity-bound. The client SHALL submit only the project, repository, and opaque worktree IDs, optionally the full HEAD it reviewed. The server SHALL obtain the canonical path from a fresh bounded worktree listing, recheck status immediately before invoking Git, and then verify that the exact identity disappeared. A linked worktree SHALL be prunable when Git marks it prunable, or when it is locked and its `.git` no longer exists. Removing a prunable worktree SHALL remove only that worktree's registration, without running status inside its path, without changing anything at its path, and without removing any other registration. Main and bare worktrees SHALL be rejected. A Git lock on a linked worktree SHALL NOT prevent confirmed removal. A changed reviewed HEAD SHALL be reported as stale rather than removed.
+Worktree removal SHALL be server-owned and identity-bound. The client SHALL submit only the project, repository, and opaque worktree IDs, optionally the full HEAD it reviewed. The server SHALL obtain the canonical path from a fresh bounded worktree listing, recheck status immediately before invoking Git, and then verify that the exact identity disappeared. Main and bare worktrees SHALL be rejected. In a bare repository, every checkout SHALL be listed as linked.
 
 #### Scenario: Removal by identity
 
@@ -323,13 +323,14 @@ Worktree removal SHALL be server-owned and identity-bound. The client SHALL subm
 
 #### Scenario: Prunable stale registration
 
-- **WHEN** the registered worktree path is already absent and Git marks the entry prunable
-- **THEN** the stale registration is cleaned up without running status inside the missing path
+- **WHEN** Git marks a linked worktree prunable
+- **THEN** the listing reports it prunable
+- **AND** confirmed removal removes only that worktree’s registration, without running status inside its path or changing anything at that path
 - **AND** no worktree-list or status error is reported
 
 #### Scenario: Locked worktree whose folder was removed
 
-- **WHEN** a locked linked worktree's folder, or a folder containing it, has been removed
+- **WHEN** a locked linked worktree's `.git` no longer exists, including when its folder or a parent folder has been removed
 - **THEN** the listing reports it prunable
 - **AND** confirmed removal removes its registration and keeps its branch
 
@@ -359,6 +360,23 @@ Worktree removal SHALL be server-owned and identity-bound. The client SHALL subm
 
 - **WHEN** the reviewed HEAD no longer matches
 - **THEN** the removal is reported as stale rather than performed
+
+#### Scenario: Worktree listing for a bare repository
+
+- **WHEN** a bare repository has linked checkouts
+- **THEN** the listing marks the repository entry as bare and all checkouts as linked, including the checkout of the default branch
+
+#### Scenario: Confirmed removal of the first linked checkout
+
+- **WHEN** the user confirms removal of the first linked checkout of a bare repository
+- **THEN** the server removes the checkout
+- **AND** the bare repository and the other linked checkouts remain registered
+
+#### Scenario: Missing locked first linked checkout
+
+- **WHEN** the first linked checkout of a bare repository is locked and its working tree has disappeared
+- **THEN** the listing reports it as prunable
+- **AND** confirmed removal removes its registration
 
 ### Requirement: Destructive removal confirmation and serialization
 
@@ -632,6 +650,16 @@ The server SHALL offer a clean-only worktree removal that is identity-bound in t
 
 - **WHEN** a client without write scope requests clean-only removal
 - **THEN** the request is rejected
+
+#### Scenario: Clean-only removal of the first linked checkout
+
+- **WHEN** a client requests clean-only removal of the first linked checkout of a bare repository and it is still clean at the reviewed HEAD
+- **THEN** the server removes that checkout and verifies its identity is no longer listed
+
+#### Scenario: Clean-only protection in a bare repository
+
+- **WHEN** a clean-only request targets the bare entry or a prunable linked checkout
+- **THEN** the server rejects the request and keeps the entry registered
 
 ### Requirement: Worktree rows show worktree properties
 
