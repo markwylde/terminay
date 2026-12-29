@@ -1,12 +1,24 @@
 import {
 	BOT_MODEL_ID_PATTERN,
-	type BotAgentModel,
 	EXTENSION_LIMITS,
 } from '@terminay/extension-api';
-import { parseCodexModels } from '../aiService/cliProvider.js';
+import type { BotAgent, BotReasoningEffort } from '@terminay/protocol';
+import { codexModelEntries } from '../aiService/cliProvider.js';
 import { type EngineDriver, ownedResource } from './engine.js';
 import { BOT_IMAGE } from './image.js';
-import type { BotNativeDriver } from './native.js';
+import { acceptsNativeEffort, type BotNativeDriver } from './native.js';
+
+export type BotCatalogModel = BotAgent['models']['value'][number];
+
+function codexModels(output: string) {
+	return codexModelEntries(output).map((model) => ({
+		id: String(model.slug).trim(),
+		label: model.display_name,
+		efforts: Array.isArray(model.supported_reasoning_levels)
+			? model.supported_reasoning_levels.map((level) => level?.effort)
+			: [],
+	}));
+}
 
 const initialize = {
 	type: 'control_request',
@@ -14,7 +26,7 @@ const initialize = {
 	request: { subtype: 'initialize' },
 };
 
-function claudeModels(output: string): { id: unknown; label: unknown }[] {
+function claudeModels(output: string) {
 	for (const line of output.split('\n')) {
 		if (!line.trim()) continue;
 		const frame = JSON.parse(line);
@@ -28,6 +40,10 @@ function claudeModels(output: string): { id: unknown; label: unknown }[] {
 			return result.response.models.map((m: Record<string, unknown>) => ({
 				id: m?.value,
 				label: m?.displayName,
+				efforts:
+					m?.supportsEffort === true && Array.isArray(m.supportedEffortLevels)
+						? m.supportedEffortLevels
+						: [],
 			}));
 	}
 	return [];
@@ -39,12 +55,12 @@ function claudeModels(output: string): { id: unknown; label: unknown }[] {
 export function parseBotModels(
 	driver: BotNativeDriver,
 	output: string,
-): BotAgentModel[] {
+): BotCatalogModel[] {
 	const choices =
-		driver === 'codex-cli' ? parseCodexModels(output) : claudeModels(output);
+		driver === 'codex-cli' ? codexModels(output) : claudeModels(output);
 	const seen = new Set(['default']);
-	const models: BotAgentModel[] = [];
-	for (const { id, label } of choices) {
+	const models: BotCatalogModel[] = [];
+	for (const { id, label, efforts } of choices) {
 		if (
 			typeof id !== 'string' ||
 			id.length > EXTENSION_LIMITS.agentModelLength ||
@@ -61,7 +77,15 @@ export function parseBotModels(
 				: id;
 		if (displayName.length > EXTENSION_LIMITS.displayNameLength) continue;
 		seen.add(id);
-		models.push({ id, displayName });
+		const reasoningEfforts = new Set<BotReasoningEffort>();
+		for (const effort of efforts) {
+			if (acceptsNativeEffort(driver, effort)) reasoningEfforts.add(effort);
+		}
+		models.push({
+			id,
+			displayName,
+			...(reasoningEfforts.size ? { reasoningEfforts: [...reasoningEfforts] } : {}),
+		});
 		if (models.length === EXTENSION_LIMITS.botModels) break;
 	}
 	return models;
@@ -72,7 +96,7 @@ export function parseBotModels(
 // read per CLI on this engine and share concurrent reads across Agent tabs.
 const bundled = new WeakMap<
 	EngineDriver,
-	Map<BotNativeDriver, { imageId: string; models: Promise<BotAgentModel[]> }>
+	Map<BotNativeDriver, { imageId: string; models: Promise<BotCatalogModel[]> }>
 >();
 
 /** Ask only for metadata. No prompt, vault credentials, host process, or
@@ -83,7 +107,7 @@ export async function nativeBotModels(
 	serverId: string,
 	deviceBotId?: string,
 	signal?: AbortSignal,
-): Promise<BotAgentModel[]> {
+): Promise<BotCatalogModel[]> {
 	signal?.throwIfAborted();
 	const codex = driver === 'codex-cli';
 	const command = codex

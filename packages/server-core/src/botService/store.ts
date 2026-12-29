@@ -5,6 +5,8 @@ import { dirname } from 'node:path';
 import {
 	BOT_OTHER_BOTS,
 	botCustomProviderUrl,
+	botSignInIdentity,
+	isBotReasoningEffort,
 	type BotDraft,
 	type BotEnvironmentSetSettings,
 	type BotEnvironmentSettings,
@@ -193,7 +195,13 @@ function profile(value: unknown): BotProfile {
 		instructions: text(d.instructions, 32 * 1024, 'instructions', true),
 		agentId: text(d.agentId, 256, 'agent id'),
 		modelId: d.modelId === null ? null : text(d.modelId, 256, 'model id'),
+		...(d.reasoningEffort === null || isBotReasoningEffort(d.reasoningEffort)
+			? { reasoningEffort: d.reasoningEffort }
+			: {}),
 		signIn: signIn(d.signIn),
+		...(typeof d.deviceSignInRevision === 'number' && Number.isSafeInteger(d.deviceSignInRevision) && d.deviceSignInRevision > 0
+			? { deviceSignInRevision: d.deviceSignInRevision }
+			: {}),
 		customProviderUrl: botCustomProviderUrl(d.customProviderUrl),
 		approvalMode: d.approvalMode,
 		investigateFailures:
@@ -420,10 +428,14 @@ export class BotStore extends EventEmitter {
 		});
 		return structuredClone(next);
 	}
-	save(draft: BotDraft, expectedRevision?: number): BotProfile {
+	save(
+		draft: BotDraft,
+		expectedRevision?: number,
+		{ deviceSignInChanged = false }: Readonly<{ deviceSignInChanged?: boolean }> = {},
+	): BotProfile {
 		this.checkRevision(expectedRevision);
 		const previous = draft.id ? this.get(draft.id) : undefined;
-		const bot = profile({
+		const next = profile({
 			id: randomBytes(6).toString('hex'),
 			// A new bot defaults to a Chara Critter and keeps its initial for character mode.
 			avatar: initialOf(String(draft.name ?? '')),
@@ -441,12 +453,29 @@ export class BotStore extends EventEmitter {
 			pinnedMemories: [],
 			...previous,
 			...draft,
+			deviceSignInRevision: deviceSignInChanged
+				? this.current.revision + 1
+				: previous?.deviceSignInRevision,
 			createdAt: previous?.createdAt ?? this.now(),
 			updatedAt: this.now(),
 			...(previous && previous.agentId !== draft.agentId
 				? { modelId: null }
 				: {}),
 		});
+		const resetEffort =
+			previous &&
+			(deviceSignInChanged ||
+				previous.agentId !== next.agentId ||
+				previous.modelId !== next.modelId ||
+				botSignInIdentity(previous.signIn) !== botSignInIdentity(next.signIn));
+		const bot =
+			next.reasoningEffort &&
+			(resetEffort ||
+				next.modelId === null ||
+				next.modelId === 'default' ||
+				next.signIn.kind === 'custom')
+				? { ...next, reasoningEffort: null }
+				: next;
 		if (this.current.bots.some((b) => b.id !== bot.id && b.name === bot.name))
 			throw new BotError('conflict', 'a bot with that name already exists');
 		// A saved bot keeps its place; only a new bot joins, last (ADR-0181).

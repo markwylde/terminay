@@ -781,3 +781,46 @@ test('a queued check-in ends unrun when its watched session needs the user or is
 	assert.equal(r.sessions.get(held.sessionId).state, 'needs-you');
 	r.sessions.patch(held.sessionId, { state: 'running' });
 });
+
+// @covers bot-cli-runtime: Native work launches apply supported reasoning levels
+test('queued work keeps its verified reasoning selection when the profile changes', async (t) => {
+	const launches = [];
+	const r = await setup(t, { onProcess: (options) => launches.push(options) });
+	const [entry] = r.hooks.agents.botAgentContributions();
+	r.hooks.agents.botAgentContributions = () => [{
+		...entry,
+		contribution: { ...entry.contribution, modelSource: 'native-cli' },
+	}];
+	const driver = await r.hooks.driver();
+	const inspect = driver.inspect;
+	const run = driver.run;
+	driver.inspect = (kind, name) =>
+		kind === 'image' ? { Id: 'reasoning-image' } : inspect(kind, name);
+	driver.run = async (args, options) => {
+		if (!args.includes('terminay.purpose=model-catalog')) return run(args, options);
+		return JSON.stringify({
+			type: 'control_response',
+			response: {
+				request_id: 'models',
+				subtype: 'success',
+				response: {
+					models: [{ value: 'selected', supportsEffort: true, supportedEffortLevels: ['low', 'high'] }],
+				},
+			},
+		});
+	};
+	const draft = { id: r.bot.id, name: r.bot.name, agentId: r.bot.agentId };
+	await r.service.save({ ...draft, modelId: 'selected' });
+	await r.service.save({ ...draft, reasoningEffort: 'high' });
+	const held = [];
+	for (let i = 0; i < 5; i++) held.push(await r.service.send(r.bot.id, `hold ${i}`));
+	const first = await r.service.send(r.bot.id, 'normal');
+	assert.equal(r.sessions.get(first.sessionId).state, 'queued');
+	await r.service.save({ ...draft, reasoningEffort: 'low' });
+	await r.service.stop(r.bot.id, held[0].sessionId);
+	await completed(r, first.sessionId);
+	assert.equal(launches.find((run) => run.sessionId === first.sessionId)?.snapshot.reasoningEffort, 'high');
+	const next = await r.service.send(r.bot.id, 'normal');
+	await completed(r, next.sessionId);
+	assert.equal(launches.find((run) => run.sessionId === next.sessionId)?.snapshot.reasoningEffort, 'low');
+});

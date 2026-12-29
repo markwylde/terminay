@@ -370,7 +370,7 @@ function buildPrompt(request: AiProviderGenerateRequest): string {
 	].join('\n');
 }
 
-export function parseCodexModels(stdout: string): readonly AiModel[] {
+export function codexModelEntries(stdout: string): Record<string, unknown>[] {
 	const value = parseJson(stdout);
 	const models =
 		value &&
@@ -394,14 +394,17 @@ export function parseCodexModels(stdout: string): readonly AiModel[] {
 			(left, right) =>
 				(typeof left.priority === 'number' ? left.priority : 999) -
 				(typeof right.priority === 'number' ? right.priority : 999),
-		)
-		.map((item) => ({
-			id: (item.slug as string).trim(),
-			label:
-				typeof item.display_name === 'string' && item.display_name.trim()
-					? item.display_name.trim()
-					: (item.slug as string).trim(),
-		}));
+		);
+}
+
+export function parseCodexModels(stdout: string): readonly AiModel[] {
+	return codexModelEntries(stdout).map((item) => ({
+		id: (item.slug as string).trim(),
+		label:
+			typeof item.display_name === 'string' && item.display_name.trim()
+				? item.display_name.trim()
+				: (item.slug as string).trim(),
+	}));
 }
 
 function parseJsonModels(stdout: string): readonly AiModel[] {

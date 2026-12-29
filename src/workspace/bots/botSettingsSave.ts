@@ -36,17 +36,18 @@ export const unsavedText = new Map<
 export function saveBotSetting(
 	server: Pick<ServerBots, 'client' | 'refreshBot'>,
 	current: () => BotProfile,
-	patch: Partial<BotDraft>,
+	patch: Partial<BotDraft> | ((base: BotProfile) => Partial<BotDraft>),
 ): Promise<BotProfile> {
 	const botId = current().id;
 	const sent = (queues.get(botId) ?? Promise.resolve()).then(() => {
 		const base = newestSaved(current());
+		const changes = typeof patch === 'function' ? patch(base) : patch;
 		return server.client
 			.save({
-				...patch,
+				...changes,
 				id: botId,
-				name: patch.name ?? base.name,
-				agentId: patch.agentId ?? base.agentId,
+				name: changes.name ?? base.name,
+				agentId: changes.agentId ?? base.agentId,
 			})
 			.then((next) => {
 				const known = lastSaved.get(botId);

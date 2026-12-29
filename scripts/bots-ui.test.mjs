@@ -1524,6 +1524,59 @@ test('the Agent tab saves only its own setting, and Profile saves no agent setti
 	}
 });
 
+// @covers terminay-bots: A bot's reasoning level follows its model
+test('Reasoning lets a device-signed-in bot clear a stale level without rereading its catalog', async () => {
+	const page = await agentTab({
+		agents: [{ ...AGENTS[0], nativeModels: true }],
+		bots: [bot(BIRD, 'Bird', {
+			modelId: 'gpt-luna',
+			reasoningEffort: 'high',
+			signIn: { kind: 'device' },
+			deviceSignInRevision: 12,
+		})],
+		holdModelCatalog: true,
+	});
+	try {
+		await page.setViewportSize({ width: 1440, height: 820 });
+		const row = page.getByRole('combobox', { name: 'Reasoning', exact: true });
+		await page.getByText('Loading reasoning levels…').waitFor();
+		assert.equal(await row.textContent(), 'High');
+		assert.equal(await page.getByText(/is no longer listed/).count(), 0);
+		await page.evaluate(() => window.__releaseModelCatalog());
+		await page.getByText('High is no longer listed. Choose Default to clear it.').waitFor();
+		const model = page.getByRole('combobox', { name: 'Model', exact: true });
+		assert.ok((await row.boundingBox()).width > 320);
+		assert.equal((await row.boundingBox()).width, (await model.boundingBox()).width);
+		await pick(page, 'Reasoning', '');
+		await page.getByText('This model does not list supported reasoning levels.').waitFor();
+		assert.equal(await row.getAttribute('aria-disabled'), 'true');
+		assert.equal((await calls(page, 'models')).length, 1);
+		const [save] = await calls(page, 'save');
+		assert.equal(save.args[0].reasoningEffort, null);
+		assert.equal('modelId' in save.args[0], false);
+		assert.equal(typeof save.args[0].expectedReasoningContext, 'string');
+	} finally {
+		await page.close();
+	}
+});
+
+test('Reasoning keeps a saved level visible when the catalog fails', async () => {
+	const page = await agentTab({
+		agents: [{ ...AGENTS[0], nativeModels: true }],
+		bots: [bot(BIRD, 'Bird', { modelId: 'gpt-luna', reasoningEffort: 'high' })],
+		modelCatalogUnavailable: true,
+	});
+	try {
+		const row = page.getByRole('combobox', { name: 'Reasoning', exact: true });
+		await page.getByText('Model details could not load. Try again under Model.').waitFor();
+		assert.equal(await row.textContent(), 'High');
+		assert.equal(await row.getAttribute('aria-disabled'), 'true');
+		assert.equal(await page.getByText(/is no longer listed/).count(), 0);
+	} finally {
+		await page.close();
+	}
+});
+
 test('an Agent tab change made while the agent is still saving names the new agent', async () => {
 	const page = await agentTab({ saveDelayMs: 400 });
 	try {

@@ -21,7 +21,11 @@ import {
 	type BotDraft,
 	type BotOtherBots,
 	type BotProfile,
+	type BotReasoningEffort,
 	type BotSignIn,
+	botSignInIdentity,
+	botReasoningContext,
+	isBotReasoningEffort,
 } from '@terminay/protocol';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useOptionalTerminalSettings } from '../../hooks/useTerminalSettings';
@@ -50,6 +54,7 @@ import {
 type AgentSettings = Readonly<{
 	agentId: string;
 	modelId: string | null;
+	reasoningEffort: BotReasoningEffort | null;
 	approvalMode: BotApprovalMode;
 	terminayMcpAccess: boolean;
 	otherBots: BotOtherBots;
@@ -59,6 +64,7 @@ function settingsOf(bot: BotProfile): AgentSettings {
 	return {
 		agentId: bot.agentId,
 		modelId: bot.modelId,
+		reasoningEffort: bot.reasoningEffort ?? null,
 		approvalMode: bot.approvalMode,
 		terminayMcpAccess: hasTerminayMcpAccess(bot),
 		otherBots: otherBotsLevel(bot),
@@ -90,7 +96,9 @@ export function BotAgentPanel({
 	// pending value only when no newer change of that setting is waiting.
 	const changes = useRef(new Map<string, number>());
 	const send = useCallback(
-		(patch: Partial<BotDraft>): Promise<BotProfile> =>
+		(
+			patch: Partial<BotDraft> | ((base: BotProfile) => Partial<BotDraft>),
+		): Promise<BotProfile> =>
 			saveBotSetting(server, () => latest.current, patch).then((next) => {
 				accept(next);
 				return next;
@@ -101,6 +109,7 @@ export function BotAgentPanel({
 	const [pending, setPending] = useState<Partial<AgentSettings>>({});
 	const [refusal, setRefusal] = useState<Refusal>();
 	const [buildError, setBuildError] = useState<string>();
+	const [signInSaving, setSignInSaving] = useState(false);
 	const credentials = useMemo(
 		() => new BotCredentialClient(server.transport as never),
 		[server.transport],
@@ -125,6 +134,7 @@ export function BotAgentPanel({
 	const change = (
 		setting: keyof AgentSettings,
 		patch: Partial<AgentSettings>,
+		prepare?: (base: BotProfile) => Partial<BotDraft>,
 	) => {
 		setBuildError(undefined);
 		setPending((current) => ({ ...current, ...patch }));
@@ -142,7 +152,7 @@ export function BotAgentPanel({
 				});
 				return next as Partial<AgentSettings>;
 			});
-		send(patch)
+		send(prepare ?? patch)
 			.then(() => {
 				settle();
 				// A refusal stays until a later save works.
@@ -155,8 +165,24 @@ export function BotAgentPanel({
 			});
 	};
 
-	const saveSignIn = (signIn: BotSignIn) =>
-		send({ signIn }).then(() => undefined);
+	const saveSignIn = (signIn: BotSignIn) => {
+		setSignInSaving(true);
+		return send({ signIn })
+			.then(() => undefined)
+			.finally(() => setSignInSaving(false));
+	};
+
+	const selectEffort = (value: string) => {
+		const reasoningEffort = isBotReasoningEffort(value) ? value : null;
+		const expectedReasoningContext = botReasoningContext(saved);
+		change('reasoningEffort', { reasoningEffort }, (base) => {
+			if (botReasoningContext(base) !== expectedReasoningContext)
+				throw new Error(
+					'The model or sign-in changed. Choose the reasoning level again.',
+				);
+			return { reasoningEffort, expectedReasoningContext };
+		});
+	};
 
 	return (
 		<Body>
@@ -227,6 +253,25 @@ export function BotAgentPanel({
 								}
 							/>
 						)}
+						{saved.signIn.kind !== 'custom' && agent?.nativeModels ? (
+							<ReasoningChoice
+								levels={agent.models.find((model) => model.id === selectedModel)?.reasoningEfforts ?? []}
+								value={shown.reasoningEffort}
+								model={selectedModel}
+								loading={loading}
+								moving={
+									pending.agentId !== undefined ||
+									pending.modelId !== undefined ||
+									signInSaving
+								}
+								failed={!agent.modelsAvailable}
+								error={refused(
+									'reasoningEffort',
+									effortLabel(saved.reasoningEffort ?? null),
+								)}
+								onChange={selectEffort}
+							/>
+						) : null}
 						<Choice
 							label="Approval"
 							value={approvalMode}
@@ -329,6 +374,78 @@ export function BotAgentPanel({
 	);
 }
 
+const EFFORT_LABELS: Record<BotReasoningEffort, string> = {
+	none: 'None',
+	minimal: 'Minimal',
+	low: 'Low',
+	medium: 'Medium',
+	high: 'High',
+	xhigh: 'Extra high',
+	max: 'Max',
+	ultra: 'Ultra',
+	persistent: 'Persistent',
+};
+
+function effortLabel(level: BotReasoningEffort | null) {
+	return level === null ? 'Default' : EFFORT_LABELS[level];
+}
+
+function ReasoningChoice({
+	levels,
+	value,
+	model,
+	loading,
+	moving,
+	failed,
+	error,
+	onChange,
+}: Readonly<{
+	levels: readonly BotReasoningEffort[];
+	value: BotReasoningEffort | null;
+	model: string | null;
+	loading: boolean;
+	moving: boolean;
+	failed: boolean;
+	error: string | undefined;
+	onChange: (value: string) => void;
+}>) {
+	const savedLevelIsListed = value === null || levels.includes(value);
+	const hasModel = model !== null && model !== 'default';
+	const stale = hasModel && !moving && !loading && !failed && !savedLevelIsListed;
+	const unavailable = moving
+		? 'Waiting for the Agent settings to save…'
+		: !hasModel
+			? 'Choose a model to set its reasoning level.'
+			: loading
+				? 'Loading reasoning levels…'
+				: failed
+					? 'Model details could not load. Try again under Model.'
+					: !levels.length && !stale
+						? 'This model does not list supported reasoning levels.'
+						: undefined;
+	const resetHelp = levels.length ? 'Choose another level or Default.' : 'Choose Default to clear it.';
+	return (
+		<Choice
+			label="Reasoning"
+			value={!savedLevelIsListed || (unavailable && value === null) ? null : (value ?? '')}
+			placeholder={value === null ? 'Unavailable' : effortLabel(value)}
+			off={unavailable ?? false}
+			help={
+				stale
+					? `${effortLabel(value)} is no longer listed. ${resetHelp}`
+					: 'Applies to new sessions.'
+			}
+			error={error}
+			onChange={onChange}
+			options={[
+				{ value: '', label: 'Default', detail: 'Use the agent’s default' },
+				...levels.map((level) => ({ value: level, label: effortLabel(level) })),
+			]}
+			data={{ 'data-terminay-bot-profile': 'reasoning' }}
+		/>
+	);
+}
+
 // Only the open Agent tab needs the CLI catalog. Never share a signed-in
 // bot's choices with another bot using the same agent.
 function useModelChoices(
@@ -344,9 +461,15 @@ function useModelChoices(
 		bot.signIn.kind !== 'custom'
 			? agent.id
 			: undefined;
+	const signInKey = botSignInIdentity(bot.signIn);
+	// A copy or re-login can change the device catalog without changing sign-in kind.
+	const deviceRevision =
+		bot.signIn.kind === 'device' ? bot.deviceSignInRevision : undefined;
 	const [catalog, setCatalog] = useState<{
 		botId: string;
 		agentId: string;
+		signInKey: string;
+		deviceRevision: number | undefined;
 		modelsAvailable: boolean;
 		models: BotAgentOption['models'];
 	}>();
@@ -357,30 +480,40 @@ function useModelChoices(
 		return {
 			botId,
 			agentId,
+			signInKey,
+			deviceRevision,
 			modelsAvailable: result.available,
 			models: result.value,
 		};
-	}, [client, botId, agentId]);
+	}, [client, botId, agentId, signInKey, deviceRevision]);
 	const retry = useLiveReads(
 		read,
 		setCatalog,
 		() =>
 			setCatalog(
 				agentId
-					? { botId, agentId, modelsAvailable: false, models: [] }
+					? {
+							botId,
+							agentId,
+							signInKey,
+							deviceRevision,
+							modelsAvailable: false,
+							models: [],
+						}
 					: undefined,
 			),
 		[
-			bot.signIn.kind,
-			// A new device login or copy can replace an existing login.
-			bot.signIn.kind === 'device' ? bot.updatedAt : '',
 			server.environments.get(botId),
 			agent?.status.state,
 			agent?.status.detail,
 		].join('/'),
 	);
 	const current =
-		agentId && catalog?.botId === botId && catalog.agentId === agentId
+		agentId &&
+		catalog?.botId === botId &&
+		catalog.agentId === agentId &&
+		catalog.signInKey === signInKey &&
+		catalog.deviceRevision === deviceRevision
 			? catalog
 			: undefined;
 	return {

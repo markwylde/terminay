@@ -75,6 +75,8 @@ type Scenario = {
 	transcripts?: Record<string, unknown[]>;
 	environments?: Record<string, string>;
 	agents: BotAgentOption[];
+	holdModelCatalog?: boolean;
+	modelCatalogUnavailable?: boolean;
 	signIn?: Record<string, unknown>;
 	/** What the Custom Provider lists, or why it cannot be read. */
 	providerModels?: { id: string; displayName: string }[];
@@ -148,6 +150,7 @@ type OlderControl = {
 
 declare global {
 	interface Window {
+		__releaseModelCatalog?: () => void;
 		__calls: Call[];
 		__harness: {
 			openBot: BotTabHost['openBot'];
@@ -885,6 +888,19 @@ const savedProfiles = new Map<string, BotProfile>();
 
 const client = {
 	get: record('get'),
+	models: record('models', async (botId) => {
+		if (scenario.holdModelCatalog && !window.__releaseModelCatalog)
+			await new Promise<void>((resolve) => {
+				window.__releaseModelCatalog = resolve;
+			});
+		const bot = savedProfiles.get(String(botId)) ?? scenario.bots.find((item) => item.id === botId);
+		const agent = scenario.agents.find((item) => item.id === bot?.agentId);
+		return {
+			agentId: bot?.agentId,
+			available: !!agent && !scenario.modelCatalogUnavailable,
+			value: scenario.modelCatalogUnavailable ? [] : (agent?.models ?? []),
+		};
+	}),
 	save: record('save', async (draft) => {
 		if (scenario.saveDelayMs)
 			await new Promise((resolve) => setTimeout(resolve, scenario.saveDelayMs));

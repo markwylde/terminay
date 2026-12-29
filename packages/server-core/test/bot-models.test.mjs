@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { botReasoningContext } from '@terminay/protocol';
 import { nativeBotModels, parseBotModels } from '../dist/botService/models.js';
 import { agent, runtime } from './fixtures/bot-test-runtime.mjs';
 
@@ -219,4 +220,149 @@ test('picker and save follow the installed CLI, tolerate failure and recover on 
 	);
 	output = JSON.stringify({ models: [{ slug: 'new' }] });
 	assert.equal((await read()).value[0].id, 'new');
+});
+
+test('native catalogs project only supported reasoning identifiers in provider order', () => {
+	const codexCatalog = JSON.stringify({
+		models: [{
+			slug: 'sample',
+			supported_reasoning_levels: [
+				{ effort: 'xhigh', description: 'excluded' },
+				{ effort: 'low' },
+				{ effort: 'xhigh' },
+				{ effort: 'unknown' },
+				null,
+			],
+		}],
+	});
+	assert.deepEqual(parseBotModels('codex-cli', codexCatalog), [{
+		id: 'sample', displayName: 'sample', reasoningEfforts: ['xhigh', 'low'],
+	}]);
+	const claudeCatalog = JSON.stringify({
+		type: 'control_response',
+		response: {
+			subtype: 'success',
+			request_id: 'models',
+			response: {
+				models: [
+					{ value: 'enabled', supportsEffort: true, supportedEffortLevels: ['high', 'ultra', 'medium'] },
+					{ value: 'disabled', supportsEffort: false, supportedEffortLevels: ['high'] },
+					{ value: 'unknown' },
+				],
+			},
+		},
+	});
+	assert.deepEqual(parseBotModels('claude-code-cli', claudeCatalog), [
+		{ id: 'enabled', displayName: 'enabled', reasoningEfforts: ['high', 'medium'] },
+		{ id: 'disabled', displayName: 'disabled' },
+		{ id: 'unknown', displayName: 'unknown' },
+	]);
+});
+
+// @covers terminay-bots: Bot profile
+// @covers terminay-bots: A bot's reasoning level follows its model
+test('reasoning saves separately and resets when its model or sign-in changes', async (t) => {
+	const root = mkdtempSync(join(tmpdir(), 'bot-reasoning-'));
+	const r = await runtime(root);
+	t.after(async () => {
+		await r.service.shutdown();
+		await r.kill();
+		rmSync(root, { recursive: true, force: true });
+	});
+	r.hooks.agents.botAgentContributions = () => [{
+		extensionId: 'fake',
+		contribution: {
+			...agent,
+			nativeDriver: 'codex-cli',
+			modelSource: 'native-cli',
+			deviceSignIn: {
+				command: { executable: 'codex', args: ['login'] },
+				signOutCommand: { executable: 'codex', args: ['logout'] },
+				label: 'Sign in with ChatGPT',
+				help: 'Device login',
+			},
+		},
+	}];
+	const catalog = JSON.stringify({
+		models: ['first', 'second'].map((slug) => ({
+			slug, supported_reasoning_levels: [{ effort: 'low' }, { effort: 'high' }],
+		})),
+	});
+	const engine = {
+		inspect: async (kind) => kind === 'image' ? { Id: 'image' } : undefined,
+		run: async () => catalog,
+	};
+	r.hooks.driver = async () => engine;
+	const created = await r.service.save({ name: 'Reasoning', agentId: agent.id });
+	const draft = { id: created.id, name: created.name, agentId: agent.id };
+	await assert.rejects(r.service.save({ ...draft, reasoningEffort: 'high' }), /Save a supported model/);
+	await r.service.save({ ...draft, modelId: 'first' });
+	await assert.rejects(r.service.save({ ...draft, reasoningEffort: 'medium' }), /does not list that reasoning level/);
+	await assert.rejects(r.service.save({ ...draft, reasoningEffort: 'bad\nvalue' }), /Unknown reasoning level/);
+	await assert.rejects(r.service.save({ ...draft, reasoningEffort: 'high', modelId: 'second' }), /Save a supported model/);
+	const high = await r.service.save({ ...draft, reasoningEffort: 'high' });
+	assert.equal(high.reasoningEffort, 'high');
+	const updated = await r.service.save({ ...draft, description: 'Keeps its level' });
+	assert.equal(updated.reasoningEffort, 'high');
+	const defaultModel = await r.service.save({ ...draft, reasoningEffort: null });
+	assert.equal(defaultModel.reasoningEffort, null);
+	await r.service.save({ ...draft, reasoningEffort: 'low' });
+	const staleContext = botReasoningContext(r.bots.get(created.id));
+	const differentModel = await r.service.save({ ...draft, modelId: 'second' });
+	assert.equal(differentModel.reasoningEffort, null);
+	for (const reasoningEffort of [null, 'high']) {
+		await assert.rejects(
+			r.service.save({ ...draft, reasoningEffort, expectedReasoningContext: staleContext }),
+			{ code: 'conflict' },
+		);
+	}
+	assert.equal(r.bots.get(created.id).modelId, 'second');
+	await r.service.save({ ...draft, reasoningEffort: 'low' });
+	const signedIn = await r.service.save({
+		...draft, signIn: { kind: 'token', environmentVariable: 'FAKE_KEY' },
+	});
+	assert.equal(signedIn.reasoningEffort, null);
+
+	const existingLookup = r.hooks.agents.botAgentModels;
+	const started = Promise.withResolvers();
+	const proceed = Promise.withResolvers();
+	r.hooks.agents.botAgentModels = async (...args) => {
+		r.hooks.agents.botAgentModels = existingLookup;
+		started.resolve();
+		await proceed.promise;
+		return existingLookup(...args);
+	};
+	const concurrent = r.service.save({ ...draft, reasoningEffort: 'high' });
+	await started.promise;
+	try {
+		await r.service.save({ ...draft, modelId: 'first' });
+	} finally {
+		proceed.resolve();
+	}
+	await assert.rejects(concurrent, { code: 'conflict' });
+	assert.equal(r.bots.get(created.id).modelId, 'first');
+	assert.equal(r.bots.get(created.id).reasoningEffort, null);
+
+	await r.service.setDeviceSignIn(created.id, true);
+	const login = r.bots.get(created.id);
+	assert.ok(login.deviceSignInRevision > 0);
+	const deviceContext = botReasoningContext(login);
+	const configured = await r.service.save({
+		...draft, reasoningEffort: 'high', expectedReasoningContext: deviceContext,
+	});
+	assert.equal(configured.deviceSignInRevision, login.deviceSignInRevision);
+	const unrelated = await r.service.save({ ...draft, deviceSignInRevision: -1, description: 'Updated' });
+	assert.equal(unrelated.deviceSignInRevision, login.deviceSignInRevision);
+	assert.equal(unrelated.reasoningEffort, 'high');
+	await r.service.setDeviceSignIn(created.id, true);
+	const replacement = r.bots.get(created.id);
+	assert.ok(replacement.deviceSignInRevision > login.deviceSignInRevision);
+	assert.equal(replacement.reasoningEffort, null);
+	await assert.rejects(
+		r.service.save({ ...draft, reasoningEffort: 'high', expectedReasoningContext: deviceContext }),
+		{ code: 'conflict' },
+	);
+	await r.service.setDeviceSignIn(created.id, false);
+	assert.equal(r.bots.get(created.id).signIn.kind, 'none');
+	assert.ok(r.bots.get(created.id).deviceSignInRevision > replacement.deviceSignInRevision);
 });

@@ -3480,6 +3480,67 @@ test.describe('Home: Bots', () => {
 		await expect(investigation).toHaveCount(1);
 	});
 
+	// @covers terminay-bots: A bot's reasoning level follows its model
+	test('Reasoning saves only advertised levels and resets with the model', async ({
+		electronApp,
+		mainWindow,
+	}, testInfo) => {
+		await engineReady(mainWindow);
+		const tab = await createBot(mainWindow, 'Reasoning Bot');
+		const choice = tab.getByRole('combobox', { name: 'Reasoning', exact: true });
+		await expect(choice).toHaveAttribute('aria-disabled', 'true');
+		await expect(tab.getByText('Choose a model to set its reasoning level.')).toBeVisible();
+		await pick(tab, 'Model', 'future-claude');
+		await expect(choice).not.toHaveAttribute('aria-disabled', 'true');
+		await expect(choice).toHaveText('Default');
+
+		const options = mainWindow.getByRole('listbox', { name: 'Reasoning', exact: true });
+		await choice.press('ArrowDown');
+		await expect(options.getByRole('option')).toHaveCount(3);
+		await expect(options.getByRole('option', { name: 'Low', exact: true })).toBeVisible();
+		await options.getByRole('option', { name: 'High', exact: true }).click();
+		await expect(choice).toHaveText('High');
+		const profile = tab.locator('[data-terminay-bot-config-tab="profile"]');
+		await profile.click();
+		await expect(choice).toHaveCount(0);
+		await tab.locator('[data-terminay-bot-config-tab="agent"]').click();
+		await expect(choice).toHaveText('High');
+
+		await setDeviceAppearance(mainWindow, 'dark');
+		await expect(mainWindow.locator('html')).toHaveAttribute('data-tds-theme', 'dark');
+		await atWindowWidth(electronApp, mainWindow, 960, async () => {
+			await choice.scrollIntoViewIfNeeded();
+			// Sample both controls in one layout, after the pane has resized.
+			await expect.poll(() => choice.evaluate((box) => {
+				const model = box.closest('.tds-card')?.querySelector('[data-terminay-bot-profile="model"]');
+				return Math.abs(box.getBoundingClientRect().width - (model?.getBoundingClientRect().width ?? 0));
+			})).toBeLessThan(1);
+			await reviewShot(mainWindow, {
+				path: testInfo.outputPath('bot-reasoning-dark.png'),
+				animations: 'disabled',
+			});
+		});
+		await setDeviceAppearance(mainWindow, 'light');
+		await expect(mainWindow.locator('html')).toHaveAttribute('data-tds-theme', 'light');
+		await atWindowWidth(electronApp, mainWindow, 390, async () => {
+			await choice.press('ArrowDown');
+			await expect(options).toBeVisible();
+			await reviewShot(mainWindow, {
+				path: testInfo.outputPath('bot-reasoning-narrow-light.png'),
+				animations: 'disabled',
+			});
+			await mainWindow.keyboard.press('Escape');
+			await expect(options).toBeHidden();
+		});
+
+		await pick(tab, 'Model', 'haiku');
+		await expect(choice).toHaveAttribute('aria-disabled', 'true');
+		await expect(tab.getByText('This model does not list supported reasoning levels.')).toBeVisible();
+		await pick(tab, 'Model', 'future-claude');
+		await expect(choice).not.toHaveAttribute('aria-disabled', 'true');
+		await expect(choice).toHaveText('Default');
+	});
+
 	// @covers bot-environment: Sign-in shows only the chosen way
 	// @covers terminay-bots: Profile and Agent tabs divide a bot's settings
 	test('Sign-in shows only the chosen way, and agent settings live on the Agent tab, not Profile', async ({

@@ -181,7 +181,12 @@ if (kind === 'info' && fs.existsSync(path.join(root, 'engine-down'))) {
 					request_id: request.request_id,
 					response: {
 						models: [
-							{ value: 'future-claude', displayName: 'Next Claude' },
+							{
+								value: 'future-claude',
+								displayName: 'Next Claude',
+								supportsEffort: true,
+								supportedEffortLevels: ['low', 'high'],
+							},
 							{ value: 'haiku', displayName: 'Haiku' },
 						],
 					},

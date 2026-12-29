@@ -36,6 +36,9 @@ import {
 	foldTranscript,
 	isBotImageMime,
 	botCustomProviderUrl,
+	botSignInIdentity,
+	botReasoningContext,
+	isBotReasoningEffort,
 } from '@terminay/protocol';
 import type { OperationRegistries, RequestContext } from '../types.js';
 import {
@@ -69,7 +72,7 @@ import {
 	BotMentionHandOvers,
 	type MentionEntry,
 } from './mentions.js';
-import { nativeBotModels } from './models.js';
+import { type BotCatalogModel, nativeBotModels } from './models.js';
 
 /** Why a Custom Provider bot without a model starts nothing. */
 const BOT_NO_MODEL =
@@ -935,7 +938,7 @@ export class BotService extends EventEmitter {
 		agent: BotAgentContribution,
 		botId?: string,
 		signal?: AbortSignal,
-	): Promise<BotAgentResult<BotAgentModel[]>> {
+	): Promise<BotAgentResult<readonly BotCatalogModel[]>> {
 		const listed = await this.hooks.agents.botAgentModels(agent.id);
 		if (!listed.available || agent.modelSource !== 'native-cli') return listed;
 		try {
@@ -999,13 +1002,70 @@ export class BotService extends EventEmitter {
 		// Listed before the bot is read: what is read below is written back, and a
 		// sign-in may complete while an extension lists its models.
 		const current = draft.id ? this.bots.get(draft.id) : undefined;
+		const effort = draft.reasoningEffort;
+		if (
+			effort !== undefined &&
+			effort !== null &&
+			!isBotReasoningEffort(effort)
+		)
+			throw new BotError('validation', 'Unknown reasoning level.');
+		const context = draft.expectedReasoningContext;
+		if (
+			context !== undefined &&
+			(!current || context !== botReasoningContext(current) ||
+				effort === undefined || draft.agentId !== current.agentId ||
+				draft.modelId !== undefined || draft.signIn !== undefined)
+		)
+			throw new BotError('conflict', 'The model or sign-in changed. Choose the reasoning level again.');
+		const changesEffort =
+			isBotReasoningEffort(effort) && effort !== current?.reasoningEffort;
+		const effortRevision = changesEffort || context !== undefined ? this.bots.revision : undefined;
+		if (
+			effortRevision !== undefined &&
+			expectedRevision !== undefined &&
+			expectedRevision !== effortRevision
+		)
+			throw new BotError(
+				'conflict',
+				'Bot settings changed. Choose the reasoning level again.',
+			);
+		if (
+			changesEffort &&
+			(!current?.modelId ||
+				current.modelId === 'default' ||
+				current.agentId !== agent.id ||
+				(draft.modelId !== undefined && draft.modelId !== current.modelId) ||
+				(draft.signIn !== undefined &&
+					botSignInIdentity(draft.signIn) !==
+						botSignInIdentity(current.signIn)) ||
+				current.signIn.kind === 'custom' ||
+				agent.modelSource !== 'native-cli')
+		)
+			throw new BotError(
+				'validation',
+				'Save a supported model before setting its reasoning level.',
+			);
 		const kind = draft.signIn?.kind ?? current?.signIn.kind;
 		const keepsModel = (bot?: BotProfile) =>
 			bot?.agentId === agent.id && bot.modelId === draft.modelId;
 		const listed =
-			draft.modelId && kind !== 'custom' && !keepsModel(current)
+			changesEffort ||
+			(draft.modelId && kind !== 'custom' && !keepsModel(current))
 				? await this.listedModels(agent, draft.id)
 				: undefined;
+		if (
+			changesEffort &&
+			(!listed?.available ||
+				!listed.value
+					.find((model) => model.id === current?.modelId)
+					?.reasoningEfforts?.includes(effort))
+		)
+			throw new BotError(
+				'validation',
+				'This model does not list that reasoning level.',
+			);
+		if (effortRevision !== undefined && this.bots.revision !== effortRevision)
+			throw new BotError('conflict', 'Bot settings changed. Choose the reasoning level again.');
 		const previous = draft.id ? this.bots.get(draft.id) : undefined;
 		// Another harness takes another address layout, so its provider goes.
 		const otherHarness =
@@ -1075,12 +1135,13 @@ export class BotService extends EventEmitter {
 		const bot = this.bots.save(
 			{
 				...draft,
+				...(context !== undefined && previous ? { name: previous.name } : {}),
 				signIn,
 				customProviderUrl,
 				...(providerChanged ? { modelId: null } : {}),
 				...(agent.autonomousOnly ? { approvalMode: 'autonomous' } : {}),
 			},
-			expectedRevision,
+			expectedRevision ?? effortRevision,
 		);
 		// Taking Terminay MCP access away applies at once, to running
 		// executions too, before the save is reported (ADR-0100).
@@ -1170,11 +1231,15 @@ export class BotService extends EventEmitter {
 		const agent = this.agent(bot.agentId);
 		if (signedIn && !agent.deviceSignIn)
 			throw new BotError('validation', 'this agent has no device sign-in');
-		const saved = this.bots.save({
-			...bot,
-			signIn: signedIn ? { kind: 'device' } : { kind: 'none' },
-			...(bot.signIn.kind === 'custom' ? { modelId: null } : {}),
-		});
+		const saved = this.bots.save(
+			{
+				...bot,
+				signIn: signedIn ? { kind: 'device' } : { kind: 'none' },
+				...(bot.signIn.kind === 'custom' ? { modelId: null } : {}),
+			},
+			undefined,
+			{ deviceSignInChanged: true },
+		);
 		this.register(saved);
 		this.changed(botId);
 	}
@@ -2162,6 +2227,9 @@ export class BotService extends EventEmitter {
 				const snapshot: BotSessionSnapshot = {
 					agentId: bot.agentId,
 					modelId: bot.modelId,
+					...(!remember && bot.reasoningEffort
+						? { reasoningEffort: bot.reasoningEffort }
+						: {}),
 					signIn: structuredClone(bot.signIn),
 					approvalMode: agent.autonomousOnly ? 'autonomous' : bot.approvalMode,
 					instructions: bot.instructions,
