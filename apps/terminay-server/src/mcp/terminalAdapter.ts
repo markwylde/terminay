@@ -5,6 +5,7 @@ import {
 	commandPasteInput,
 	SUBMIT_INPUT,
 	TERMINAL_KEYS,
+	type SeparatedInput,
 	type SeparatedInputOptions,
 	terminalInputKey,
 	TerminalActivityService,
@@ -750,15 +751,10 @@ async function writeTerminal(
 ): Promise<unknown> {
 	const session = targetSession(options, context, params.terminal);
 	const auth = authorization(session, options.terminal.serverId, 'write');
-	const bytes = await writeSeparatedInput(
-		{
-			body: params.text,
-			keys: [
-				...(params.keys ?? []).map((key) => TERMINAL_KEYS[key]),
-				...(params.submit === true ? [SUBMIT_INPUT] : []),
-			],
-		},
+	const bytes = await writeMcpTerminalInput(
+		params,
 		(data) => options.terminal.write(session, data, auth),
+		{ terminal: options.terminal, sessionId: session.sessionId, auth },
 		separatedInputOptions(options, session, signal),
 	);
 	return {
@@ -766,6 +762,49 @@ async function writeTerminal(
 		bytes,
 		submitted: params.submit === true,
 	};
+}
+
+// A caller may already be sending terminal controls, including paste markers.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: distinguishes literal text from terminal controls
+const RAW_TERMINAL_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]|\r(?!\n)/u;
+
+export function writeMcpTerminalInput(
+	params: WriteTerminalParams,
+	write: (data: string) => Promise<void>,
+	target: {
+		terminal: TerminalService;
+		sessionId: string;
+		auth: TerminalAuthorization;
+	},
+	options: SeparatedInputOptions,
+): Promise<number> {
+	const { terminal, sessionId, auth } = target;
+	const text = params.text;
+	let body: SeparatedInput['body'] = text;
+	if (
+		params.submit === true &&
+		text.length > 0 &&
+		!RAW_TERMINAL_CONTROL.test(text)
+	) {
+		body = async () => {
+			const frame = commandPasteInput(text, true);
+			if (Buffer.byteLength(frame) > terminal.limits.maxInputBytes) return text;
+			return (await terminal.bracketedPasteMode(sessionId, auth))
+				? frame
+				: text;
+		};
+	}
+	return writeSeparatedInput(
+		{
+			body,
+			keys: [
+				...(params.keys ?? []).map((key) => TERMINAL_KEYS[key]),
+				...(params.submit === true ? [SUBMIT_INPUT] : []),
+			],
+		},
+		write,
+		options,
+	);
 }
 
 async function runCommand(

@@ -982,6 +982,8 @@ test("write_terminal presses named keys and Enter as separate writes after the t
     serverId: "server-a",
     ptyFactory: pty,
     generateSessionId: () => ids.shift(),
+    presentationCheckpoints: new TerminalPresentationCheckpointAuthority(),
+    maxInputBytes: 24,
   });
   await terminal.createSession({ projectId: "project-a", cols: 80, rows: 24 });
   await terminal.createSession({ projectId: "project-a", cols: 80, rows: 24 });
@@ -1006,6 +1008,8 @@ test("write_terminal presses named keys and Enter as separate writes after the t
   assert.equal(pauses.length, 3);
   assert.ok(pauses.every((ms) => ms > 0));
 
+  agent.emitData("\u001b[?2004h");
+
   // Enter alone, for text already in an agent's input.
   pauses.length = 0;
   assert.equal((await write("enter", { submit: true })).bytes, 1);
@@ -1026,14 +1030,41 @@ test("write_terminal presses named keys and Enter as separate writes after the t
 
   // Text, keys, and Enter, in order, each on its own, with exact byte counts.
   const ordered = await write("ordered", { text: "ab", keys: ["Backspace", "Left"], submit: true });
-  assert.deepEqual(decoded().slice(5), ["ab", "\u007f", "\u001b[D", "\r"]);
-  assert.deepEqual([ordered.bytes, ordered.submitted], [7, true]);
+  assert.deepEqual(decoded().slice(5), ["\u001b[200~ab\u001b[201~", "\u007f", "\u001b[D", "\r"]);
+  assert.deepEqual([ordered.bytes, ordered.submitted], [19, true]);
 
   // Enter as a key is not a submit.
   const enterKey = await write("enter-key", { keys: ["Enter"] });
   assert.deepEqual(decoded().slice(9), ["\r"]);
   assert.deepEqual([enterKey.bytes, enterKey.submitted], [1, false]);
-  await terminal.stop?.();
+  // With no submit flag, text and explicit Enter still use raw input.
+  await write("raw-enter", { text: "ab", keys: ["Enter"] });
+  assert.deepEqual(decoded().slice(10), ["ab", "\r"]);
+
+  const literal = "a\tb\r\nc\n";
+  await write("literal", { text: literal, submit: true });
+  assert.deepEqual(decoded().slice(12), [`\u001b[200~${literal}\u001b[201~`, "\r"]);
+
+  for (const text of ["\u001b[201~text", "\u009b201~text", "one\rtwo", "a\u0003b", "a\u007fb"]) {
+    const from = agent.writes.length;
+    assert.equal((await write("raw-control", { text, submit: true })).submitted, true);
+    assert.deepEqual(decoded().slice(from), [text, "\r"]);
+  }
+
+  const exact = "é".repeat(6);
+  const boundaryStart = agent.writes.length;
+  assert.equal((await write("exact-limit", { text: exact, submit: true })).bytes, 25);
+  assert.deepEqual(decoded().slice(boundaryStart), [`\u001b[200~${exact}\u001b[201~`, "\r"]);
+  const raw = `${exact}é`;
+  assert.equal((await write("frame-over-limit", { text: raw, submit: true })).bytes, 15);
+  assert.deepEqual(decoded().slice(boundaryStart + 2), [raw, "\r"]);
+  assert.equal((await write("raw-over-limit", { text: "é".repeat(13), submit: true })).ok, false);
+  assert.equal(agent.writes.length, boundaryStart + 4);
+
+  agent.emitData("\u001b[?2004l");
+  await write("disabled", { text: "x", submit: true });
+  assert.deepEqual(decoded().slice(boundaryStart + 4), ["x", "\r"]);
+  await terminal.shutdown();
 });
 
 test("a write_terminal call cancelled between its text and Enter writes no Enter", async () => {
@@ -1043,9 +1074,11 @@ test("a write_terminal call cancelled between its text and Enter writes no Enter
     serverId: "server-a",
     ptyFactory: pty,
     generateSessionId: () => ids.shift(),
+    presentationCheckpoints: new TerminalPresentationCheckpointAuthority(),
   });
   await terminal.createSession({ projectId: "project-a", cols: 80, rows: 24 });
   await terminal.createSession({ projectId: "project-a", cols: 80, rows: 24 });
+  pty.processes[1].emitData("\u001b[?2004h");
   const controller = new AbortController();
   const adapter = createServerTerminalControlAdapter({
     terminal,
@@ -1056,13 +1089,13 @@ test("a write_terminal call cancelled between its text and Enter writes no Enter
   });
   const dispatch = createTerminalControlAdapter({ adapter });
   const result = await dispatch(
-    { id: "cancel", version: 1, op: "write_terminal", params: { terminal: "agent", text: "merge it", submit: true } },
+    { id: "cancel", version: 1, op: "write_terminal", params: { terminal: "agent", text: "merge it", keys: ["Left"], submit: true } },
     { ...context(), requestId: "cancel", signal: controller.signal },
   );
   assert.equal(result.ok, false);
   assert.equal(result.error.code, "cancelled");
-  assert.deepEqual(pty.processes[1].writes.map((bytes) => new TextDecoder().decode(bytes)), ["merge it"]);
-  await terminal.stop?.();
+  assert.deepEqual(pty.processes[1].writes.map((bytes) => new TextDecoder().decode(bytes)), ["\u001b[200~merge it\u001b[201~"]);
+  await terminal.shutdown();
 });
 
 // @covers mcp-server: Closing a terminal

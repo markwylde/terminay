@@ -310,6 +310,9 @@ test('server-owned MCP stdio entry registers tools and uses the local control so
 		assert.match(capabilitiesTool?.description ?? '', /adapter-global/i);
 		assert.match(searchTool?.description ?? '', /literal Unicode query/i);
 		assert.match(searchTool?.description ?? '', /never a regular expression/i);
+		const writeTool = tools.tools.find((tool) => tool.name === 'write_terminal');
+		assert.match(writeTool?.description ?? '', /bracketed paste/i);
+		assert.match(writeTool?.description ?? '', /byte count, including any paste markers/i);
 		const runTool = tools.tools.find((tool) => tool.name === 'run_command');
 		const commandWaitTool = tools.tools.find(
 			(tool) => tool.name === 'wait_for_command',

@@ -80,8 +80,8 @@ export function commandSubmissionInput(
 }
 
 export interface SeparatedInput {
-	/** Text written as one chunk; may be empty. */
-	readonly body: string;
+	/** Text to write, optionally prepared once the terminal's queue is ready. */
+	readonly body: string | (() => Promise<string>);
 	/** Key presses written after the body, each on its own. */
 	readonly keys: readonly string[];
 }
@@ -150,12 +150,17 @@ async function writeInOrder(
 		((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 	const typeDelayMs = options.typeDelayMs ?? TYPE_DELAY_MS;
 	const encoder = new TextEncoder();
+	let body = input.body;
+	if (typeof body === 'function') {
+		options.signal?.throwIfAborted();
+		body = await body();
+	}
 	const chunks =
 		options.typeChunkChars === undefined
-			? input.body.length > 0
-				? [input.body]
+			? body.length > 0
+				? [body]
 				: []
-			: typedChunks(input.body, options.typeChunkChars);
+			: typedChunks(body, options.typeChunkChars);
 	const writes = [
 		...chunks.map((data) => ({ data, pause: typeDelayMs })),
 		...input.keys.map((data) => ({ data, pause: delayMs })),
