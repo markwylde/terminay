@@ -127,10 +127,11 @@ export class ParakeetRuntime {
 	private readonly spawnProcess: SpawnProcess;
 	private child: ChildProcessWithoutNullStreams | null = null;
 	private installPromise: Promise<ParakeetRuntimeStatus> | null = null;
-	private startPromise: Promise<void> | null = null;
+	private startPromise: Promise<ChildProcessWithoutNullStreams> | null = null;
+	private stopWorker: ((error: Error) => void) | null = null;
 	private readonly pending = new Map<string, PendingRequest>();
 	private sequence = 0;
-	private lastError: string | undefined;
+	private installError: string | undefined;
 	private installStatus: ParakeetRuntimeStatus | null = null;
 
 	constructor(options: ParakeetRuntimeOptions) {
@@ -152,7 +153,7 @@ export class ParakeetRuntime {
 		if (this.installPromise !== null)
 			return this.installStatus ?? this.status('installing', undefined, 0);
 		if (this.child !== null) return this.status('ready');
-		if (this.lastError) return this.status('error', this.lastError);
+		if (this.installError) return this.status('error', this.installError);
 		try {
 			await access(this.pythonPath(), fsConstants.X_OK);
 			await access(this.workerPath(), fsConstants.R_OK);
@@ -190,10 +191,12 @@ export class ParakeetRuntime {
 			throw new Error(
 				'Audio conversion is unavailable. Install ffmpeg with “brew install ffmpeg” and try again.',
 			);
-		await this.ensureWorker(path.dirname(ffmpeg));
-		const child = this.child;
-		if (child === null)
-			throw new Error('The on-device Parakeet worker is unavailable.');
+		// Setup may have started or failed while we were looking up ffmpeg.
+		if (this.installPromise !== null || this.installError !== undefined)
+			throw new Error(
+				this.installError ?? 'On-device Parakeet setup is in progress.',
+			);
+		const child = await this.ensureWorker(path.dirname(ffmpeg));
 		const id = `dictation-${Date.now()}-${++this.sequence}`;
 		const conversionDirectory = await mkdtemp(
 			path.join(this.rootDirectory, 'audio-'),
@@ -224,11 +227,7 @@ export class ParakeetRuntime {
 	}
 
 	stop(): void {
-		const child = this.child;
-		this.child = null;
-		this.startPromise = null;
-		child?.kill('SIGTERM');
-		this.rejectPending(new Error('On-device Parakeet stopped.'));
+		this.stopWorker?.(new Error('On-device Parakeet stopped.'));
 	}
 
 	private isSupported(): boolean {
@@ -266,7 +265,7 @@ export class ParakeetRuntime {
 				'On-device Parakeet requires an Apple Silicon Mac.',
 			);
 		this.stop();
-		this.lastError = undefined;
+		this.installError = undefined;
 		this.updateInstallStatus(0.05, 'Checking on-device setup requirements…');
 		try {
 			const uv = await this.findExecutable([
@@ -334,10 +333,11 @@ export class ParakeetRuntime {
 			this.installStatus = null;
 			return this.status('ready');
 		} catch (error) {
-			this.lastError = error instanceof Error ? error.message : String(error);
+			this.installError =
+				error instanceof Error ? error.message : String(error);
 			this.stop();
 			this.installStatus = null;
-			return this.status('error', this.lastError);
+			return this.status('error', this.installError);
 		}
 	}
 
@@ -391,53 +391,56 @@ export class ParakeetRuntime {
 	}
 
 	private async ensureWorker(
-		ffmpegDirectory?: string,
+		ffmpegDirectory: string,
 		startupTimeoutMs = WORKER_TIMEOUT_MS,
-	): Promise<void> {
-		if (this.child !== null) return;
+	): Promise<ChildProcessWithoutNullStreams> {
 		if (this.startPromise !== null) return this.startPromise;
-		this.startPromise = new Promise<void>((resolve, reject) => {
-			const env = {
-				HOME: this.homeDirectory,
-				PATH: [
-					ffmpegDirectory,
-					'/opt/homebrew/bin',
-					'/usr/local/bin',
-					'/usr/bin',
-					'/bin',
-				]
-					.filter(Boolean)
-					.join(':'),
-				HF_HOME: path.join(this.rootDirectory, 'huggingface'),
-				PYTHONNOUSERSITE: '1',
-			} as unknown as NodeJS.ProcessEnv;
-			const child = this.spawnProcess(
-				this.pythonPath(),
-				['-I', '-u', this.workerPath()],
-				{ cwd: this.rootDirectory, env },
-			);
-			this.child = child;
-			// Hugging Face and MLX write download diagnostics to stderr. Always drain
-			// the pipe: leaving it unread can fill its buffer and suspend the worker.
-			child.stderr.on('data', () => {
-				/* diagnostics are intentionally bounded and discarded */
-			});
-			let settled = false;
-			const startupTimer = setTimeout(
-				() => fail(new Error('Timed out while loading the Parakeet model.')),
-				startupTimeoutMs,
-			);
-			const fail = (error: Error) => {
-				if (!settled) {
-					settled = true;
-					clearTimeout(startupTimer);
-					reject(error);
-				}
-				this.lastError = error.message;
-				this.stop();
+		const env = {
+			HOME: this.homeDirectory,
+			PATH: [
+				ffmpegDirectory,
+				'/opt/homebrew/bin',
+				'/usr/local/bin',
+				'/usr/bin',
+				'/bin',
+			]
+				.filter(Boolean)
+				.join(':'),
+			HF_HOME: path.join(this.rootDirectory, 'huggingface'),
+			PYTHONNOUSERSITE: '1',
+		} as unknown as NodeJS.ProcessEnv;
+		const child = this.spawnProcess(
+			this.pythonPath(),
+			['-I', '-u', this.workerPath()],
+			{ cwd: this.rootDirectory, env },
+		);
+		this.child = child;
+		// Drain model diagnostics so the worker cannot block on a full pipe.
+		child.stderr.resume();
+		const lines = readline.createInterface({ input: child.stdout });
+		this.startPromise = new Promise((resolve, reject) => {
+			const startupTimer = setTimeout(() => {
+				fail(
+					new Error('Timed out while loading the Parakeet model.'),
+					'SIGKILL',
+				);
+			}, startupTimeoutMs);
+			const fail = (error: Error, signal: NodeJS.Signals = 'SIGTERM') => {
+				// An error followed by exit, or a late event after stop, can arrive
+				// after another request has already started a replacement.
+				if (this.child !== child) return;
+				this.child = null;
+				this.startPromise = null;
+				this.stopWorker = null;
+				clearTimeout(startupTimer);
+				lines.close();
+				reject(error);
+				this.rejectPending(error);
+				child.kill(signal);
 			};
-			const lines = readline.createInterface({ input: child.stdout });
+			this.stopWorker = fail;
 			lines.on('line', (line) => {
+				if (this.child !== child) return;
 				if (Buffer.byteLength(line) > MAX_WORKER_LINE_BYTES)
 					return fail(new Error('Parakeet returned an oversized response.'));
 				let message: Record<string, unknown>;
@@ -447,11 +450,8 @@ export class ParakeetRuntime {
 					return fail(new Error('Parakeet returned an invalid response.'));
 				}
 				if (message.type === 'ready') {
-					if (!settled) {
-						settled = true;
-						clearTimeout(startupTimer);
-						resolve();
-					}
+					clearTimeout(startupTimer);
+					resolve(child);
 					return;
 				}
 				if (message.type === 'fatal')
@@ -480,17 +480,17 @@ export class ParakeetRuntime {
 			});
 			child.on('error', (error) => fail(error));
 			child.stdin.on('error', (error) =>
-				fail(new Error(`The on-device Parakeet worker stopped reading: ${error.message}`)),
+				fail(
+					new Error(
+						`The on-device Parakeet worker stopped reading: ${error.message}`,
+					),
+				),
 			);
 			child.once('exit', () =>
 				fail(new Error('The on-device Parakeet worker exited.')),
 			);
 		});
-		try {
-			await this.startPromise;
-		} finally {
-			this.startPromise = null;
-		}
+		return this.startPromise;
 	}
 
 	private async findExecutable(candidates: string[]): Promise<string | null> {
