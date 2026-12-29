@@ -626,6 +626,11 @@ named folder.
 - **WHEN** a request names a folder of the project
 - **THEN** the server resolves that folder's root for the request and diffs or saves the file in it
 
+#### Scenario: Linked folder diff for a subfolder project
+
+- **WHEN** a client requests a diff for a modified tracked file in a linked worktree folder and the project opens a subfolder of the repository
+- **THEN** the server reports the file as tracked and returns its hunks against the linked worktree's HEAD
+
 ### Requirement: Per-mode resource limits
 
 All modes SHALL apply independent limits for range size, concurrent reads, decoded image dimensions, Markdown work, diff work, and client memory. Cancellation and backpressure SHALL follow the application protocol.
