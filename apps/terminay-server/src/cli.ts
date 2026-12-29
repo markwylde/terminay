@@ -1313,8 +1313,9 @@ async function createServerComposition(
 		const prepared = await files.prepareProjectRootUpdate(projectId, root);
 		return Object.freeze({
 			canonicalRoot: prepared.canonicalRoot,
-			commit: () => {
+			commit: (onBound?: () => void) => {
 				prepared.commit();
+				onBound?.();
 				agentScope.setProject(projectId, prepared.canonicalRoot);
 				// Preparing bound the project to Git at its new root.
 				folders.projectBound(projectId);

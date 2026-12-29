@@ -74,9 +74,9 @@ export interface ProjectLifecycleEventPayload {
 
 export interface PreparedProjectRootUpdate {
 	readonly canonicalRoot: string;
-	/** Commit runs only after the workspace revision accepts the canonical root,
-	 * so dependent services observe the same project root as the workspace. */
-	readonly commit: () => Promise<void> | void;
+	/** Commit runs only after the workspace accepts the canonical root. The
+	 * host calls onBound as soon as it replaces the canonical file resolver. */
+	readonly commit: (onBound?: () => void) => Promise<void> | void;
 }
 
 /** A live terminal following its panel from one project to another. */
@@ -98,6 +98,8 @@ export interface WorkspaceOperationRegistryOptions {
 		projectId: string,
 		root: string,
 	) => Promise<PreparedProjectRootUpdate>;
+	/** Runs synchronously with the host's canonical binding of a changed root. */
+	readonly projectRootChanged?: (projectId: string) => void;
 	readonly closeTerminalSessions?: (
 		sessionIds: readonly string[],
 	) => Promise<void> | void;
@@ -728,6 +730,7 @@ async function updateProjectRoot(
 			'project root preparation returned an invalid result',
 		);
 	}
+	const previousRoot = workspace.state.projects[projectId]?.root;
 	const applied = workspace.apply({
 		commandId: request.envelope.commandId,
 		...(expectedRevision === undefined ? {} : { expectedRevision }),
@@ -739,7 +742,11 @@ async function updateProjectRoot(
 		},
 	});
 	if (!applied.ok) throw staleWorkspace(workspace, applied.conflict.message);
-	await prepared.commit();
+	await prepared.commit(
+		prepared.canonicalRoot === previousRoot
+			? undefined
+			: () => options.projectRootChanged?.(projectId),
+	);
 	publishWorkspaceChange(options.eventJournal, workspace, projectId);
 	return {
 		result: {
