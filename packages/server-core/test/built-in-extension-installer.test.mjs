@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { createDefaultExtensionManagement, ExtensionInstaller, withdrawnAgentExtensionSwitches } from "../dist/extensions/index.js";
+import { createDefaultExtensionManagement, createExtensionOperationHandlers, ExtensionInstaller, NpmRegistryClient, withdrawnAgentExtensionSwitches } from "../dist/extensions/index.js";
 
 const PACKAGE = "terminay-built-in-fixture";
 const EXTENSION = "com.terminay.built-in-fixture";
@@ -249,6 +249,78 @@ test("an external npm version overrides a bundled floor and remove restores the 
     assert.equal(state.extensions[EXTENSION].enabled, true);
   } finally { await value.cleanup(); }
 });
+
+for (const runtimeState of ["stopped", "running", "failed"]) {
+  const enabled = runtimeState !== "stopped";
+  const activationFailure = runtimeState === "failed" ? "bundled host refused to start" : undefined;
+  const title = activationFailure
+    ? "removing an enabled override reports a genuine bundled activation failure"
+    : `removing an override restores the bundled slot when the extension is ${enabled ? "enabled" : "disabled"}`;
+  // @covers built-in-extensions: Bundled slot as a rollback floor
+  test(title, async (t) => {
+    const value = await fixture();
+    const npm = new Npm();
+    t.mock.method(NpmRegistryClient.prototype, "resolve", npm.resolve.bind(npm));
+    t.mock.method(NpmRegistryClient.prototype, "materialize", npm.materialize.bind(npm));
+    const management = createDefaultExtensionManagement({
+      dataRoot: value.dataRoot,
+      authorityLabel: "Test server",
+      builtIns: value.builtIns,
+    });
+    t.after(async () => {
+      management.stopSupervision();
+      await management.hosts.shutdown();
+      await value.cleanup();
+    });
+    const { installer, hosts } = management;
+    await management.initialize();
+    const preview = await installer.preview(`${PACKAGE}@2.0.0`);
+    await installer.confirm(preview.previewDigest);
+    await management.activate(EXTENSION);
+    const changes = [];
+    const handlers = createExtensionOperationHandlers({ ...management, onChanged: (event) => changes.push(event) });
+    const run = async (operation) => {
+      const { revision } = await installer.snapshot();
+      const payload = { extensionId: EXTENSION, expectedRevision: revision, idempotencyKey: operation };
+      return handlers.commands[operation]({
+        envelope: { type: "command", commandId: "command", correlationId: "correlation", operation, payload },
+        body: new Uint8Array(),
+        context: { clientId: "client", permissions: ["extensions:manage"], signal: new AbortController().signal },
+      });
+    };
+    if (!enabled) {
+      await run("extensions.disable");
+      await installer.setFailureState(EXTENSION, "failed", "prior activation error");
+    }
+    const before = await installer.snapshot();
+    const stop = t.mock.method(hosts, "stop");
+    const start = t.mock.method(hosts, "start");
+    if (activationFailure) {
+      start.mock.mockImplementation(async () => { throw new Error(activationFailure); });
+    }
+
+    const { result, revision } = await run("extensions.remove");
+
+    const [extension] = result.extensions;
+    assert.equal(extension.activeVersion, "1.0.0");
+    assert.equal(extension.origin, "built-in");
+    assert.equal(extension.override, false);
+    assert.equal(extension.enabled, enabled);
+    assert.equal(extension.runtimeState, runtimeState);
+    assert.equal(extension.failureMessage, activationFailure?.replaceAll(" ", "_"));
+    assert.equal(revision, before.revision + (activationFailure ? 2 : 1));
+    assert.deepEqual(changes.at(-1), { revision });
+    const listed = await handlers.queries["extensions.list"]({ context: { permissions: ["extensions:read"] } });
+    assert.deepEqual(listed, result);
+    assert.deepEqual(hosts.sessionSourceContributions().map(({ contribution }) => contribution.id), runtimeState === "running" ? [`${EXTENSION}/cli`] : []);
+    assert.deepEqual(stop.mock.calls.map(({ arguments: args }) => args), enabled ? [[EXTENSION]] : []);
+    assert.equal(start.mock.callCount(), Number(enabled));
+    if (enabled) {
+      const { packageRoot } = await installer.launchDescriptor(EXTENSION);
+      assert.equal(start.mock.calls[0].arguments[0].packageRoot, packageRoot);
+    }
+  });
+}
 
 // @covers built-in-extensions: Default enablement and persistent user choice
 test("a disabled override survives a newer bundled reconciliation and removal selects that newer floor", async () => {
