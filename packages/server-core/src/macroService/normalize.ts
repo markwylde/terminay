@@ -289,6 +289,11 @@ export function normalizeFieldValue(
 	}
 }
 
+/** Check every Eta tag without resolving fields or producing output. */
+export function validateMacroTemplate(template: string): void {
+	walkSafeEtaTemplate(template);
+}
+
 export function renderMacroTemplate(
 	template: string,
 	values: Readonly<Record<string, MacroFieldValue>>,
@@ -297,9 +302,10 @@ export function renderMacroTemplate(
 	// Placeholders are resolved on the literal text between Eta tags, so a value
 	// inserted by a placeholder or a tag is appended verbatim and never scanned
 	// again.
-	const rendered = renderSafeEtaTemplate(template, values, (literal) =>
-		renderDoubleBracePlaceholders(literal, values),
-	);
+	const rendered = walkSafeEtaTemplate(template, {
+		values,
+		renderLiteral: (literal) => renderDoubleBracePlaceholders(literal, values),
+	});
 	return assertRenderedWithinLimit(rendered, maxBytes);
 }
 
@@ -314,9 +320,10 @@ export function renderMacroDuration(
 	values: Readonly<Record<string, MacroFieldValue>>,
 	maxBytes = DEFAULT_MACRO_LIMITS.maxStringBytes,
 ): string {
-	const etaRendered = renderSafeEtaTemplate(template, values, (literal) =>
-		renderDoubleBracePlaceholders(literal, values),
-	);
+	const etaRendered = walkSafeEtaTemplate(template, {
+		values,
+		renderLiteral: (literal) => renderDoubleBracePlaceholders(literal, values),
+	});
 	const rendered = etaRendered.replace(
 		SINGLE_BRACE_PLACEHOLDER_PATTERN,
 		(match: string, token: string | undefined, index: number) => {
@@ -378,37 +385,52 @@ function assertRenderedWithinLimit(rendered: string, maxBytes: number): string {
  * boundary, so expressions are limited to field reads and literal equality
  * conditions.  Unsupported tags fail closed instead of being evaluated.
  * `renderLiteral` rewrites the literal text between tags; a value a tag itself
- * produces is never passed back through it.
+ * produces is never passed back through it. Without rendering options, the
+ * walk checks macro syntax in every branch.
  */
-function renderSafeEtaTemplate(
+function walkSafeEtaTemplate(
 	template: string,
-	values: Readonly<Record<string, MacroFieldValue>>,
-	renderLiteral: (text: string) => string = (text) => text,
+	render?: {
+		readonly values: Readonly<Record<string, MacroFieldValue>>;
+		readonly renderLiteral: (text: string) => string;
+	},
 ): string {
 	const stack: Array<{
 		readonly parentActive: boolean;
 		readonly condition: boolean;
+		hasElse: boolean;
 	}> = [];
-	let active = true;
+	let active = render !== undefined;
 	let cursor = 0;
 	let output = '';
 	for (const match of template.matchAll(ETA_TAG_PATTERN)) {
 		const index = match.index ?? 0;
-		if (active) output += renderLiteral(template.slice(cursor, index));
+		if (active && render)
+			output += render.renderLiteral(template.slice(cursor, index));
 		const { marker, code } = parseEtaTag(match[1] ?? '');
+		const elseTag = /^(?:\}\s*)?else\s*\{/u.exec(code)?.[0];
 		if (marker === '=' || marker === '~') {
-			if (active) output += renderSafeEtaExpression(code, values);
+			if (active || render === undefined) {
+				const name = safeEtaInterpolationName(code);
+				if (render) output += substitutePlaceholder(render.values, name);
+			}
 		} else if (/^if\s*\(/u.test(code)) {
-			const condition = evaluateSafeEtaCondition(code, values);
-			stack.push({ parentActive: active, condition });
+			const condition = evaluateSafeEtaCondition(code, render?.values);
+			stack.push({ parentActive: active, condition, hasElse: false });
 			active = active && condition;
-		} else if (/^(?:\}\s*)?else\s*\{/u.test(code)) {
+		} else if (elseTag !== undefined) {
 			const branch = stack.at(-1);
 			if (branch === undefined)
 				throw new MacroServiceError(
 					'invalid_macro',
 					'template has an unmatched else branch',
 				);
+			if (render === undefined && (branch.hasElse || elseTag !== code))
+				throw new MacroServiceError(
+					'invalid_macro',
+					'template has an invalid else branch',
+				);
+			branch.hasElse = true;
 			active = branch.parentActive && !branch.condition;
 		} else if (/^\}\s*$/u.test(code)) {
 			const branch = stack.pop();
@@ -426,7 +448,7 @@ function renderSafeEtaTemplate(
 		}
 		cursor = index + match[0].length;
 	}
-	if (active) output += renderLiteral(template.slice(cursor));
+	if (active && render) output += render.renderLiteral(template.slice(cursor));
 	if (stack.length > 0)
 		throw new MacroServiceError(
 			'invalid_macro',
@@ -450,27 +472,19 @@ function parseEtaTag(inner: string): { marker: string; code: string } {
 	return { marker, code: inner.slice(start, end).trim() };
 }
 
-function renderSafeEtaExpression(
-	expression: string,
-	values: Readonly<Record<string, MacroFieldValue>>,
-): string {
+function safeEtaInterpolationName(expression: string): string {
 	const name = safeEtaName(expression);
 	if (name === undefined)
 		throw new MacroServiceError(
 			'invalid_macro',
 			'template interpolation is not allowed on the server',
 		);
-	const value = values[name];
-	return value === undefined
-		? ''
-		: typeof value === 'string'
-			? value
-			: String(value);
+	return name;
 }
 
 function evaluateSafeEtaCondition(
 	code: string,
-	values: Readonly<Record<string, MacroFieldValue>>,
+	values: Readonly<Record<string, MacroFieldValue>> | undefined,
 ): boolean {
 	const match =
 		/^if\s*\(\s*([A-Za-z_$][\w$]*|it\.[A-Za-z_$][\w$]*)\s*(===|!==|==|!=)\s*(true|false|null|-?\d+(?:\.\d+)?|'(?:\\[\s\S]|[^'\\])*'|"(?:\\[\s\S]|[^"\\])*")\s*\)\s*\{?$/u.exec(
@@ -487,6 +501,7 @@ function evaluateSafeEtaCondition(
 			'invalid_macro',
 			'template condition field is invalid',
 		);
+	if (values === undefined) return false;
 	const actual = values[name];
 	const expectedToken = match[3] as string;
 	const expected: MacroFieldValue | null =
@@ -518,12 +533,16 @@ export function extractPlaceholders(step: MacroStep): readonly string[] {
 	const source = step.type === 'type' ? step.content : step.durationSeconds;
 	const names: string[] = [];
 	const seen = new Set<string>();
-	const collect = (pattern: RegExp, skipBraceTouching: boolean): void => {
-		for (const match of source.matchAll(pattern)) {
+	const collect = (
+		literal: string,
+		pattern: RegExp,
+		skipBraceTouching: boolean,
+	): void => {
+		for (const match of literal.matchAll(pattern)) {
 			if (
 				skipBraceTouching &&
 				!isSingleBracePlaceholderMatch(
-					source,
+					literal,
 					match[0],
 					match.index ?? 0,
 				)
@@ -536,11 +555,19 @@ export function extractPlaceholders(step: MacroStep): readonly string[] {
 			}
 		}
 	};
-	// A type step marks a field with a double brace only. A single brace is an
-	// input only in a wait duration, where the macros spec reserves it.
-	collect(DOUBLE_BRACE_PLACEHOLDER_PATTERN, false);
-	if (step.type !== 'type')
-		collect(SINGLE_BRACE_PLACEHOLDER_PATTERN, true);
+	if (step.type === 'type') {
+		collect(source, DOUBLE_BRACE_PLACEHOLDER_PATTERN, false);
+	} else {
+		// split includes captured tag contents at odd indices. Only the
+		// literal parts of a duration contain brace placeholders.
+		const literals = source
+			.split(ETA_TAG_PATTERN)
+			.filter((_part, index) => index % 2 === 0);
+		for (const literal of literals) {
+			collect(literal, DOUBLE_BRACE_PLACEHOLDER_PATTERN, false);
+			collect(literal, SINGLE_BRACE_PLACEHOLDER_PATTERN, true);
+		}
+	}
 	return names;
 }
 
@@ -728,6 +755,9 @@ function normalizeDuration(
 				? fallback
 				: String(number);
 	const bounded = boundedString(result, fallback, maxBytes);
+	// The runner validates Eta syntax before any step and renders the duration
+	// when scheduling the wait.
+	if (bounded.search(ETA_TAG_PATTERN) !== -1) return bounded;
 	if (!/^\s*(?:\d+(?:\.\d+)?|\{[^{}]+\}|{{[^{}]+}})\s*$/.test(bounded))
 		return fallback;
 	return bounded;

@@ -1,5 +1,10 @@
 import { MacroServiceError } from './errors.js';
-import { normalizeLimits, renderMacroDuration, renderMacroTemplate } from './normalize.js';
+import {
+	normalizeLimits,
+	renderMacroDuration,
+	renderMacroTemplate,
+	validateMacroTemplate,
+} from './normalize.js';
 import type {
 	MacroDefinition,
 	MacroDisconnectPolicy,
@@ -127,11 +132,15 @@ export class MacroRunner {
 				options.values ?? {},
 				this.limits.maxStringBytes,
 			);
-			// Decided before the first write: a macro holding a step this server
-			// does not execute is invalid as a whole, never run in part.
-			for (const step of run.macro.steps)
+			// Check every step before executing any of them. Templates are
+			// rendered with the run's values only when the step is reached.
+			for (const step of run.macro.steps) {
 				if (step.type === 'unsupported')
 					throw unsupportedStepError(run.macro, step.sourceType);
+				if (step.type === 'type') validateMacroTemplate(step.content);
+				if (step.type === 'wait_time' || step.type === 'wait_inactivity')
+					validateMacroTemplate(step.durationSeconds);
+			}
 			for (let index = 0; index < run.macro.steps.length; index += 1) {
 				run.stepIndex = index;
 				assertNotCanceled(run.controller.signal);

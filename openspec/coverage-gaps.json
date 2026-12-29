@@ -192,7 +192,6 @@
 		"Git observation records stay bounded under sustained change"
 	],
 	"macros": [
-		"Just-in-time rendering of type steps",
 		"Clipboard paste step is rejected",
 		"Macro writes follow the terminal's server",
 		"Macros surface selects a server"
