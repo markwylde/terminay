@@ -198,9 +198,6 @@
 	"mcp-app-gateway": [
 		"Stored credentials stay with their destination"
 	],
-	"mcp-server": [
-		"Truncation boundaries"
-	],
 	"mdx-browser-runtime": [
 		"Authorized project resource identities",
 		"Watch-driven invalidation",
