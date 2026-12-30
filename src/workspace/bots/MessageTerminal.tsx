@@ -9,6 +9,7 @@ import {
 	useContext,
 	useEffect,
 	useMemo,
+	useRef,
 	useState,
 	useSyncExternalStore,
 } from 'react';
@@ -74,10 +75,17 @@ export function MessageTerminalProvider({
 		const accept = (settings: TerminalLinkSettings) => {
 			if (subscribed) setRemote({ client, settings });
 		};
+		let observedChange = false;
 		const unsubscribe = settingsClient.onChanged((value) => {
+			observedChange = true;
 			accept(value as unknown as TerminalLinkSettings);
 		});
-		void settingsClient.get<TerminalSettings>().then(accept, () => undefined);
+		void settingsClient.get<TerminalSettings>().then(
+			(settings) => {
+				if (!observedChange) accept(settings);
+			},
+			() => undefined,
+		);
 		return () => {
 			subscribed = false;
 			unsubscribe();
@@ -128,16 +136,26 @@ export function MessageTerminal({
 	reference,
 }: Readonly<{ reference: MessageTerminalReference }>) {
 	const source = useContext(MessageTerminalContext);
-	const snapshot = useWorkspaceSelection(
+	const held = useRef<ReturnType<typeof resolveMessageTerminal>>(undefined);
+	const target = useWorkspaceSelection(
 		source?.connection?.workspaceSnapshotStore,
-		(current) => current,
+		(snapshot) => {
+			if (source === undefined) return undefined;
+			if (snapshot === null) return null;
+			const next = resolveMessageTerminal(snapshot, source.serverId, reference);
+			if (
+				held.current?.panel !== next?.panel ||
+				held.current?.project !== next?.project
+			)
+				held.current = next;
+			return held.current;
+		},
 	);
-	const target =
-		source && resolveMessageTerminal(snapshot, source.serverId, reference);
-	const approvals = useTerminalMcpApprovals(
-		source?.serverId,
-		target === undefined ? undefined : reference.sessionId,
-	);
+	const hasApproval =
+		useTerminalMcpApprovals(
+			source?.serverId,
+			target == null ? undefined : reference.sessionId,
+		) !== undefined;
 	const panel = target?.panel;
 	const project = target?.project;
 	const entry =
@@ -149,7 +167,7 @@ export function MessageTerminal({
 				item.sessionId === reference.sessionId,
 		);
 	const activityStore =
-		target !== undefined && entry === undefined
+		target != null && entry === undefined
 			? source?.connection?.activityClient?.store
 			: undefined;
 	const subscribe = useCallback(
@@ -169,7 +187,7 @@ export function MessageTerminal({
 	if (source === undefined || panel === undefined || project === undefined) {
 		const loading =
 			source?.connection?.workspaceSnapshotStore !== undefined &&
-			snapshot === null;
+			target === null;
 		return (
 			<div
 				className="message-terminal"
@@ -181,7 +199,7 @@ export function MessageTerminal({
 		);
 	}
 
-	const title = liveTitle ?? 'Terminal';
+	const title = liveTitle || 'Terminal';
 	const emoji = entry?.emoji ?? panel.emoji;
 	let statusEntry = entry;
 	// A terminal the window is not presenting has no Dockview inventory. Use
@@ -224,8 +242,8 @@ export function MessageTerminal({
 			],
 		})[0];
 	}
-	const state = approvals ? 'blocked' : indicatorState(statusEntry);
-	const unknown = !approvals && statusEntry?.unknown === true;
+	const state = hasApproval ? 'blocked' : indicatorState(statusEntry);
+	const unknown = !hasApproval && statusEntry?.unknown === true;
 	const status = unknown
 		? 'Unknown'
 		: state === 'working'
@@ -241,7 +259,7 @@ export function MessageTerminal({
 			aria-description={
 				state === undefined
 					? undefined
-					: approvals
+					: hasApproval
 						? 'Waiting for your approval'
 						: status
 			}
@@ -260,9 +278,7 @@ export function MessageTerminal({
 					<AgentStatusIndicator
 						state={state}
 						unknown={unknown}
-						needsAttention={
-							approvals !== undefined || statusEntry?.status === 'attention'
-						}
+						needsAttention={hasApproval || statusEntry?.status === 'attention'}
 					/>
 					{status}
 				</span>
