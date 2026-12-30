@@ -88,46 +88,37 @@ jobs:
           npm install --global npm@12.2.1
           node scripts/npm-ci.mjs
 
-      - name: Record immutable release source and tag baseline
+      - name: Record immutable release source
         id: release_source
         run: |
           SOURCE_COMMIT="$(git rev-parse HEAD)"
           echo "commit=$SOURCE_COMMIT" >> "$GITHUB_OUTPUT"
-          git tag --points-at "$SOURCE_COMMIT" --list 'v*' --sort=version:refname \
-            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
-            | LC_ALL=C sort -u \
-            > "$RUNNER_TEMP/terminay-release-tags-before" || true
 
-      - name: Create release tag
+      - name: Prepare stable release draft
+        id: prepare_release
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: npm run release
+        run: node scripts/create-release.mjs
 
-      - name: Resolve and verify newly created release tag
+      - name: Verify selected stable release tag
         id: release_tag
         env:
-          SOURCE_COMMIT: ${{ steps.release_source.outputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EXPECTED_COMMIT: ${{ steps.release_source.outputs.commit }}
+          TAG: ${{ steps.prepare_release.outputs.tag }}
+          NO_RELEASE: ${{ steps.prepare_release.outputs.no_release }}
         run: |
-          test -n "$SOURCE_COMMIT"
-          AFTER_TAGS="$RUNNER_TEMP/terminay-release-tags-after"
-          git tag --points-at "$SOURCE_COMMIT" --list 'v*' --sort=version:refname \
-            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
-            | LC_ALL=C sort -u \
-            > "$AFTER_TAGS" || true
-
-          NEW_TAGS="$RUNNER_TEMP/terminay-release-tags-new"
-          comm -13 "$RUNNER_TEMP/terminay-release-tags-before" "$AFTER_TAGS" > "$NEW_TAGS"
-          NEW_TAG_COUNT="$(wc -l < "$NEW_TAGS" | tr -d '[:space:]')"
-
-          if [ "$NEW_TAG_COUNT" = 0 ]; then
+          test -n "$EXPECTED_COMMIT"
+          if [ "$NO_RELEASE" = true ]; then
+            test -z "$TAG"
             echo "no_release=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-
-          test "$NEW_TAG_COUNT" = 1
-          TAG="$(cat "$NEW_TAGS")"
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          test "$(git rev-parse "$TAG^{commit}")" = "$SOURCE_COMMIT"
+          test "$NO_RELEASE" = false
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          test "$(git rev-parse "$TAG^{commit}")" = "$EXPECTED_COMMIT"
+          bash scripts/stable-release-draft.sh check
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Detect AI release-notes credential
@@ -159,6 +150,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-notes
+          overwrite: true
           path: RELEASE.md
           if-no-files-found: error
           include-hidden-files: false
@@ -329,6 +321,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: windows-probe
+          overwrite: true
           path: |
             ${{ runner.temp }}/windows-probe.json
             ${{ runner.temp }}/windows-probe-*.png
@@ -504,6 +497,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: packaged-startup-diagnostics-${{ matrix.label }}
+          overwrite: true
           path: ${{ runner.temp }}/terminay-packaged-smoke
           if-no-files-found: ignore
 
@@ -569,6 +563,7 @@ jobs:
         with:
           name: ${{ matrix.label }} binary
           path: ${{ steps.asset_selection.outputs.artifact_paths }}
+          overwrite: true
           if-no-files-found: error
           include-hidden-files: false
 
@@ -579,6 +574,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: update-metadata-${{ matrix.label }}
+          overwrite: true
           path: ${{ steps.asset_selection.outputs.metadata }}
           if-no-files-found: error
           include-hidden-files: false
@@ -588,6 +584,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.release.outputs.tag }}
+          EXPECTED_COMMIT: ${{ needs.release.outputs.source_commit }}
           ASSET_FILES: ${{ steps.asset_selection.outputs.files }}
         run: |
           for file in $ASSET_FILES; do
@@ -596,9 +593,7 @@ jobs:
             test ! -L "$file"
             test ! -L "$file.sha256"
             node scripts/release-checksum.mjs verify "$file" "$file.sha256"
-            # Deliberately omit --clobber: a release asset name is immutable
-            # once attached, and a retry must never silently replace its bytes.
-            gh release upload "$TAG" "$file" "$file.sha256" --repo "$GH_REPO"
+            bash scripts/stable-release-draft.sh upload "$file" "$file.sha256"
           done
 
   build-standalone-server:
@@ -736,6 +731,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: standalone-server-${{ matrix.target }}
+          overwrite: true
           path: |
             release/*/terminay-server-*-${{ matrix.target }}.tar.gz
             release/*/terminay-server-*-${{ matrix.target }}.tar.gz.sha256
@@ -748,6 +744,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.release.outputs.tag }}
+          EXPECTED_COMMIT: ${{ needs.release.outputs.source_commit }}
           TARGET: ${{ matrix.target }}
           TERMINAY_RELEASE_SIGNING_PUBLIC_KEY_B64: ${{ vars.TERMINAY_RELEASE_SIGNING_PUBLIC_KEY_B64 }}
         run: |
@@ -762,19 +759,15 @@ jobs:
           test -n "$TERMINAY_RELEASE_SIGNING_PUBLIC_KEY_B64"
           node scripts/release-checksum.mjs verify "$ARCHIVE" "$ARCHIVE.sha256"
           node scripts/release-signature.mjs verify "$ARCHIVE" "$ARCHIVE.sig"
-          # Deliberately omit --clobber: each published standalone asset name
-          # is immutable, including its checksum and detached signature.
-          gh release upload "$TAG" "$ARCHIVE" "$ARCHIVE.sha256" "$ARCHIVE.sig" --repo "$GH_REPO"
+          bash scripts/stable-release-draft.sh upload "$ARCHIVE" "$ARCHIVE.sha256" "$ARCHIVE.sig"
 
   publish-cli:
     name: Publish terminay CLI to npm
     runs-on: ubuntu-latest
     # A dependency install, one check, and one publish.
     timeout-minutes: 20
-    # The archives must already be attached: the published CLI resolves its own
-    # release, so `npx terminay@X.Y.Z daemon install` would otherwise find a
-    # release with nothing to install.
-    needs: [release, build-standalone-server]
+    # The CLI resolves its own version's public GitHub release for installs.
+    needs: [release, publish-release-notes]
     if: needs.release.outputs.no_release != 'true'
     permissions:
       contents: read
@@ -842,7 +835,7 @@ jobs:
         run: npm publish --workspace terminay --provenance --access public
 
   publish-release-notes:
-    name: Publish Release Notes
+    name: Verify and Publish Stable Release
     runs-on: ubuntu-latest
     # Download, checksum verification, and the final release edit are bounded.
     timeout-minutes: 20
@@ -893,7 +886,9 @@ jobs:
         run: |
           test -n "$TAG"
           VERSION="${TAG#v}"
-          ASSET_NAMES="$(gh release view "$TAG" --repo "$GH_REPO" --json assets --jq '.assets[].name' | LC_ALL=C sort)"
+          ASSET_NAMES="$(gh release view "$TAG" --repo "$GH_REPO" --json assets --jq '
+            .assets[].name | select(. != "latest-mac.yml" and . != "latest-linux.yml" and . != "latest.yml")
+          ' | LC_ALL=C sort)"
           EXPECTED_ASSET_NAMES="$(cat <<EOF
           Terminay-Linux-${VERSION}.AppImage
           Terminay-Linux-${VERSION}.AppImage.sha256
@@ -915,12 +910,11 @@ jobs:
           terminay-server-${VERSION}-linux-x64.tar.gz.sig
           EOF
           )"
-          # A release retry must not publish notes for a mixture of the exact
-          # verified assets and stale or substituted attachments. The update
-          # metadata is not attached yet: it is attached only after the notes.
+          # An interrupted attempt may already have staged stable metadata.
           test "$ASSET_NAMES" = "$EXPECTED_ASSET_NAMES"
+          printf '%s\n' "$EXPECTED_ASSET_NAMES" > "$RUNNER_TEMP/expected-release-payloads"
 
-      - name: Verify published Desktop asset checksums before notes
+      - name: Verify attached Desktop asset checksums before notes
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -968,6 +962,7 @@ jobs:
             )
           done
           test -n "$TERMINAY_RELEASE_SIGNING_PUBLIC_KEY_B64"
+          node scripts/check-embedded-release-key.mjs
           node scripts/release-signature.mjs verify \
             "$ASSET_DIR/terminay-server-${VERSION}-linux-x64.tar.gz" \
             "$ASSET_DIR/terminay-server-${VERSION}-linux-x64.tar.gz.sig"
@@ -975,7 +970,7 @@ jobs:
             "$ASSET_DIR/terminay-server-${VERSION}-linux-arm64.tar.gz" \
             "$ASSET_DIR/terminay-server-${VERSION}-linux-arm64.tar.gz.sig"
 
-      - name: Verify update metadata against published assets before notes
+      - name: Verify update metadata against attached assets before notes
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -989,7 +984,7 @@ jobs:
           test "$(find "$METADATA_DIR" -mindepth 1 -print | LC_ALL=C sort | tr '\n' ' ')" = "$METADATA_DIR/latest-linux.yml $METADATA_DIR/latest-mac.yml $METADATA_DIR/latest.yml "
           gh release view "$TAG" --repo "$GH_REPO" --json assets --jq '.assets[].name' > "$RUNNER_TEMP/release-asset-names"
           # Every file a client would download must be an asset of this
-          # release, and its bytes as published must match the metadata digest.
+          # release, and its attached bytes must match the metadata digest.
           node scripts/verify-update-metadata.mjs \
             --metadata "$METADATA_DIR/latest-mac.yml" \
             --assets-dir "$ASSET_DIR" \
@@ -1031,16 +1026,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.release.outputs.tag }}
-        run: gh release edit "$TAG" --repo "$GH_REPO" --notes-file RELEASE.md
+          EXPECTED_COMMIT: ${{ needs.release.outputs.source_commit }}
+        run: bash scripts/stable-release-draft.sh notes RELEASE.md
 
-      # Installed clients find an update only through these files, so they are
-      # attached last: no client can see a release whose body still reads
-      # "Release in progress." or whose payloads are not all attached.
+      # Attach update metadata after the final notes and payloads. It remains
+      # private until the draft passes the read-back check and is published.
       - name: Attach update metadata after the release notes
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.release.outputs.tag }}
+          EXPECTED_COMMIT: ${{ needs.release.outputs.source_commit }}
           METADATA_DIR: ${{ runner.temp }}/update-metadata
         run: |
           test -n "$TAG"
@@ -1048,10 +1044,9 @@ jobs:
             test -f "$METADATA_DIR/$metadata"
             test ! -L "$METADATA_DIR/$metadata"
           done
-          # Deliberately omit --clobber, as for every other release asset.
-          gh release upload "$TAG" "$METADATA_DIR/latest-mac.yml" "$METADATA_DIR/latest-linux.yml" "$METADATA_DIR/latest.yml" --repo "$GH_REPO"
+          bash scripts/stable-release-draft.sh upload "$METADATA_DIR/latest-mac.yml" "$METADATA_DIR/latest-linux.yml" "$METADATA_DIR/latest.yml"
 
-      - name: Verify the published update metadata
+      - name: Verify the attached update metadata
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -1059,12 +1054,24 @@ jobs:
           METADATA_DIR: ${{ runner.temp }}/update-metadata
         run: |
           test -n "$TAG"
-          PUBLISHED="$RUNNER_TEMP/published-update-metadata"
-          mkdir -p "$PUBLISHED"
+          EXPECTED_PAYLOADS="$(cat "$RUNNER_TEMP/expected-release-payloads")"
+          EXPECTED="$(printf '%s\n' "$EXPECTED_PAYLOADS" latest-mac.yml latest-linux.yml latest.yml | LC_ALL=C sort)"
+          ATTACHED="$(gh release view "$TAG" --repo "$GH_REPO" --json assets --jq '.assets[].name' | LC_ALL=C sort)"
+          test "$ATTACHED" = "$EXPECTED"
+          ATTACHED_METADATA="$RUNNER_TEMP/attached-update-metadata"
+          mkdir -p "$ATTACHED_METADATA"
           for metadata in latest-mac.yml latest-linux.yml latest.yml; do
-            gh release download "$TAG" --repo "$GH_REPO" --dir "$PUBLISHED" --pattern "$metadata"
-            cmp "$PUBLISHED/$metadata" "$METADATA_DIR/$metadata"
+            gh release download "$TAG" --repo "$GH_REPO" --dir "$ATTACHED_METADATA" --pattern "$metadata"
+            cmp "$ATTACHED_METADATA/$metadata" "$METADATA_DIR/$metadata"
           done
+
+      - name: Publish verified stable release as latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release.outputs.tag }}
+          EXPECTED_COMMIT: ${{ needs.release.outputs.source_commit }}
+        run: bash scripts/stable-release-draft.sh publish
 
   publish-server-image:
     name: Publish Server Image
