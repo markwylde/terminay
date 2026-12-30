@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { DEFAULT_PROTOCOL_LIMITS, encodeFrame } from '@terminay/protocol';
 import {
 	TerminayTerminalClient,
 	TerminayTerminalPanelClient,
@@ -562,6 +563,31 @@ test('TerminayTerminalClient ignores mismatched initial replay without disconnec
 	);
 	await attachment.write('x');
 	assert.equal(transport.calls.at(-1)[0], 'terminal.input');
+	await attachment.detach();
+});
+
+test('panel attachments send bounded paste metadata with the original input bytes', async () => {
+	const transport = fakeTransport();
+	const panel = new TerminayTerminalPanelClient(new TerminayTerminalClient(transport));
+	const attachment = await panel.attach({ ...identity, clientId: 'client-a' });
+	const data = `\x1b[200~${'p'.repeat(16 * 1024 - 6)}`;
+	const bracketedPaste = { id: 'p'.repeat(36), phase: 'start' };
+	await attachment.write(data, { bracketedPaste });
+	const [operation, payload] = transport.calls.at(-1);
+	assert.equal(operation, 'terminal.input');
+	assert.deepEqual(payload.bracketedPaste, bracketedPaste);
+	assert.equal(Buffer.from(payload.dataBase64, 'base64').toString(), data);
+	assert.doesNotThrow(() =>
+		encodeFrame({
+			type: 'command',
+			commandId: 'command-paste',
+			correlationId: 'paste-correlation',
+			operation,
+			payload,
+		}, new Uint8Array(), DEFAULT_PROTOCOL_LIMITS),
+	);
+	await attachment.write('ls\r');
+	assert.equal(transport.calls.at(-1)[1].bracketedPaste, undefined);
 	await attachment.detach();
 });
 

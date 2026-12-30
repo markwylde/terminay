@@ -1,4 +1,8 @@
-import { type JsonValue, TERMINAL_OPEN_PATH_OPERATIONS } from '@terminay/protocol';
+import {
+	type JsonValue,
+	TERMINAL_OPEN_PATH_OPERATIONS,
+	type TerminalBracketedPasteChunk,
+} from '@terminay/protocol';
 import {
 	checkpointCatchupBytes,
 	DEFAULT_MAX_TERMINAL_UNCONFIRMED_BYTES,
@@ -1472,12 +1476,15 @@ export function createTerminalOperationRegistry(
 			clientId: value.clientId,
 			attachmentId: value.attachment.attachmentId,
 		});
+		const authorization = authorize(value.identity, request, 'write');
+		const bracketedPaste = parseBracketedPaste(payload.bracketedPaste);
 		const result = await inputSources.write({
 			identity: value.identity,
 			clientId: value.clientId,
 			source,
 			data: bytes,
-			authorization: authorize(value.identity, request, 'write'),
+			authorization,
+			...(bracketedPaste === undefined ? {} : { bracketedPaste }),
 			...(payload.sequence === undefined
 				? {}
 				: { sequence: position(payload.sequence) }),
@@ -2189,6 +2196,20 @@ function authorizationFor(
 		clientId: request.context.clientId,
 		scope: scope === 'admin' ? 'admin' : scope === 'write' ? 'write' : 'read',
 	};
+}
+
+function parseBracketedPaste(value: JsonValue | undefined): TerminalBracketedPasteChunk | undefined {
+	if (value === undefined) return undefined;
+	const { id, phase } = objectPayload(value);
+	if (
+		typeof id !== 'string' ||
+		id.length > 36 ||
+		!ID_PATTERN.test(id) ||
+		(phase !== 'start' && phase !== 'continue' && phase !== 'end' && phase !== 'cancel')
+	) {
+		throw new TerminalServiceError('invalid_bytes', 'invalid bracketed paste metadata');
+	}
+	return { id, phase };
 }
 
 function objectPayload(value: JsonValue): Readonly<Record<string, JsonValue>> {

@@ -1,3 +1,9 @@
+import {
+	BRACKETED_PASTE_END,
+	BRACKETED_PASTE_INTERRUPTED,
+	BRACKETED_PASTE_START,
+	type TerminalBracketedPasteChunk,
+} from '@terminay/protocol';
 import { TerminalServiceError } from './errors.js';
 import type { TerminalService } from './service.js';
 import type { TerminalAuthorization, TerminalIdentity } from './types.js';
@@ -25,6 +31,8 @@ export interface TerminalInputSourceRequest {
 	readonly source: TerminalInputSource;
 	readonly data: Uint8Array | string;
 	readonly authorization?: TerminalAuthorization;
+	/** Framing from the authorized presentation input operation. */
+	readonly bracketedPaste?: TerminalBracketedPasteChunk;
 	/** Optional per-source monotonic sequence used by reconnecting clients. */
 	readonly sequence?: number;
 	/** Server-owned cancellation of a write that has not reached the terminal. */
@@ -98,6 +106,7 @@ interface QueuedWrite {
 	readonly clientId: string;
 	readonly source: TerminalInputSource;
 	readonly bytes: Uint8Array;
+	readonly bracketedPaste: TerminalBracketedPasteChunk | undefined;
 	readonly sequence: number | undefined;
 	readonly resolve: (result: TerminalInputSourceResult) => void;
 	readonly reject: (error: unknown) => void;
@@ -138,6 +147,8 @@ const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
 const DEFAULT_MAX_QUEUED_INPUT_BYTES = 256 * 1024;
 const DEFAULT_RESIZE_LEASE_MS = 10_000;
 const DEFAULT_MAX_RESIZE_LEASE_MS = 60_000;
+const pasteStartBytes = new TextEncoder().encode(BRACKETED_PASTE_START);
+const pasteEndBytes = new TextEncoder().encode(BRACKETED_PASTE_END);
 
 /**
  * Server-owned boundary for every terminal writer and viewport participant.
@@ -154,6 +165,7 @@ export class TerminalInputSourceAdapter {
 		| ((event: TerminalAcceptedInput) => void | Promise<void>)
 		| undefined;
 	private readonly queues = new Map<string, InputQueue>();
+	private readonly openPastes = new Map<string, { clientId: string; id: string }>();
 	private readonly lastSequences = new Map<string, number>();
 	private readonly resizeOwners = new Map<string, MutableResizeOwnership>();
 
@@ -197,6 +209,8 @@ export class TerminalInputSourceAdapter {
 			normalized.clientId,
 		);
 		const bytes = toBytes(normalized.data);
+		if (normalized.bracketedPaste !== undefined)
+			validateBracketedPasteBytes(bytes, normalized.bracketedPaste.phase);
 		const key = sessionKey(normalized.identity);
 		const queue = this.queues.get(key) ?? this.createQueue(key);
 		if (queue.pendingBytes + bytes.byteLength > this.maxQueuedInputBytes) {
@@ -234,6 +248,7 @@ export class TerminalInputSourceAdapter {
 				clientId: normalized.clientId,
 				source: normalized.source,
 				bytes,
+				bracketedPaste: normalized.bracketedPaste,
 				sequence: normalized.sequence,
 				resolve,
 				reject,
@@ -352,6 +367,7 @@ export class TerminalInputSourceAdapter {
 	releaseSession(identity: TerminalIdentity): void {
 		const key = sessionKey(identity);
 		this.resizeOwners.delete(key);
+		this.openPastes.delete(key);
 		const prefix = `${key}\u0000`;
 		for (const sequenceKey of [...this.lastSequences.keys()])
 			if (sequenceKey.startsWith(prefix))
@@ -391,13 +407,9 @@ export class TerminalInputSourceAdapter {
 				if (item === undefined) break;
 				item.detachAbortListener?.();
 				try {
-					await this.service.input(
-						item.identity,
-						item.bytes,
-						item.authorization,
-					);
+					const bytes = await this.deliverInput(queue.key, item);
 					try {
-						await this.onInputAccepted?.({
+						if (bytes > 0) await this.onInputAccepted?.({
 							identity: item.identity,
 							clientId: item.clientId,
 							source: item.source,
@@ -412,7 +424,7 @@ export class TerminalInputSourceAdapter {
 							...item.identity,
 							clientId: item.clientId,
 							source: item.source,
-							bytes: item.bytes.byteLength,
+							bytes,
 							...(item.sequence === undefined
 								? {}
 								: { sequence: item.sequence }),
@@ -430,6 +442,33 @@ export class TerminalInputSourceAdapter {
 			if (queue.items.length === 0 && queue.pendingBytes === 0)
 				this.queues.delete(queue.key);
 		}
+	}
+
+	private async deliverInput(key: string, item: QueuedWrite): Promise<number> {
+		const paste = item.bracketedPaste;
+		const open = this.openPastes.get(key);
+		const matches = open !== undefined && open.clientId === item.clientId && open.id === paste?.id;
+		if (paste?.phase === 'cancel' && !matches) return 0;
+		if (paste !== undefined && (paste.phase === 'start' ? matches : !matches)) {
+			throw new TerminalServiceError(BRACKETED_PASTE_INTERRUPTED, 'the bracketed paste was interrupted');
+		}
+
+		if (open !== undefined && !matches) {
+			// Keep the open state if the PTY refuses the close. The next input
+			// must still close it before forwarding new bytes.
+			await this.service.input(item.identity, pasteEndBytes, item.authorization);
+			this.openPastes.delete(key);
+		}
+		await this.service.input(item.identity, item.bytes, item.authorization);
+		if (paste?.phase === 'start') {
+			// An asynchronous PTY write can settle after the identity was retired.
+			const current = this.service.getSession(item.identity);
+			if (current?.status === 'running' && current.projectId === item.identity.projectId)
+				this.openPastes.set(key, { clientId: item.clientId, id: paste.id });
+		} else if (paste?.phase === 'end' || paste?.phase === 'cancel') {
+			this.openPastes.delete(key);
+		}
+		return item.bytes.byteLength;
 	}
 
 	private assertWritable(
@@ -488,6 +527,25 @@ export class TerminalInputSourceAdapter {
 					{ reason: 'write' },
 				);
 		}
+	}
+}
+
+function validateBracketedPasteBytes(
+	bytes: Uint8Array,
+	phase: TerminalBracketedPasteChunk['phase'],
+): void {
+	const prefixLength = phase === 'start' ? pasteStartBytes.length : 0;
+	const suffixLength = phase === 'end' || phase === 'cancel' ? pasteEndBytes.length : 0;
+	const bodyEnd = bytes.length - suffixLength;
+	const escapeOffset = bytes.indexOf(0x1b, prefixLength);
+	if (
+		bodyEnd < prefixLength ||
+		(phase === 'start' && !pasteStartBytes.every((byte, index) => bytes[index] === byte)) ||
+		(suffixLength > 0 && !pasteEndBytes.every((byte, index) => bytes[bodyEnd + index] === byte)) ||
+		(phase === 'cancel' && bodyEnd !== 0) ||
+		(escapeOffset !== -1 && escapeOffset < bodyEnd)
+	) {
+		throw new TerminalServiceError('invalid_bytes', 'invalid bracketed paste delimiters');
 	}
 }
 

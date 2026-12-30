@@ -1,5 +1,6 @@
 import {
 	type JsonValue,
+	type TerminalBracketedPasteChunk,
 	type TerminalPathQuoting,
 	terminalPathQuotingOrPosix,
 } from '@terminay/protocol';
@@ -388,6 +389,10 @@ export interface TerminalClientTransport {
 	) => Promise<ClientSubscription<T>>;
 }
 
+export interface TerminalInputWriteOptions extends CommandOptions {
+	readonly bracketedPaste?: TerminalBracketedPasteChunk;
+}
+
 export interface TerminalClientAttachment {
 	readonly attachmentId: string;
 	readonly identity: TerminalClientIdentity;
@@ -407,7 +412,7 @@ export interface TerminalClientAttachment {
 	/** Send input through the exact attachment/session authorization boundary. */
 	readonly write: (
 		data: Uint8Array | string,
-		options?: CommandOptions,
+		options?: TerminalInputWriteOptions,
 	) => Promise<void>;
 	/** Resize only the session represented by this attachment. */
 	readonly resize: (
@@ -1492,10 +1497,11 @@ export class TerminayTerminalClient {
 	async write(
 		mutable: MutableAttachment,
 		data: Uint8Array | string,
-		options: CommandOptions = {},
+		options: TerminalInputWriteOptions = {},
 	): Promise<void> {
 		if (mutable.closed) throw new Error('terminal attachment is closed');
 		const bytes = encodeInput(data);
+		const { bracketedPaste, ...commandOptions } = options;
 		await this.invokeVoid(
 			'terminal.input',
 			{
@@ -1503,8 +1509,11 @@ export class TerminayTerminalClient {
 				clientId: mutable.clientId,
 				identity: identityPayload(mutable.identity),
 				dataBase64: encodeBase64(bytes),
+				...(bracketedPaste === undefined
+					? {}
+					: { bracketedPaste: { id: bracketedPaste.id, phase: bracketedPaste.phase } }),
 			},
-			options,
+			commandOptions,
 		);
 	}
 
@@ -1740,7 +1749,7 @@ class AttachmentView implements TerminalClientAttachment {
 	}
 	write(
 		data: Uint8Array | string,
-		options: CommandOptions = {},
+		options: TerminalInputWriteOptions = {},
 	): Promise<void> {
 		return this.owner.write(this.mutable, data, options);
 	}

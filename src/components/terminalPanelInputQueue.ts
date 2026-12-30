@@ -1,4 +1,10 @@
 import type { TerminalPanelAttachment } from '@terminay/client-core'
+import {
+	BRACKETED_PASTE_END,
+	BRACKETED_PASTE_INTERRUPTED,
+	BRACKETED_PASTE_START,
+	type TerminalBracketedPasteChunk,
+} from '@terminay/protocol'
 
 export const MAX_PANEL_INPUT_QUEUE_BYTES = 64 * 1024
 /**
@@ -11,8 +17,6 @@ export const MAX_PANEL_PASTE_CHUNK_BYTES = 16 * 1024
 export const MAX_PANEL_PENDING_PASTE_BYTES = 16 * 1024 * 1024
 
 const chunkEncoder = new TextEncoder()
-const BRACKETED_PASTE_START = '\x1b[200~'
-const BRACKETED_PASTE_END = '\x1b[201~'
 
 /** Whether text needs more than one attachment write, by its UTF-8 size. */
 export function isLargerThanOnePasteChunk(data: string): boolean {
@@ -31,6 +35,7 @@ export interface TerminalInputNotice {
 interface QueuedServerTerminalInput {
 	readonly data: string | Uint8Array
 	readonly byteLength: number
+	readonly bracketedPaste?: TerminalBracketedPasteChunk
 }
 
 interface QueuedServerTerminalPaste {
@@ -42,6 +47,7 @@ interface QueuedServerTerminalPaste {
 	readonly kind: 'input' | 'paste'
 	readonly data: string
 	readonly totalBytes: number
+	readonly bracketedPasteId: string | undefined
 	readonly onProgress: (progress: TerminalPasteProgress) => void
 	offset: number
 	sentBytes: number
@@ -196,6 +202,7 @@ export class ServerTerminalInputQueue {
 		this.items.push({
 			kind,
 			data,
+			bracketedPasteId: bracketedPasteId(data),
 			offset: 0,
 			onProgress,
 			sentBytes: 0,
@@ -328,7 +335,13 @@ export class ServerTerminalInputQueue {
 		const started = item.sentBytes > 0 || this.activeItem === item
 		if (started && item.data.startsWith(BRACKETED_PASTE_START)) {
 			const byteLength = BRACKETED_PASTE_END.length
-			this.items.splice(index, 0, { data: BRACKETED_PASTE_END, byteLength })
+			this.items.splice(index, 0, {
+				data: BRACKETED_PASTE_END,
+				byteLength,
+				...(item.bracketedPasteId === undefined
+					? {}
+					: { bracketedPaste: { id: item.bracketedPasteId, phase: 'cancel' } }),
+			})
 			this.queuedBytes += byteLength
 			void this.pump()
 		}
@@ -361,7 +374,7 @@ export class ServerTerminalInputQueue {
 				}
 				const chunk = isQueuedPaste(item)
 					? takePasteChunk(item)
-					: { data: item.data, byteLength: item.byteLength, nextOffset: null }
+					: { data: item.data, byteLength: item.byteLength, nextOffset: null, bracketedPaste: item.bracketedPaste }
 
 				// The lifecycle check immediately before the write prevents a
 				// resolved attach promise from using an attachment after cleanup.
@@ -372,10 +385,21 @@ export class ServerTerminalInputQueue {
 				let delivered = false
 				this.activeItem = item
 				try {
-					await attachment.write(chunk.data)
+					if (chunk.bracketedPaste === undefined) {
+						await attachment.write(chunk.data)
+					} else {
+						await attachment.write(chunk.data, { bracketedPaste: chunk.bracketedPaste })
+					}
 					delivered = true
 				} catch (error) {
 					if (this.closed) return
+					if (writeErrorDetails(error)?.reason === BRACKETED_PASTE_INTERRUPTED) {
+						this.overflowPaused = true
+						this.discardPending()
+						this.notice = { kind: 'unknown_outcome', message: 'Some input was not sent because the paste was interrupted. Check the command before continuing.' }
+						this.publishNotice()
+						continue
+					}
 					if (this.attachment === attachment && this.attachmentGeneration === generation) {
 						if (isTerminalPresentationOwnershipError(error)) {
 							// The server definitively rejected this write before PTY delivery
@@ -494,9 +518,22 @@ function isQueuedPaste(
 	return 'totalBytes' in item
 }
 
-function takePasteChunk(item: QueuedServerTerminalPaste): {
-	readonly byteLength: number
-	readonly data: string
+function bracketedPasteId(data: string): string | undefined {
+	// xterm escapes literal ESC before adding the delimiters. Other input
+	// sources can send raw controls, so only recognize an unambiguous frame.
+	if (
+		!data.startsWith(BRACKETED_PASTE_START) ||
+		!data.endsWith(BRACKETED_PASTE_END) ||
+		data.indexOf('\x1b', BRACKETED_PASTE_START.length) !== data.length - BRACKETED_PASTE_END.length
+	) return undefined
+
+	// getRandomValues works for LAN browser clients that are not in a secure context.
+	return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+		byte.toString(16).padStart(2, '0'),
+	).join('')
+}
+
+function takePasteChunk(item: QueuedServerTerminalPaste): QueuedServerTerminalInput & {
 	readonly nextOffset: number
 } {
 	let byteLength = 0
@@ -510,10 +547,24 @@ function takePasteChunk(item: QueuedServerTerminalPaste): {
 		nextOffset += codePoint > 0xffff ? 2 : 1
 	}
 
+	let bracketedPaste: TerminalBracketedPasteChunk | undefined
+	if (item.bracketedPasteId !== undefined) {
+		const closingOffset = item.data.length - BRACKETED_PASTE_END.length
+		if (nextOffset > closingOffset && nextOffset < item.data.length) {
+			byteLength -= nextOffset - closingOffset
+			nextOffset = closingOffset
+		}
+		let phase: TerminalBracketedPasteChunk['phase'] = 'continue'
+		if (item.offset === 0) phase = 'start'
+		else if (nextOffset === item.data.length) phase = 'end'
+		bracketedPaste = { id: item.bracketedPasteId, phase }
+	}
+
 	return {
 		byteLength,
 		data: item.data.slice(item.offset, nextOffset),
 		nextOffset,
+		...(bracketedPaste === undefined ? {} : { bracketedPaste }),
 	}
 }
 
@@ -534,9 +585,14 @@ function isOutcomeUnknownWriteError(error: unknown): boolean {
 	return code === 'unknown_command_outcome' || code === 'invalid_response'
 }
 
+function writeErrorDetails(error: unknown): { reason?: unknown } | undefined {
+	if (typeof error !== 'object' || error === null) return undefined
+	const { details } = error as { details?: unknown }
+	return typeof details === 'object' && details !== null ? details : undefined
+}
+
 export function isTerminalPresentationOwnershipError(error: unknown): boolean {
-	if (typeof error !== 'object' || error === null) return false
-	const candidate = error as { code?: unknown; details?: unknown }
-	if (candidate.code !== 'forbidden' || typeof candidate.details !== 'object' || candidate.details === null) return false
-	return (candidate.details as { reason?: unknown }).reason === 'presentation_owner'
+	return typeof error === 'object' && error !== null &&
+		(error as { code?: unknown }).code === 'forbidden' &&
+		writeErrorDetails(error)?.reason === 'presentation_owner'
 }

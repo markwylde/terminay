@@ -3,6 +3,7 @@ export type TerminalServiceErrorCode =
 	| 'invalid_dimensions'
 	| 'invalid_position'
 	| 'invalid_bytes'
+	| 'bracketed_paste_interrupted'
 	| 'session_not_found'
 	| 'session_exists'
 	| 'session_exited'
