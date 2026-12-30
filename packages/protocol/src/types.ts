@@ -29,6 +29,8 @@ export interface QueryEnvelope { type: "query"; queryId: ProtocolId; operation: 
  * that do not fit the header in the frame body (ADR-0179). */
 export const QUERY_RESULT_BODY_CAPABILITY = "query.result-body";
 export const COMMAND_RESULT_BODY_CAPABILITY = "command.result-body";
+/** Servers with this capability accept JSON replace and upsert payloads in the frame body. */
+export const MACRO_BODY_WRITES_CAPABILITY = "macros.body-writes";
 /** `resultInBody` marks a successful JSON result carried as UTF-8 JSON in the
  * frame body; it is only sent to clients that listed `query.result-body`. */
 export interface QueryResultEnvelope { type: "query_result"; queryId: ProtocolId; ok: boolean; result?: JsonValue; error?: ProtocolError; bodyLength?: number; resultInBody?: true; }

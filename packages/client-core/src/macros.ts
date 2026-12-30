@@ -1,4 +1,4 @@
-import { assertJsonValue, encodeCanonicalJson, FEATURE_CAPABILITIES, type JsonValue, type ProtocolId } from "@terminay/protocol";
+import { assertJsonValue, encodeCanonicalJson, MACRO_BODY_WRITES_CAPABILITY, type JsonValue, type ProtocolId } from "@terminay/protocol";
 import type { CommandOptions, QueryOptions } from "./types.js";
 import { ClientOperationError, type BinaryCommandTransport, type QueryCommandTransport } from "./queryCommand.js";
 
@@ -219,7 +219,7 @@ export class MacroClient {
   private async apply(operation: string, payload: JsonValue, options: CommandOptions): Promise<MacroState> {
     if (
       (operation === MACRO_OPERATIONS.replace || operation === MACRO_OPERATIONS.upsert) &&
-      this.transport.supportsCapability?.(FEATURE_CAPABILITIES.macroBodyWrites) === true &&
+      this.transport.supportsCapability?.(MACRO_BODY_WRITES_CAPABILITY) === true &&
       this.transport.commandWithBody !== undefined
     ) {
       const body = encodeCanonicalJson(payload);

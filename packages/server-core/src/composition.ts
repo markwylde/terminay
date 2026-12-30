@@ -9,6 +9,7 @@ import {
 	CONNECTION_METRICS_CAPABILITY,
 	FEATURE_CAPABILITIES,
 	LANGUAGE_CAPABILITY,
+	MACRO_BODY_WRITES_CAPABILITY,
 	type JsonValue,
 	protocolError,
 } from '@terminay/protocol';
@@ -3349,7 +3350,7 @@ function uniqueCapabilities(
 					]),
 			...(options.macros === undefined
 				? []
-				: [FEATURE_CAPABILITIES.macros, FEATURE_CAPABILITIES.macroBodyWrites]),
+				: [FEATURE_CAPABILITIES.macros, MACRO_BODY_WRITES_CAPABILITY]),
 			...(options.workflows === undefined
 				? []
 				: [FEATURE_CAPABILITIES.workflows]),
