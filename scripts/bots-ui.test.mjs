@@ -2062,6 +2062,120 @@ test('Environment › Overview settings: default proxy, limits and idle stop sav
 	}
 });
 
+// @covers terminay-bots: A bot's limits save on their own
+test('Environment › Overview preserves the saved bot memory limit', async () => {
+	const page = await environment('overview', {
+		savedMemoryBytes: 256 * 1024 ** 2,
+	});
+	try {
+		const settings = page.locator('[data-terminay-bot-env-settings]');
+		await settings.waitFor();
+		// Leave the loaded settings alone past the one-second autosave delay.
+		await page.waitForTimeout(1_200);
+		assert.deepEqual(
+			(await calls(page, 'setSettings')).map((call) => call.args[0]),
+			[],
+		);
+		const memory = settings.getByRole('textbox', { name: 'Memory, in GiB' });
+		assert.equal(await memory.inputValue(), '0.25');
+		if (SHOTS) {
+			await page.addStyleTag({
+				content: 'html, body, #root { background: var(--tds-bg); }',
+			});
+			for (const [colorScheme, width] of [
+				['dark', 960],
+				['light', 390],
+			]) {
+				await page.setViewportSize({ width, height: 900 });
+				await page.emulateMedia({ colorScheme });
+				await memory.scrollIntoViewIfNeeded();
+				await shot(page, `environment-memory-${colorScheme}`);
+			}
+		}
+	} finally {
+		await page.close();
+	}
+});
+
+test('Environment › Overview round-trips memory at both supported bounds', async () => {
+	for (const savedMemoryBytes of [16 * 1024 ** 2, Number.MAX_SAFE_INTEGER]) {
+		const page = await environment('overview', { savedMemoryBytes });
+		try {
+			const settings = page.locator('[data-terminay-bot-env-settings]');
+			const memory = settings.getByRole('textbox', { name: 'Memory, in GiB' });
+			assert.equal(
+				Math.round(Number(await memory.inputValue()) * 1024 ** 3),
+				savedMemoryBytes,
+			);
+			assert.equal(
+				await settings
+					.locator('[data-terminay-bot-env-limits-state]')
+					.getAttribute('data-terminay-bot-env-limits-state'),
+				'saved',
+			);
+			await page.waitForTimeout(1_200);
+			assert.deepEqual(await calls(page, 'setSettings'), []);
+		} finally {
+			await page.close();
+		}
+	}
+});
+
+test('Environment › Overview keeps the exact memory byte count when CPUs change', async () => {
+	const savedMemoryBytes = 256 * 1024 ** 2 + 1;
+	const page = await environment('overview', { savedMemoryBytes });
+	try {
+		const settings = page.locator('[data-terminay-bot-env-settings]');
+		const cpus = settings.getByRole('textbox', { name: 'CPUs' });
+		await cpus.fill('4');
+		await cpus.press('Tab');
+		await page.waitForFunction(() =>
+			window.__calls.some((call) => call.op === 'setSettings'),
+		);
+		assert.deepEqual((await calls(page, 'setSettings'))[0].args[0].limits, {
+			cpus: 4,
+			memoryBytes: savedMemoryBytes,
+			pids: 512,
+		});
+	} finally {
+		await page.close();
+	}
+});
+
+test('Environment › Overview saves intentional memory edits once each', async () => {
+	const page = await environment('overview', {
+		savedMemoryBytes: 256 * 1024 ** 2,
+	});
+	try {
+		const memory = page.getByRole('textbox', { name: 'Memory, in GiB' });
+		const edits = [
+			['1.25', 1_342_177_280],
+			['0.3', 322_122_547],
+		];
+		for (const [index, [input, memoryBytes]] of edits.entries()) {
+			await memory.fill(input);
+			await memory.press('Tab');
+			await page
+				.locator(`[data-terminay-bot-env-settings="${index + 2}"]`)
+				.waitFor();
+			assert.equal(
+				(await calls(page, 'setSettings'))[index].args[0].limits.memoryBytes,
+				memoryBytes,
+			);
+		}
+		await page.waitForTimeout(1_200);
+		assert.equal((await calls(page, 'setSettings')).length, edits.length);
+		await page.locator('[data-terminay-bot-env-tab="files"]').click();
+		await memory.waitFor({ state: 'detached' });
+		await backToEnvironment(page);
+		assert.equal(await memory.inputValue(), '0.3');
+		await page.waitForTimeout(1_200);
+		assert.equal((await calls(page, 'setSettings')).length, edits.length);
+	} finally {
+		await page.close();
+	}
+});
+
 test('Environment › Overview: a stale save is read again, not overwritten', async () => {
 	const page = await environment('overview', { settingsRefusal: 'conflict' });
 	try {

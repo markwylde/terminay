@@ -85,6 +85,7 @@ type Scenario = {
 	containers?: BotSiblingContainer[];
 	socketShared?: boolean;
 	limitsChangePending?: boolean;
+	savedMemoryBytes?: number;
 	/**
 	 * The fake sessions read applies the outcome and trigger filters too, as
 	 * the server does; by default it applies only the origin filter.
@@ -1154,11 +1155,17 @@ const client = {
 	dismissMissedTriggers: record('dismissMissedTriggers'),
 };
 
+const initialLimits = {
+	cpus: 2,
+	memoryBytes: scenario.savedMemoryBytes ?? 4 * 1024 ** 3,
+	pids: 512,
+};
+
 let settingsNow = {
 	botId: '',
 
 	idleStopMs: (30 * 60_000) as number | null,
-	limits: { cpus: 2, memoryBytes: 4 * 1024 ** 3, pids: 512 },
+	limits: initialLimits,
 	limitsEnforced: true,
 
 	revision: 1,
@@ -1182,7 +1189,7 @@ const environment = {
 			fingerprint: 'abc',
 			current: false,
 			homeVolume: `terminay-bot-${botId}-home`,
-			limits: { cpus: 2, memoryBytes: 4 * 1024 ** 3, pids: 512 },
+			limits: initialLimits,
 			limitsEnforced: true,
 
 			engineSocket: 'proxy',
