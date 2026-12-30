@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import {
+	chmod,
 	mkdir,
 	mkdtemp,
 	readdir,
 	readFile,
 	readlink,
+	rename,
 	rm,
 	stat,
+	symlink,
 	writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -14,6 +17,7 @@ import { dirname, join, resolve } from 'node:path';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { invokingUser } from '../dist/account.js';
+import { parseCommandLine } from '../dist/args.js';
 import { runInstall } from '../dist/commands/install.js';
 import { runStart, runStatus, runStop } from '../dist/commands/lifecycle.js';
 import { runResetIdentity, runUninstall } from '../dist/commands/uninstall.js';
@@ -2884,6 +2888,322 @@ test('an upgrade with nothing to do records that it changed nothing, and one tha
 	});
 });
 
+// @covers daemon-cli: Advertised ICE address flag
+test('an already-current upgrade clears the advertised address without switching releases', async () => {
+	await withMachine(
+		{ releases: PUBLIC_HOST_RELEASES },
+		async ({ health, fake, layout, installDependencies, write, lines }) => {
+			await runInstall(
+				'v4.1.1',
+				{ ...OPTIONS, scope: 'user', publicHost: '192.168.1.20' },
+				installDependencies,
+			);
+			await pointHealthAtFixture(layout, health.port);
+			const before = await readInstallRecord(layout);
+			const active = await activeVersion(layout);
+			const calls = fake.invocations().length;
+			lines.length = 0;
+			const { ref, options } = parseCommandLine([
+				'daemon',
+				'upgrade',
+				'--advertise-address',
+				'',
+			]);
+			const result = await runUpgrade(
+				ref,
+				options,
+				upgradeContext(layout, fake, write, before),
+				upgradeDependenciesFor(installDependencies),
+			);
+
+			assert.equal(result.upToDate, true);
+			const cleared = {
+				publicHost: '192.168.1.20',
+				directOrigin: 'https://192.168.1.20:8443',
+				advertiseAddress: undefined,
+			};
+			assert.deepEqual(await reachability(layout), {
+				environment: cleared,
+				record: cleared,
+			});
+			assert.equal(await activeVersion(layout), active);
+			const after = await readInstallRecord(layout);
+			assert.equal(Object.hasOwn(after, 'advertiseAddress'), false);
+			assert.equal(after.installedAt, before.installedAt);
+			assert.equal(
+				fake
+					.invocations()
+					.slice(calls)
+					.filter((call) => call === RESTART).length,
+				1,
+			);
+			assert.match(lines.join('\n'), /advertised ICE address.*cleared/iu);
+			assert.doesNotMatch(lines.join('\n'), /Nothing to do/u);
+		},
+	);
+});
+
+// @covers daemon-cli: Advertised ICE address flag
+test('an already-current upgrade applies the public host after staging the same rolling build', async () => {
+	await withMachine(
+		{
+			releases: [
+				{
+					tag: 'main-latest',
+					version: '0.0.0',
+					assetVersion: 'main',
+					channel: 'main',
+					revision: 'd'.repeat(40),
+					latest: true,
+					publishedAt: '2026-10-02T00:00:00Z',
+				},
+			],
+		},
+		async ({ health, fake, layout, installDependencies, write, lines }) => {
+			await runInstall(
+				'main',
+				{ ...OPTIONS, scope: 'user', publicHost: '192.168.1.20' },
+				installDependencies,
+			);
+			await pointHealthAtFixture(layout, health.port);
+			const active = await activeVersion(layout);
+			const before = {
+				...(await readInstallRecord(layout)),
+				publishedAt: '2026-09-08T13:32:38Z',
+			};
+			await writeFile(layout.recordPath, JSON.stringify(before));
+			const calls = fake.invocations().length;
+			lines.length = 0;
+			const { ref, options } = parseCommandLine([
+				'daemon',
+				'upgrade',
+				'--public-host',
+				'10.0.0.9',
+			]);
+			const result = await runUpgrade(
+				ref,
+				options,
+				upgradeContext(layout, fake, write, before),
+				upgradeDependenciesFor(installDependencies),
+			);
+
+			assert.equal(result.upToDate, true);
+			const moved = {
+				publicHost: '10.0.0.9',
+				directOrigin: 'https://10.0.0.9:8443',
+				advertiseAddress: '10.0.0.9:51000',
+			};
+			assert.deepEqual(await reachability(layout), {
+				environment: moved,
+				record: moved,
+			});
+			assert.equal(await activeVersion(layout), active);
+			const after = await readInstallRecord(layout);
+			assert.equal(after.publishedAt, '2026-10-02T00:00:00Z');
+			assert.equal(after.installedAt, before.installedAt);
+			assert.equal(
+				fake
+					.invocations()
+					.slice(calls)
+					.filter((call) => call === RESTART).length,
+				1,
+			);
+			assert.match(lines.join('\n'), /public host {2}10\.0\.0\.9/u);
+			assert.match(lines.join('\n'), /advertised {3}10\.0\.0\.9:51000/u);
+			assert.doesNotMatch(lines.join('\n'), /Nothing to do/u);
+		},
+	);
+});
+
+// @covers daemon-cli: Advertised ICE address flag
+test('address flags override derived candidates and share the restart with unit repair', async () => {
+	await withMachine(
+		{ releases: PUBLIC_HOST_RELEASES },
+		async ({
+			home,
+			health,
+			fake,
+			layout,
+			installDependencies,
+			write,
+			lines,
+		}) => {
+			await runInstall(
+				'v4.1.1',
+				{ ...OPTIONS, scope: 'user', publicHost: '192.168.1.20' },
+				installDependencies,
+			);
+			await pointHealthAtFixture(layout, health.port);
+			const environmentPath = join(home, 'managed-server.env');
+			await rename(layout.environmentFile, environmentPath);
+			await chmod(environmentPath, 0o600);
+			await symlink(environmentPath, layout.environmentFile);
+			const upgrade = async (...flags) => {
+				const { ref, options } = parseCommandLine([
+					'daemon',
+					'upgrade',
+					...flags,
+				]);
+				const record = await readInstallRecord(layout);
+				const calls = fake.invocations().length;
+				lines.length = 0;
+				const result = await runUpgrade(
+					ref,
+					options,
+					upgradeContext(layout, fake, write, record),
+					upgradeDependenciesFor(installDependencies),
+				);
+				assert.equal(result.upToDate, true);
+				return fake.invocations().slice(calls);
+			};
+			const assertAddress = async (publicHost, advertiseAddress) => {
+				const reach = {
+					publicHost,
+					directOrigin: `https://${publicHost}:8443`,
+					advertiseAddress,
+				};
+				assert.deepEqual(await reachability(layout), {
+					environment: reach,
+					record: reach,
+				});
+			};
+
+			const noFlags = await upgrade();
+			await assertAddress('192.168.1.20', '192.168.1.20:51000');
+			assert.ok(!noFlags.includes(RESTART));
+			assert.deepEqual(lines, ['Already on 4.1.1. Nothing to do.']);
+
+			const isolated = await withoutIsolation(layout);
+			const needsRepair = await readFile(layout.unitPath, 'utf8');
+			const beforeReloadFailure = fake.invocations().length;
+			fake.install(
+				'systemctl',
+				'case " $* " in *" daemon-reload "*) exit 1;; esac',
+			);
+			await assert.rejects(
+				upgrade('--advertise-address', '[2001:db8::9]:52000'),
+				/systemctl.*daemon-reload/u,
+			);
+			assert.equal(await readFile(layout.unitPath, 'utf8'), needsRepair);
+			assert.deepEqual(fake.invocations().slice(beforeReloadFailure), [RELOAD]);
+			fake.install('systemctl');
+
+			const calls = await upgrade('--advertise-address', '[2001:db8::9]:52000');
+			await assertAddress('192.168.1.20', '[2001:db8::9]:52000');
+			assert.equal(await readlink(layout.environmentFile), environmentPath);
+			assert.equal((await stat(environmentPath)).mode & 0o777, 0o600);
+			assert.equal(await readFile(layout.unitPath, 'utf8'), isolated);
+			assert.equal(calls.filter((call) => call === RESTART).length, 1);
+			assert.ok(calls.includes(RELOAD));
+			assert.ok(calls.indexOf(RELOAD) < calls.indexOf(RESTART));
+
+			await upgrade('--public-host', 'box.example.com');
+			await assertAddress('box.example.com', '[2001:db8::9]:52000');
+			assert.ok(lines.includes('  advertised   [2001:db8::9]:52000'));
+			assert.match(lines.join('\n'), /need a routable literal address/u);
+			await upgrade(
+				'--public-host',
+				'box.example.com',
+				'--advertise-address',
+				'10.0.0.8:52000',
+			);
+			await assertAddress('box.example.com', '10.0.0.8:52000');
+			assert.doesNotMatch(lines.join('\n'), /need a routable literal address/u);
+			await upgrade(
+				'--public-host',
+				'10.0.0.9',
+				'--advertise-address',
+				'10.0.0.8:52000',
+			);
+			await assertAddress('10.0.0.9', '10.0.0.8:52000');
+			await upgrade('--public-host', '10.0.0.7', '--advertise-address', '');
+			await assertAddress('10.0.0.7', undefined);
+		},
+	);
+});
+
+test('an address update restores the environment on a record-write failure and requires an existing environment', async () => {
+	await withMachine(
+		{ releases: PUBLIC_HOST_RELEASES },
+		async ({ health, fake, layout, installDependencies, write }) => {
+			await runInstall(
+				'v4.1.1',
+				{ ...OPTIONS, scope: 'user', publicHost: '192.168.1.20' },
+				installDependencies,
+			);
+			await pointHealthAtFixture(layout, health.port);
+			const environment = await readFile(layout.environmentFile, 'utf8');
+			const record = await readInstallRecord(layout);
+			const calls = fake.invocations().length;
+			await mkdir(`${layout.recordPath}.tmp`);
+			await assert.rejects(
+				runUpgrade(
+					undefined,
+					{ ...OPTIONS, publicHost: '10.0.0.9' },
+					upgradeContext(layout, fake, write, record),
+					upgradeDependenciesFor(installDependencies),
+				),
+				{ code: 'EISDIR' },
+			);
+			assert.equal(await readFile(layout.environmentFile, 'utf8'), environment);
+			assert.deepEqual(await readInstallRecord(layout), record);
+			assert.ok(!fake.invocations().slice(calls).includes(RESTART));
+
+			await rename(layout.environmentFile, `${layout.environmentFile}.saved`);
+			await assert.rejects(
+				runUpgrade(
+					undefined,
+					{ ...OPTIONS, publicHost: '10.0.0.9' },
+					upgradeContext(layout, fake, write, record),
+					upgradeDependenciesFor(installDependencies),
+				),
+				/Restore the service environment/u,
+			);
+			await assert.rejects(stat(layout.environmentFile), { code: 'ENOENT' });
+			assert.deepEqual(await readInstallRecord(layout), record);
+			assert.ok(!fake.invocations().slice(calls).includes(RESTART));
+		},
+	);
+});
+
+test('retrying an address update restarts the service after a failed restart', async () => {
+	await withMachine(
+		{ releases: PUBLIC_HOST_RELEASES },
+		async ({ health, fake, layout, installDependencies, write }) => {
+			await runInstall(
+				'v4.1.1',
+				{ ...OPTIONS, scope: 'user', publicHost: '192.168.1.20' },
+				installDependencies,
+			);
+			await pointHealthAtFixture(layout, health.port);
+			const upgrade = async () =>
+				runUpgrade(
+					undefined,
+					{ ...OPTIONS, advertiseAddress: '10.0.0.9:52000' },
+					upgradeContext(layout, fake, write, await readInstallRecord(layout)),
+					upgradeDependenciesFor(installDependencies),
+				);
+			fake.install('systemctl', 'case " $* " in *" restart "*) exit 1;; esac');
+			await assert.rejects(upgrade(), /systemctl.*restart/u);
+			const { environment, record } = await reachability(layout);
+			assert.equal(environment.advertiseAddress, '10.0.0.9:52000');
+			assert.deepEqual(record, environment);
+			const failed = await readUpgradeOutcome(layout.resultPath);
+			assert.equal(failed.outcome, 'failed');
+			assert.match(failed.reason, /address settings were saved/u);
+
+			fake.install('systemctl');
+			const calls = fake.invocations().length;
+			assert.equal((await upgrade()).upToDate, true);
+			assert.deepEqual(fake.invocations().slice(calls), [RESTART]);
+			assert.equal(
+				(await readUpgradeOutcome(layout.resultPath)).outcome,
+				'unchanged',
+			);
+		},
+	);
+});
+
 test('a rolling install is labelled by its commit, and learns when its build was published', async () => {
 	await withMachine(
 		{
@@ -2899,7 +3219,7 @@ test('a rolling install is labelled by its commit, and learns when its build was
 				},
 			],
 		},
-		async ({ health, fake, layout, installDependencies, write }) => {
+		async ({ health, fake, layout, installDependencies, write, lines }) => {
 			await runInstall(
 				'main',
 				{ ...OPTIONS, scope: 'user', expose: 'hosted' },
@@ -2915,6 +3235,9 @@ test('a rolling install is labelled by its commit, and learns when its build was
 				JSON.stringify({ ...record, publishedAt: '2026-09-08T13:32:38Z' }),
 			);
 
+			const environment = await readFile(layout.environmentFile, 'utf8');
+			const calls = fake.invocations().length;
+			lines.length = 0;
 			const result = await runUpgrade(
 				undefined,
 				OPTIONS,
@@ -2934,6 +3257,11 @@ test('a rolling install is labelled by its commit, and learns when its build was
 			// The same build, so nothing moves — but the record now knows the
 			// build's time, and the next check need not download anything.
 			assert.equal(result.upToDate, true);
+			assert.equal(await readFile(layout.environmentFile, 'utf8'), environment);
+			assert.ok(!fake.invocations().slice(calls).includes(RESTART));
+			assert.ok(
+				lines.includes(`Already running ${record.version}. Nothing to do.`),
+			);
 			assert.equal(
 				(await readInstallRecord(layout)).publishedAt,
 				'2026-10-02T00:00:00Z',
