@@ -304,8 +304,8 @@ export function workspaceTerminalChatReference(
 		panel?.type !== 'terminal' ||
 		panel.projectId !== projectId ||
 		panel.sessionId !== sessionId ||
-		!state?.projects[projectId]?.panelIds.includes(panel.id) ||
-		record?.projectId !== projectId
+		record?.projectId !== projectId ||
+		!state?.projects[projectId]?.panelIds?.includes(panel.id)
 	)
 		return undefined;
 	return messageTerminalTag({ sessionId, createdAt: record.createdAt });
