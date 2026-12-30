@@ -778,17 +778,15 @@ async function upgradeRelease(
 		addresses,
 	);
 	// The upgraded service started with the previous environment.
-	if (addresses?.host !== undefined) {
-		await systemd.restart();
-		await waitForReady(record.healthPort, dependencies.readinessTimeoutMs);
-	}
+	if (addresses !== undefined)
+		await restartInstalledService(context, dependencies);
 	const removed = await retain(layout, [installed.name, previous]);
 	write(
 		`Upgraded to ${installed.manifest.version}. Kept ${previous} to roll back to.`,
 	);
 	if (removed.length > 0)
 		write(`Removed older versions: ${removed.join(', ')}.`);
-	if (addresses?.host !== undefined)
+	if (addresses !== undefined)
 		reportAddresses(addresses, record.advertiseAddress, write);
 
 	return Object.freeze({
