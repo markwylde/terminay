@@ -26,11 +26,44 @@ clients = {}
 buffers = {'host':b''}
 next_id = 0
 print('{"ready":true}',flush=True)
+def encode_frame(value):
+    return (json.dumps(value, ensure_ascii=False, separators=(',', ':')) + '\n').encode(
+        'utf-8', errors='backslashreplace'
+    )
+
 def send(value):
-    line=(json.dumps(value,separators=(',',':'))+'\n').encode()
-    if len(line)>MAX_LINE: raise ValueError('Relay frame exceeds limit')
+    line = encode_frame(value)
+    if len(line) > MAX_LINE:
+        return False
     sys.stdout.buffer.write(line)
     sys.stdout.buffer.flush()
+    return True
+
+def send_size_error(client, message, code, description):
+    request_id = message.get('id')
+    if type(request_id) not in (str, int):
+        return
+    error = encode_frame({
+        'jsonrpc': '2.0', 'id': request_id,
+        'error': {'code': code, 'message': description},
+    })
+    if len(error) <= MAX_LINE:
+        client.sendall(error)
+
+def forward_reply(client, message):
+    line = encode_frame(message)
+    if len(line) <= MAX_LINE:
+        client.sendall(line)
+    elif isinstance(message, dict) and 'method' not in message and ('result' in message or 'error' in message):
+        send_size_error(client, message, -32603, 'MCP response exceeds relay limit')
+
+def forward_request(client, connection, value):
+    message = value.get('message')
+    if send({'connection': connection, 'token': value.get('token'), 'message': message}):
+        return
+    if isinstance(message, dict) and isinstance(message.get('method'), str):
+        send_size_error(client, message, -32600, 'MCP request exceeds relay limit')
+
 def close_client(cid, notify=True):
     client=clients.pop(cid,None)
     buffers.pop(cid,None)
@@ -64,9 +97,10 @@ try:
                     value=json.loads(line)
                     if source=='host':
                         target=clients.get(value.get('connection'))
-                        if target:target.sendall((json.dumps(value['message'],separators=(',',':'))+'\n').encode())
+                        if target:
+                            forward_reply(target, value['message'])
                     else:
-                        send({'connection':source,'token':value.get('token'),'message':value.get('message')})
+                        forward_request(clients[source], source, value)
                 except (ValueError,TypeError,KeyError,OSError):
                     if source!='host':close_client(source)
                     break
