@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { EventEmitter, once } from "node:events";
 import test from "node:test";
 import { MacroClient, TerminayClient, TerminayClientFacade } from "@terminay/client-core";
 import { createInMemoryTransportPair } from "@terminay/protocol-conformance";
-import { protocolError } from "@terminay/protocol";
+import { DEFAULT_PROTOCOL_LIMITS, encodeCanonicalJson, protocolError } from "@terminay/protocol";
 import {
   createMacroOperationRegistry,
   createOperationDispatcher,
@@ -305,6 +306,158 @@ for (const kind of ["local", "remote"]) {
     }
   });
 }
+
+// @covers macros: Server-owned revisioned macro persistence
+// @covers macros: Macro libraries can exceed the frame header size
+test("a macro save above the frame header limit succeeds and refreshes another client", async () => {
+  const repository = new MacroRepository(createMemoryBackend());
+  const composition = createServerCoreComposition({
+    allowUnresolvedTestSessions: true,
+    serverId: target.serverId,
+    serverVersion: "test",
+    capabilities: ["macros"],
+    ptyFactory: createPtyFactory(),
+    authenticate: ({ hello }) => ({ clientId: hello.clientId, authScope: "write" }),
+    macros: { repository, environmentFor() { assert.fail("saving a macro does not run it"); } },
+  });
+  const connections = [];
+  async function connect(clientId) {
+    const pair = await createPair("local");
+    const connection = composition.core.accept(pair.server);
+    const serverTask = connection.start();
+    const client = new TerminayClient({ transport: pair.client, clientId });
+    connections.push({ pair, connection, serverTask, client });
+    await client.connect();
+    return new MacroClient(new TerminayClientFacade(client));
+  }
+
+  try {
+    const writer = await connect("writer");
+    const reader = await connect("reader");
+    const changes = new EventEmitter();
+    reader.onChanged((state) => changes.emit(`revision:${state.revision}`, state));
+    const save = (revision) => writer.upsert({
+      id: `macro-${revision}`,
+      title: `Macro ${revision}`,
+      steps: [{ id: "type", type: "type", content: "x".repeat(15_000) }],
+    }, { expectedRevision: revision - 1 });
+
+    for (let revision = 1; revision < 5; revision++) {
+      await Promise.all([
+        save(revision),
+        once(changes, `revision:${revision}`, { signal: AbortSignal.timeout(3_000) }),
+      ]);
+    }
+
+    const [saved, observed] = await Promise.allSettled([
+      save(5),
+      once(changes, "revision:5", { signal: AbortSignal.timeout(3_000) }),
+    ]);
+    const stored = await repository.load();
+    assert.ok(Buffer.byteLength(JSON.stringify(stored)) > 64 * 1024);
+    assert.equal(stored.revision, 5);
+    assert.equal(stored.macros.length, 5);
+    const loaded = await reader.get();
+    assert.equal(loaded.revision, stored.revision);
+    assert.deepEqual({
+      save: saved.status === "fulfilled" ? saved.value.revision : String(saved.reason),
+      otherClient: observed.status === "fulfilled" ? observed.value[0].revision : String(observed.reason),
+    }, { save: 5, otherClient: 5 });
+    assert.deepEqual(saved.value, loaded);
+    assert.deepEqual(observed.value[0], loaded);
+  } finally {
+    for (const { pair, connection, serverTask, client } of connections) {
+      await client.close().catch(() => undefined);
+      await connection.close().catch(() => undefined);
+      await serverTask.catch(() => undefined);
+      await pair.close().catch(() => undefined);
+    }
+    await composition.shutdown();
+  }
+});
+
+// @covers macros: Macro libraries can exceed the frame header size
+test("a large categorized replacement keeps the committed result on retry and validates the write", async (t) => {
+  const repository = new MacroRepository(createMemoryBackend());
+  const composition = createServerCoreComposition({
+    allowUnresolvedTestSessions: true,
+    serverId: target.serverId,
+    serverVersion: "test",
+    capabilities: ["macros"],
+    ptyFactory: createPtyFactory(),
+    authenticate: ({ hello }) => ({ clientId: hello.clientId, authScope: hello.clientId === "read-only" ? "read" : "write" }),
+    macros: { repository, environmentFor() { assert.fail("saving a macro does not run it"); } },
+  });
+  const pair = await createPair("local");
+  const connection = composition.core.accept(pair.server);
+  const serverTask = connection.start();
+  const client = new TerminayClient({ transport: pair.client, clientId: "large-replacement" });
+  t.after(async () => {
+    await client.close();
+    await serverTask;
+    await pair.close();
+    await composition.shutdown();
+  });
+  await client.connect();
+  const macros = new MacroClient(new TerminayClientFacade(client));
+  const initial = await macros.get();
+  const categories = ["Release", "Empty"];
+  const definitions = Array.from({ length: 6 }, (_, i) => ({
+    id: `macro-${i}`,
+    title: `Macro ${i}`,
+    category: "Release",
+    steps: [{ id: "type", type: "type", content: "é".repeat(7_500) }],
+  }));
+  assert.ok(encodeCanonicalJson({ macros: definitions, categories }).byteLength > DEFAULT_PROTOCOL_LIMITS.maxHeaderBytes);
+  const options = { commandId: "large-save", expectedRevision: initial.revision, categories };
+  const saved = await macros.replace(definitions, options);
+  assert.equal(saved.revision, 1);
+  assert.deepEqual(saved.categories, categories);
+  assert.deepEqual(saved.macros.map(({ id, category, steps }) => ({ id, category, steps })),
+    definitions.map(({ id, category, steps }) => ({ id, category, steps })));
+
+  const removed = await macros.remove(definitions[0].id, { expectedRevision: saved.revision });
+  assert.equal(removed.revision, 2);
+  assert.equal(removed.macros.length, 5);
+  assert.deepEqual(await macros.replace(definitions, options), saved);
+  await assert.rejects(
+    macros.replace(definitions, { ...options, commandId: "stale-save" }),
+    (error) => error.cause?.code === "conflict",
+  );
+
+  await assert.rejects(
+    client.commandWithBody("macros.replace", { macros: [] }, encodeCanonicalJson({ macros: [] })),
+    (error) => error.code === "validation",
+  );
+  await assert.rejects(
+    client.commandWithBody("macros.upsert", {}, new Uint8Array([0xff])),
+    (error) => error.code === "validation",
+  );
+  assert.deepEqual(await macros.get(), removed);
+
+  const readerPair = await createPair("local");
+  const readerTask = composition.core.accept(readerPair.server).start();
+  const reader = new TerminayClient({ transport: readerPair.client, clientId: "read-only" });
+  t.after(async () => {
+    await reader.close();
+    await readerTask;
+    await readerPair.close();
+  });
+  await reader.connect();
+  const readerMacros = new MacroClient(new TerminayClientFacade(reader));
+  const largeMacro = {
+    id: "large-macro",
+    steps: Array.from({ length: 5 }, (_, i) => ({ id: `step-${i}`, type: "type", content: "x".repeat(15_000) })),
+  };
+  assert.ok(encodeCanonicalJson({ macro: largeMacro }).byteLength > DEFAULT_PROTOCOL_LIMITS.maxHeaderBytes);
+  await assert.rejects(readerMacros.upsert(largeMacro), (error) => error.cause?.code === "forbidden");
+  await assert.rejects(readerMacros.replace(definitions), (error) => error.cause?.code === "forbidden");
+  assert.deepEqual(await readerMacros.get(), removed);
+
+  const upserted = await macros.upsert(largeMacro, { expectedRevision: removed.revision });
+  assert.equal(upserted.revision, 3);
+  assert.deepEqual(upserted.macros.find(({ id }) => id === largeMacro.id).steps, largeMacro.steps);
+});
 
 // @covers macros: Launching-client disconnect policy
 test("macro disconnect policy is applied by the server connection cleanup", async () => {

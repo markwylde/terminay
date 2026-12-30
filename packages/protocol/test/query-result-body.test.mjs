@@ -44,3 +44,21 @@ test("resultInBody is accepted only in its one valid shape", () => {
   assert.throws(() => validateEnvelope(noLength), /bodyLength/);
   assert.throws(() => validateEnvelope({ ...valid, result: {} }), /also carries result/);
 });
+
+// @covers server-runtime-and-protocol: Large JSON command results travel in the frame body
+test("command result bodies must be declared, successful and exclusive of inline results", () => {
+  const body = encodeCanonicalJson({ result: true });
+  const inline = { type: "command_result", commandId: "c", correlationId: "corr", ok: true, revision: 1 };
+  const declared = { ...inline, resultInBody: true, bodyLength: body.byteLength };
+  const frame = encodeFrame(declared, body);
+  assert.deepEqual(decodeFrame(frame).envelope, declared);
+  const truncated = frame.slice(0, -1);
+  new DataView(truncated.buffer).setUint32(10, body.byteLength - 1, false);
+  assert.throws(() => decodeFrame(truncated), /length mismatch/);
+  assert.throws(() => encodeFrame(inline, body), /undeclared/);
+  assert.throws(() => encodeFrame({ ...declared, resultInBody: false }, body), /invalid resultInBody/);
+  assert.throws(() => encodeFrame({ ...inline, bodyLength: body.byteLength }, body), /requires resultInBody/);
+  assert.throws(() => encodeFrame({ ...declared, bodyLength: body.byteLength + 1 }, body), /length mismatch/);
+  assert.throws(() => encodeFrame({ ...declared, result: {} }, body), /also carries result/);
+  assert.throws(() => encodeFrame({ ...declared, ok: false, error: { code: "internal", message: "failed" } }, body), /failed result has resultInBody/);
+});

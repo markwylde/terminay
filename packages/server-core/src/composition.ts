@@ -3347,7 +3347,9 @@ function uniqueCapabilities(
 						FEATURE_CAPABILITIES.botBookmarks,
 						FEATURE_CAPABILITIES.botSessionPages,
 					]),
-			...(options.macros === undefined ? [] : [FEATURE_CAPABILITIES.macros]),
+			...(options.macros === undefined
+				? []
+				: [FEATURE_CAPABILITIES.macros, FEATURE_CAPABILITIES.macroBodyWrites]),
 			...(options.workflows === undefined
 				? []
 				: [FEATURE_CAPABILITIES.workflows]),

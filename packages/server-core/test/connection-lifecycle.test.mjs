@@ -41,6 +41,7 @@ test("bounded event replay sends event_resync only to clients that advertised th
 
   const legacy = await subscribeWithCapabilities(core, [], "legacy-client");
   assert.equal(legacy.result.type, "command_result");
+  assert.equal(legacy.result.error?.code, "validation");
   assert.equal(await nextFrameOrTimeout(legacy.iterator), undefined);
   await legacy.transport.close();
   await legacy.task;
@@ -51,6 +52,34 @@ test("bounded event replay sends event_resync only to clients that advertised th
   assert.deepEqual(resync, { type: "event_resync", subscriptionId: "subscription", revision: 2, cursor: "2" });
   await capable.transport.close();
   await capable.task;
+});
+
+// @covers server-runtime-and-protocol: Oversized subscription events signal resynchronization
+test("oversized events resync the subscriber during replay and live delivery", async (t) => {
+  const journal = new OrderedEventJournal();
+  const large = "x".repeat(64 * 1024);
+  journal.append("projection", { topic: "hidden", text: large });
+  const replayed = journal.append("projection", { topic: "visible", text: large });
+  journal.append("projection", { topic: "visible", text: "after replay gap" });
+  const core = createServerCore({
+    serverId: "oversized-event-server", serverVersion: "test", capabilities: [], eventJournal: journal,
+    authenticate: ({ hello }) => ({ clientId: hello.clientId, authScope: "read" }),
+  });
+  const subscription = await subscribeFrom(core, ["events.resync"], "oversized-event-client", 0, { topic: "visible" });
+  t.after(async () => {
+    await subscription.transport.close();
+    await subscription.task;
+  });
+  assert.equal(subscription.result.ok, true);
+  const next = () => nextFrameOrTimeout(subscription.iterator, 1_000);
+  const resyncFor = ({ revision, cursor }) => ({ type: "event_resync", subscriptionId: "subscription", revision, cursor });
+  assert.deepEqual(await next(), resyncFor(replayed));
+  assert.equal((await next())?.payload.text, "after replay gap");
+
+  const live = journal.append("projection", { topic: "visible", text: large });
+  journal.append("projection", { topic: "visible", text: "after live gap" });
+  assert.deepEqual(await next(), resyncFor(live));
+  assert.equal((await next())?.payload.text, "after live gap");
 });
 
 test("a client cursor from before a server restart resyncs instead of returning no events", async () => {
@@ -274,7 +303,7 @@ async function subscribeWithCapabilities(core, capabilities, clientId) {
   return subscribeFrom(core, capabilities, clientId, 0);
 }
 
-async function subscribeFrom(core, capabilities, clientId, fromRevision) {
+async function subscribeFrom(core, capabilities, clientId, fromRevision, selector) {
   const pair = createInMemoryTransportPair();
   const connection = core.accept(pair.server);
   const task = connection.start();
@@ -285,7 +314,7 @@ async function subscribeFrom(core, capabilities, clientId, fromRevision) {
   assert.equal(hello.type, "server_hello");
   await pair.client.send(encodeFrame({
     type: "command", commandId: "subscribe-command", correlationId: "subscribe-correlation", operation: "events.subscribe",
-    payload: { subscriptionId: "subscription", event: null, fromRevision },
+    payload: { subscriptionId: "subscription", event: null, fromRevision, ...(selector === undefined ? {} : { payload: selector }) },
   }));
   const result = decodeFrame((await iterator.next()).value).envelope;
   return { iterator, task, transport: pair.client, result };

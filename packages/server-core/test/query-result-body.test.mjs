@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createInMemoryTransportPair } from "@terminay/protocol-conformance";
 import {
-  DEFAULT_PROTOCOL_LIMITS, QUERY_RESULT_BODY_CAPABILITY, decodeCanonicalJson, decodeFrame, encodeFrame,
+  COMMAND_RESULT_BODY_CAPABILITY, DEFAULT_PROTOCOL_LIMITS, QUERY_RESULT_BODY_CAPABILITY, decodeCanonicalJson, decodeFrame, encodeFrame,
 } from "@terminay/protocol";
 import { createServerCore } from "../dist/index.js";
 
@@ -17,7 +17,11 @@ async function open(t, capabilities, limits) {
     serverVersion: "test",
     capabilities: [],
     ...(limits === undefined ? {} : { limits }),
-    authenticate: ({ hello }) => ({ clientId: hello.clientId, authScope: "read" }),
+    authenticate: ({ hello }) => ({ clientId: hello.clientId, authScope: "write" }),
+    commands: {
+      "review.big": (request) => ({ result: bigResult(request.envelope.payload.count), revision: 9 }),
+      "review.small": () => ({ ok: true }),
+    },
     queries: {
       "review.big": (request) => bigResult(request.envelope.payload.count),
       "review.small": () => ({ ok: true }),
@@ -39,7 +43,12 @@ async function open(t, capabilities, limits) {
     await pair.client.send(encodeFrame({ type: "query", queryId: `q-${++counter}`, operation, payload }));
     return decodeFrame((await iterator.next()).value, { ...DEFAULT_PROTOCOL_LIMITS, ...(limits ?? {}) });
   };
-  return { connection, query };
+  const command = async (operation, payload = {}) => {
+    const id = `c-${++counter}`;
+    await pair.client.send(encodeFrame({ type: "command", commandId: id, correlationId: `corr-${id}`, operation, payload }));
+    return decodeFrame((await iterator.next()).value, { ...DEFAULT_PROTOCOL_LIMITS, ...(limits ?? {}) });
+  };
+  return { connection, query, command };
 }
 
 // @covers server-runtime-and-protocol: Large JSON query results travel in the frame body
@@ -116,3 +125,46 @@ test("a result that fits the body but not the frame fails as a resource error", 
   assert.equal(frame.envelope.error.code, "resource");
   assert.equal(connection.state, "open");
 });
+
+// @covers server-runtime-and-protocol: Large JSON command results travel in the frame body
+test("a command result body preserves the revision and leaves small command results inline", async (t) => {
+  const { command } = await open(t, [COMMAND_RESULT_BODY_CAPABILITY]);
+  const frame = await command("review.big", { count: 2500 });
+  assert.equal(frame.envelope.ok, true);
+  assert.equal(frame.envelope.commandId, "c-1");
+  assert.equal(frame.envelope.correlationId, "corr-c-1");
+  assert.equal(frame.envelope.revision, 9);
+  assert.equal(frame.envelope.resultInBody, true);
+  assert.equal(frame.envelope.bodyLength, frame.body.byteLength);
+  assert.equal("result" in frame.envelope, false);
+  assert.deepEqual(decodeCanonicalJson(frame.body), bigResult(2500));
+
+  const small = await command("review.small");
+  assert.deepEqual(small.envelope.result, { ok: true });
+  assert.equal("resultInBody" in small.envelope, false);
+  assert.equal(small.body.byteLength, 0);
+});
+
+// @covers server-runtime-and-protocol: Large JSON command results travel in the frame body
+test("a query-only body opt-in does not enable command result bodies", async (t) => {
+  const { command, connection } = await open(t, [QUERY_RESULT_BODY_CAPABILITY]);
+  const frame = await command("review.big", { count: 2500 });
+  assert.equal(frame.envelope.error?.code, "resource");
+  assert.equal(frame.body.byteLength, 0);
+  assert.equal(connection.state, "open");
+  assert.deepEqual((await command("review.small")).envelope.result, { ok: true });
+});
+
+for (const limits of [
+  { maxBodyBytes: 128 * 1024 },
+  { maxFrameBytes: 128 * 1024 },
+]) {
+  // @covers server-runtime-and-protocol: Large JSON command results travel in the frame body
+  test(`a command result exceeding ${Object.keys(limits)[0]} fails without closing the connection`, async (t) => {
+    const { command, connection } = await open(t, [COMMAND_RESULT_BODY_CAPABILITY], { ...DEFAULT_PROTOCOL_LIMITS, ...limits });
+    const frame = await command("review.big", { count: 2500 });
+    assert.equal(frame.envelope.error?.code, "resource");
+    assert.equal(connection.state, "open");
+    assert.deepEqual((await command("review.small")).envelope.result, { ok: true });
+  });
+}

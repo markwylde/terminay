@@ -32,8 +32,7 @@ export function frameKindForEnvelope(envelope: Envelope): FrameKind {
 export function encodeFrame(envelope: Envelope, body: Uint8Array = new Uint8Array(), limits: ProtocolLimits = DEFAULT_PROTOCOL_LIMITS): Uint8Array {
   const checked = validateEnvelope(envelope);
   if (!(body instanceof Uint8Array)) throw new TypeError("body must be Uint8Array");
-  if (checked.type === "query_result" && checked.bodyLength !== undefined && checked.bodyLength !== body.byteLength) throw new RangeError("query result body length mismatch");
-  if (checked.type === "query_result" && checked.bodyLength === undefined && body.byteLength !== 0) throw new RangeError("query result body is undeclared");
+  validateResultBodyLength(checked, body.byteLength);
   const header = encodeCanonicalJson(checked);
   if (header.byteLength > limits.maxHeaderBytes) throw new RangeError("header exceeds limit");
   if (body.byteLength > limits.maxBodyBytes) throw new RangeError("body exceeds limit");
@@ -56,9 +55,15 @@ export function decodeFrame(frame: Uint8Array, limits: ProtocolLimits = DEFAULT_
   if (total > limits.maxFrameBytes || total !== frame.byteLength) throw new RangeError("invalid declared frame length");
   const envelope = validateEnvelope(decodeCanonicalJson(frame.subarray(FRAME_HEADER_BYTES, FRAME_HEADER_BYTES + headerLength)));
   if (frameKindForEnvelope(envelope) !== kind) throw new TypeError("frame kind does not match envelope");
-  if (envelope.type === "query_result" && envelope.bodyLength !== undefined && envelope.bodyLength !== bodyLength) throw new RangeError("query result body length mismatch");
-  if (envelope.type === "query_result" && envelope.bodyLength === undefined && bodyLength !== 0) throw new RangeError("query result body is undeclared");
+  validateResultBodyLength(envelope, bodyLength);
   return { kind, envelope, body: frame.slice(FRAME_HEADER_BYTES + headerLength) };
+}
+
+function validateResultBodyLength(envelope: Envelope, bodyLength: number): void {
+  if (envelope.type !== "query_result" && envelope.type !== "command_result") return;
+  const resultType = envelope.type === "query_result" ? "query result" : "command result";
+  if (envelope.bodyLength !== undefined && envelope.bodyLength !== bodyLength) throw new RangeError(`${resultType} body length mismatch`);
+  if (envelope.bodyLength === undefined && bodyLength !== 0) throw new RangeError(`${resultType} body is undeclared`);
 }
 
 export function concatFrames(frames: readonly Uint8Array[], limits: ProtocolLimits = DEFAULT_PROTOCOL_LIMITS): Uint8Array {

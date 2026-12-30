@@ -135,6 +135,7 @@ test("a composed server advertises the versioned capability of every service it 
         FEATURE_CAPABILITIES.health,
         FEATURE_CAPABILITIES.hostStats,
         FEATURE_CAPABILITIES.macros,
+        FEATURE_CAPABILITIES.macroBodyWrites,
         FEATURE_CAPABILITIES.mcpApprovals,
         FEATURE_CAPABILITIES.notifications,
         FEATURE_CAPABILITIES.projectStartChoice,

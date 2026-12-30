@@ -2,6 +2,7 @@ import {
 	type ByteTransport,
 	type CancelEnvelope,
 	type ClientHello,
+	COMMAND_RESULT_BODY_CAPABILITY,
 	type CommandEnvelope,
 	type CommandResultEnvelope,
 	DEFAULT_PROTOCOL_LIMITS,
@@ -698,11 +699,8 @@ export class ServerConnection implements ServerConnectionLike {
 				context: this.context(command, request.controller.signal),
 			});
 			if (dispatched.executed) this.applyTerminalDeliveryCommand(command, dispatched.envelope);
-			await this.send(
-				dispatched.envelope,
-				undefined,
-				`result:${command.operation}`,
-			);
+			const result = this.carryResultInBody(dispatched.envelope);
+			await this.send(result.envelope, result.body, `result:${command.operation}`);
 		} catch (error) {
 			await this.send({
 				type: 'command_result',
@@ -717,21 +715,22 @@ export class ServerConnection implements ServerConnectionLike {
 	}
 
 	/**
-	 * A successful JSON result too large for the header travels as JSON in the
-	 * body, for a client that listed `query.result-body` (ADR-0179). The body
-	 * and frame limits still apply in `encodeFrame`; a result over them fails
-	 * as a `resource` error like any other oversized response.
+	 * Spill an oversized successful JSON result only for a client that opted
+	 * in to that result type. The frame encoder still enforces all limits.
 	 */
 	private carryResultInBody(
-		envelope: QueryResultEnvelope,
-		body: Uint8Array,
-	): { envelope: QueryResultEnvelope; body: Uint8Array } {
+		envelope: QueryResultEnvelope | CommandResultEnvelope,
+		body: Uint8Array = new Uint8Array(),
+	): { envelope: QueryResultEnvelope | CommandResultEnvelope; body: Uint8Array } {
+		const capability = envelope.type === 'query_result'
+			? QUERY_RESULT_BODY_CAPABILITY
+			: COMMAND_RESULT_BODY_CAPABILITY;
 		if (
 			!envelope.ok ||
 			envelope.result === undefined ||
 			envelope.bodyLength !== undefined ||
 			body.byteLength !== 0 ||
-			!this.clientCapabilities.has(QUERY_RESULT_BODY_CAPABILITY)
+			!this.clientCapabilities.has(capability)
 		)
 			return { envelope, body };
 		const maxHeaderBytes =
@@ -953,7 +952,8 @@ export class ServerConnection implements ServerConnectionLike {
 			const projected = this.projectEvent(value);
 			if (
 				projected !== undefined &&
-				matchesEvent(projected, this.authenticatedClient?.clientId, event, this.connectionId)
+				matchesEvent(projected, this.authenticatedClient?.clientId, event, this.connectionId) &&
+				matchesEventSelector(projected.payload, selector)
 			) {
 				replayedRevisions.add(projected.revision);
 				await this.sendEvent(subscriptionId, projected);
@@ -1086,28 +1086,39 @@ export class ServerConnection implements ServerConnectionLike {
 			// coalesced; the bounded lane still replaces a backlog with
 			// event_resync, and the feature recovers from there.
 			const body = event.body;
-			await this.outbound.sendState(
-				encodeFrame(envelope, body ?? new Uint8Array(), this.options.limits),
-				{
-					laneId: subscriptionId,
-					kind: `event:${event.event}`,
-					key:
-						body === undefined
-							? projectionDeliveryKey(event)
-							: `${event.event}:item:${++this.streamedEventItems}`,
-					createResyncFrame: () =>
-						encodeFrame(
-							{
-								type: 'event_resync',
-								subscriptionId,
-								revision: event.revision,
-								cursor: event.cursor,
-							},
-							new Uint8Array(),
-							this.options.limits,
-						),
-				},
-			);
+			const createResyncFrame = () =>
+				encodeFrame(
+					{
+						type: 'event_resync',
+						subscriptionId,
+						revision: event.revision,
+						cursor: event.cursor,
+					},
+					new Uint8Array(),
+					this.options.limits,
+				);
+			let frame: Uint8Array;
+			let kind = `event:${event.event}`;
+			let key = body === undefined
+				? projectionDeliveryKey(event)
+				: `${event.event}:item:${++this.streamedEventItems}`;
+			try {
+				frame = encodeFrame(envelope, body, this.options.limits);
+			} catch (error) {
+				if (
+					!this.clientCapabilities.has('events.resync') ||
+					responseFailureError(error).code !== 'resource'
+				) throw error;
+				frame = createResyncFrame();
+				kind = 'event_resync';
+				key = `resync:${event.revision}`;
+			}
+			await this.outbound.sendState(frame, {
+				laneId: subscriptionId,
+				kind,
+				key,
+				createResyncFrame,
+			});
 			return;
 		}
 		const binaryBody = terminalOutputBody(event, output);

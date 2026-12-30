@@ -1,6 +1,6 @@
-import { assertJsonValue, type JsonValue, type ProtocolId } from "@terminay/protocol";
+import { assertJsonValue, encodeCanonicalJson, FEATURE_CAPABILITIES, type JsonValue, type ProtocolId } from "@terminay/protocol";
 import type { CommandOptions, QueryOptions } from "./types.js";
-import type { QueryCommandTransport } from "./queryCommand.js";
+import { ClientOperationError, type BinaryCommandTransport, type QueryCommandTransport } from "./queryCommand.js";
 
 export const MACRO_OPERATIONS = Object.freeze({
   get: "macros.get",
@@ -97,7 +97,9 @@ export interface MacroEventTransport extends QueryCommandTransport {
    * otherwise an old compatibility bridge can leave a stale macro projection
    * looking authoritative in a renderer.
    */
-  readonly subscribe: (event: string, listener: (payload: JsonValue) => void) => () => void;
+  readonly subscribe: (event: string, listener: (payload: JsonValue) => void, onResync?: () => void) => () => void;
+  readonly supportsCapability?: (capability: string) => boolean;
+  readonly commandWithBody?: BinaryCommandTransport["commandWithBody"];
 }
 
 /** Shared macro facade. Definitions and run commands carry no secrets: a
@@ -169,7 +171,43 @@ export class MacroClient {
   onChanged(listener: (state: MacroState) => void): () => void {
     if (typeof listener !== "function") throw new TypeError("macro change listener is required");
     if (typeof this.transport.subscribe !== "function") throw new Error("macro change subscription is unavailable");
-    return this.transport.subscribe(MACRO_EVENTS.changed, (payload) => listener(this.observe(validateState(payload))));
+    const controller = new AbortController();
+    const { signal } = controller;
+    let latestRevision = -1;
+    let refreshing = false;
+    let refreshPending = false;
+
+    const deliver = (state: MacroState) => {
+      if (signal.aborted || state.revision <= latestRevision) return;
+      latestRevision = state.revision;
+      listener(this.observe(state));
+    };
+    const refresh = async () => {
+      refreshing = true;
+      try {
+        while (refreshPending && !signal.aborted) {
+          refreshPending = false;
+          try {
+            const payload = await this.transport.query(MACRO_OPERATIONS.get, {}, { signal });
+            deliver(validateState(payload));
+          } catch {
+            // Keep the last observation. A later notice can trigger another read.
+          }
+        }
+      } finally {
+        refreshing = false;
+      }
+    };
+    const unsubscribe = this.transport.subscribe(MACRO_EVENTS.changed, (payload) => {
+      deliver(validateState(payload));
+    }, () => {
+      refreshPending = true;
+      if (!refreshing) void refresh();
+    });
+    return () => {
+      controller.abort();
+      unsubscribe();
+    };
   }
 
   onRunChanged(listener: (run: MacroRunSnapshot) => void): () => void {
@@ -179,6 +217,18 @@ export class MacroClient {
   }
 
   private async apply(operation: string, payload: JsonValue, options: CommandOptions): Promise<MacroState> {
+    if (
+      (operation === MACRO_OPERATIONS.replace || operation === MACRO_OPERATIONS.upsert) &&
+      this.transport.supportsCapability?.(FEATURE_CAPABILITIES.macroBodyWrites) === true &&
+      this.transport.commandWithBody !== undefined
+    ) {
+      const body = encodeCanonicalJson(payload);
+      const result = await this.transport.commandWithBody(operation, {}, body, options).catch((error: unknown) => {
+        if (error instanceof ClientOperationError) throw error;
+        throw new ClientOperationError("command", operation, error);
+      });
+      return this.observe(validateState(result));
+    }
     return this.observe(validateState(await this.transport.command(operation, payload, options)));
   }
 

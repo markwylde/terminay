@@ -18,6 +18,7 @@ export const FEATURE_CAPABILITIES = Object.freeze({
 	agents: 'agents.v1',
 	settings: 'settings.v1',
 	macros: 'macros.v1',
+	macroBodyWrites: 'macros.body-writes',
 	/** Workflow templates and the per-terminal workflows an agent reports
 	 * progress on (ADR-0097). */
 	workflows: 'workflows.v1',

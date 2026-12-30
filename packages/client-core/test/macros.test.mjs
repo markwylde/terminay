@@ -134,3 +134,50 @@ test("a step type this client does not know arrives as unsupported", async () =>
   assert.deepEqual(loaded.macros[0].steps[0], { id: "s", type: "unsupported", sourceType: "secret" });
   assert.equal(JSON.stringify(loaded).includes("api-token"), false);
 });
+
+// @covers macros: Macro libraries can exceed the frame header size
+test("macro resync coalesces notices and ignores older, failed and disposed refreshes", async () => {
+  const reads = [];
+  let event;
+  let resync;
+  const client = new MacroClient({
+    async query(operation, _payload, { signal }) {
+      assert.equal(operation, MACRO_OPERATIONS.get);
+      const deferred = Promise.withResolvers();
+      reads.push({ ...deferred, signal });
+      return deferred.promise;
+    },
+    subscribe(_event, listener, onResync) {
+      event = listener;
+      resync = onResync;
+      return () => undefined;
+    },
+  });
+  const observed = [];
+  const unsubscribe = client.onChanged((value) => observed.push(value.revision));
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  const at = (revision) => ({ ...state, revision, cursor: String(revision) });
+  resync();
+  resync();
+  resync();
+  assert.equal(reads.length, 1);
+  event(at(4));
+  reads[0].resolve(at(3));
+  await tick();
+  assert.deepEqual(observed, [4]);
+  assert.equal(reads.length, 2);
+  reads[1].reject(new Error("temporarily unavailable"));
+  await tick();
+  assert.deepEqual(observed, [4]);
+
+  resync();
+  reads[2].resolve(at(5));
+  await tick();
+  assert.deepEqual(observed, [4, 5]);
+  resync();
+  unsubscribe();
+  assert.equal(reads[3].signal.aborted, true);
+  reads[3].resolve(at(6));
+  await tick();
+  assert.deepEqual(observed, [4, 5]);
+});

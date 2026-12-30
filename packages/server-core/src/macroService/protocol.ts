@@ -1,4 +1,4 @@
-import { type JsonValue, protocolError } from '@terminay/protocol';
+import { decodeCanonicalJson, type JsonValue, protocolError } from '@terminay/protocol';
 import type {
 	CommandRequest,
 	OperationRegistries,
@@ -105,7 +105,7 @@ export function createMacroOperationRegistry(
 		request: CommandRequest,
 	): Promise<{ readonly result: JsonValue; readonly revision: number }> {
 		return apply(() => {
-			const payload = objectPayload(request.envelope.payload);
+			const payload = writePayload(request);
 			if (!Array.isArray(payload.macros))
 				throw macroError(
 					'invalid_macro',
@@ -132,7 +132,7 @@ export function createMacroOperationRegistry(
 		request: CommandRequest,
 	): Promise<{ readonly result: JsonValue; readonly revision: number }> {
 		return apply(() => {
-			const payload = objectPayload(request.envelope.payload);
+			const payload = writePayload(request);
 			if (payload.macro === undefined)
 				throw macroError('invalid_macro', 'macro upsert payload is invalid');
 			return options.repository.upsert(
@@ -262,6 +262,21 @@ export function createMacroOperationRegistry(
 			throw toProtocolError(error);
 		}
 	}
+}
+
+function writePayload(request: CommandRequest): Readonly<Record<string, JsonValue>> {
+	const header = request.envelope.payload;
+	if (request.body.byteLength === 0) return objectPayload(header);
+	if (header === null || typeof header !== 'object' || Array.isArray(header) || Object.keys(header).length !== 0)
+		throw macroError('invalid_macro', 'macro body requires an empty header payload');
+	try {
+		const payload = decodeCanonicalJson(request.body);
+		if (payload !== null && typeof payload === 'object' && !Array.isArray(payload))
+			return payload;
+	} catch {
+		// Canonical JSON decoding rejects malformed UTF-8 and invalid JSON.
+	}
+	throw macroError('invalid_macro', 'macro body must be a canonical JSON object');
 }
 
 function objectPayload(value: JsonValue): Readonly<Record<string, JsonValue>> {
