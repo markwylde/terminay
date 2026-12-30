@@ -1115,7 +1115,6 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 					{
 						authorization: mcpAuthorization(target.projectId),
 						format: 'text',
-						maxBytes: params.maxBytes,
 					},
 				);
 				return buildMcpTerminalSearchResult(target.id, presentation, params);

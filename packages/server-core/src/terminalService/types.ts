@@ -354,14 +354,22 @@ export interface TerminalRetainedOutputRead extends TerminalIdentity {
 export type TerminalPresentationFormat = 'text' | 'ansi';
 
 /** A bounded view of the canonical server-side xterm emulator. */
-export interface TerminalPresentationReadOptions {
+export type TerminalPresentationReadOptions = {
 	readonly authorization?: TerminalAuthorization;
-	readonly format?: TerminalPresentationFormat;
-	/** Hard cap for the returned text payload in UTF-8 bytes. */
-	readonly maxBytes: number;
 	/** Applies to text reads only and selects the newest visual rows. */
 	readonly maxRows?: number;
-}
+} & (
+	| {
+			readonly format?: TerminalPresentationFormat;
+			/** Hard cap for the returned payload in UTF-8 bytes. */
+			readonly maxBytes: number;
+	  }
+	| {
+			readonly format: 'text';
+			/** Omitting the cap reads retained text for server-side search. */
+			readonly maxBytes?: undefined;
+	  }
+);
 
 export interface TerminalPresentationRead extends TerminalIdentity {
 	readonly format: TerminalPresentationFormat;

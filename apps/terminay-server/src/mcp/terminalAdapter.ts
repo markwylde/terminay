@@ -146,7 +146,7 @@ export function createServerTerminalControlAdapter(
 		readTerminal: (params, context) =>
 			readTerminal(options, params, context, maxReadBytes),
 		searchTerminal: (params, context) =>
-			searchTerminal(options, params, context, maxReadBytes),
+			searchTerminal(options, params, context),
 		getTerminalStatus: (params, context) =>
 			terminalStatus(options, params, context),
 		openTerminal: (params, context) => openTerminal(options, params, context),
@@ -390,16 +390,12 @@ async function searchTerminal(
 	options: AdapterOptions,
 	params: SearchTerminalParams,
 	context: ControlRequestContext,
-	maxReadBytes: number,
 ): Promise<unknown> {
 	const session = targetSession(options, context, params.terminal);
 	const terminal = outputReader(options.terminal);
-	// Search is snapshot-only. Obtain a bounded text presentation large enough
-	// to search useful scrollback, then independently bound the result object.
 	const presentation = await terminal.readPresentation(session, {
 		authorization: authorization(session, options.terminal.serverId, 'read'),
 		format: 'text',
-		maxBytes: Math.max(params.maxBytes, Math.min(maxReadBytes, 64 * 1024)),
 	});
 	const rows = presentation.rows ?? [];
 	const fold = params.caseSensitive
