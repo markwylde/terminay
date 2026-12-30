@@ -130,7 +130,7 @@ test('tagged releases publish signed self-contained archives per architecture an
 	assert.match(job, /release-checksum\.mjs write "\$ARCHIVE" "\$ARCHIVE\.sha256"/u);
 	assert.match(job, /release-signature\.mjs sign "\$ARCHIVE" "\$ARCHIVE\.sig"/u);
 	assert.match(job, /release-signature\.mjs verify "\$ARCHIVE" "\$ARCHIVE\.sig"/u);
-	assert.match(job, /gh release upload "\$TAG" "\$ARCHIVE" "\$ARCHIVE\.sha256" "\$ARCHIVE\.sig" --repo "\$GH_REPO"/u);
+	assert.match(job, /stable-release-draft\.sh upload "\$ARCHIVE" "\$ARCHIVE\.sha256" "\$ARCHIVE\.sig"/u);
 
 	// Both architectures, each with its sidecar and detached signature, are the
 	// exact asset set the release notes step will accept.
@@ -145,7 +145,7 @@ test('tagged releases publish signed self-contained archives per architecture an
 	}
 });
 
-test('the CLI is published to npm only after the archives it installs are attached', async () => {
+test('the CLI is published to npm after the archives it installs are public', async () => {
 	const workflow = await readFile(
 		resolve(root, '.github/workflows/trigger-release.yml'),
 		'utf8',
@@ -157,9 +157,9 @@ test('the CLI is published to npm only after the archives it installs are attach
 	assert.ok(archiveStart >= 0 && publishStart > archiveStart && notesStart > publishStart);
 
 	const job = workflow.slice(publishStart, notesStart);
-	// Publishing before the archives are attached would ship a CLI whose own
+	// Publishing before the archives are public would ship a CLI whose own
 	// release has nothing for it to install.
-	assert.match(job, /needs: \[release, build-standalone-server\]/u);
+	assert.match(job, /needs: \[release, publish-release-notes\]/u);
 	assert.match(job, /node scripts\/check-embedded-release-key\.mjs/u);
 	assert.match(job, /npm publish --workspace terminay --provenance --access public/u);
 	// Trusted publishing: the registry authenticates the workflow by its OIDC

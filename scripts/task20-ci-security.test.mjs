@@ -291,8 +291,8 @@ test("standalone server release artifact is built from the immutable tag and ver
     "standalone package checksum must be verified before upload");
   assert.match(job, /release\/\*\/terminay-server-\*-\$\{\{ matrix\.target \}\}\.tar\.gz/u,
     "workflow-artifact upload must include only this architecture's version-derived archive");
-  assert.match(job, /gh release upload "\$TAG" "\$ARCHIVE" "\$ARCHIVE\.sha256" "\$ARCHIVE\.sig" --repo "\$GH_REPO"/u,
-    "standalone package, checksum, and detached signature must be uploaded together without replacement");
+  assert.match(job, /stable-release-draft\.sh upload "\$ARCHIVE" "\$ARCHIVE\.sha256" "\$ARCHIVE\.sig"/u,
+    "standalone package, checksum, and detached signature must be uploaded together through the draft guard");
 
   const notesJob = release.slice(notesStart);
   assert.match(notesJob, /needs: \[release, build-binaries, build-standalone-server\]/u,
@@ -339,10 +339,8 @@ test("standalone server archive is signed and re-verified at every release hando
     "the final standalone upload must reject a symlinked detached signature");
   assert.match(uploadStep, /release-signature\.mjs verify "\$ARCHIVE" "\$ARCHIVE\.sig"/u,
     "the release upload must re-verify the detached signature");
-  assert.match(uploadStep, /gh release upload "\$TAG" "\$ARCHIVE" "\$ARCHIVE\.sha256" "\$ARCHIVE\.sig" --repo "\$GH_REPO"/u,
+  assert.match(uploadStep, /stable-release-draft\.sh upload "\$ARCHIVE" "\$ARCHIVE\.sha256" "\$ARCHIVE\.sig"/u,
     "the immutable GitHub Release handoff must include the signature");
-  assert.doesNotMatch(uploadStep, /gh release upload[^\n]*--clobber/u,
-    "standalone publication must refuse to replace a prior immutable release asset");
 
   const notes = release.slice(notesStart);
   const notesCheckout = notes.indexOf("- name: Check out release verification code");
@@ -375,13 +373,15 @@ test("release notes accept exactly the verified release asset set", () => {
   assert.ok(release, "trigger-release.yml must exist");
 
   const verification = release.indexOf("- name: Verify immutable Desktop release assets before notes");
-  const checksums = release.indexOf("- name: Verify published Desktop asset checksums before notes");
+  const checksums = release.indexOf("- name: Verify attached Desktop asset checksums before notes");
   assert.ok(verification >= 0 && checksums > verification,
     "release notes must verify the immutable asset set before downloading checksums");
 
   const step = release.slice(verification, checksums);
-  assert.match(step, /ASSET_NAMES="\$\(gh release view "\$TAG" --repo "\$GH_REPO" --json assets --jq '\.assets\[\]\.[^']+' \| LC_ALL=C sort\)"/u,
+  assert.match(step, /ASSET_NAMES="\$\(gh release view "\$TAG" --repo "\$GH_REPO" --json assets --jq '\s+\.assets\[\]\.[^']+' \| LC_ALL=C sort\)"/u,
     "the release asset list must be read from the selected immutable release and sorted bytewise");
+  assert.ok(step.includes('.assets[].name | select(. != "latest-mac.yml" and . != "latest-linux.yml" and . != "latest.yml")'),
+    "only the three stable metadata names can be present from a previous attempt");
   assert.match(step, /EXPECTED_ASSET_NAMES="\$\(cat <<EOF[\s\S]*Terminay-Linux-\$\{VERSION\}\.AppImage[\s\S]*terminay-server-\$\{VERSION\}-linux-x64\.tar\.gz\.sig[\s\S]*EOF\n\s*\)"/u,
     "the expected Desktop, checksum, standalone archive, and signature names must be explicit");
   const expected = step.slice(step.indexOf("<<EOF\n"), step.indexOf("\n          EOF\n")).split("\n").slice(1).map((line) => line.trim().replace(/\$\{VERSION\}/u, "X"));
@@ -711,11 +711,10 @@ test("update metadata is verified after the DMG is stapled and never attached by
   // The metadata leaves this job only as a workflow artifact.
   const attachStep = job.slice(attach);
   assert.match(attachStep, /for file in \$ASSET_FILES; do/u);
-  assert.match(attachStep, /gh release upload "\$TAG" "\$file" "\$file\.sha256" --repo "\$GH_REPO"/u);
-  assert.doesNotMatch(attachStep, /gh release upload[^\n]*--clobber/u);
+  assert.match(attachStep, /stable-release-draft\.sh upload "\$file" "\$file\.sha256"/u);
   assert.doesNotMatch(attachStep, /\.yml|metadata/u,
     "the build job must never attach update metadata to the release");
-  assert.equal((job.match(/gh release upload/gu) ?? []).length, 1,
+  assert.equal((job.match(/stable-release-draft\.sh upload/gu) ?? []).length, 1,
     "the payload attach step is the build job's only release upload");
 });
 
@@ -744,15 +743,21 @@ test("stable update metadata is verified against published bytes and attached on
   const job = release.slice(release.indexOf("  publish-release-notes:\n"));
 
   const download = job.indexOf("- name: Download update metadata artifacts");
-  const checksums = job.indexOf("- name: Verify published Desktop asset checksums before notes");
-  const verify = job.indexOf("- name: Verify update metadata against published assets before notes");
+  const checksums = job.indexOf("- name: Verify attached Desktop asset checksums before notes");
+  const verify = job.indexOf("- name: Verify update metadata against attached assets before notes");
   const edit = job.indexOf("- name: Update GitHub release notes");
   const attach = job.indexOf("- name: Attach update metadata after the release notes");
-  const published = job.indexOf("- name: Verify the published update metadata");
+  const published = job.indexOf("- name: Verify the attached update metadata");
   assert.ok(download >= 0 && checksums > download && verify > checksums && edit > verify,
     "the metadata must be checked against the downloaded release bytes before the notes");
   assert.ok(attach > edit, "update metadata must be attached only after the notes edit succeeds");
-  assert.ok(published > attach);
+  const promote = job.indexOf("- name: Publish verified stable release as latest");
+  assert.ok(published > attach && promote > published);
+  assert.match(job, /needs: \[release, build-binaries, build-standalone-server\]/u);
+  assert.match(job.slice(checksums, verify), /node scripts\/check-embedded-release-key\.mjs/u);
+  assert.match(job.slice(edit, attach), /stable-release-draft\.sh notes RELEASE\.md/u);
+  assert.match(job.slice(promote), /stable-release-draft\.sh publish/u);
+  assert.match(job.slice(job.indexOf("  publish-server-image:\n")), /needs: \[release, publish-release-notes\]/u);
 
   assert.match(job.slice(download, checksums), /pattern: update-metadata-\*/u);
   assert.match(job.slice(checksums, verify), /"Terminay-Mac-\$\{VERSION\}\.zip" \\/u);
@@ -767,12 +772,31 @@ test("stable update metadata is verified against published bytes and attached on
   assert.equal((verifyStep.match(/--version "\$VERSION"/gu) ?? []).length, 3);
 
   // Nothing but the metadata is uploaded here, and nothing before the edit.
-  assert.equal((job.match(/gh release upload/gu) ?? []).length, 1);
+  assert.equal((job.match(/stable-release-draft\.sh upload/gu) ?? []).length, 1);
   const attachStep = job.slice(attach, published);
-  assert.match(attachStep, /gh release upload "\$TAG" "\$METADATA_DIR\/latest-mac\.yml" "\$METADATA_DIR\/latest-linux\.yml" "\$METADATA_DIR\/latest\.yml" --repo "\$GH_REPO"/u);
-  assert.doesNotMatch(attachStep, /gh release upload[^\n]*--clobber/u);
+  assert.match(attachStep, /stable-release-draft\.sh upload "\$METADATA_DIR\/latest-mac\.yml" "\$METADATA_DIR\/latest-linux\.yml" "\$METADATA_DIR\/latest\.yml"/u);
   assert.match(attachStep, /test ! -L "\$METADATA_DIR\/\$metadata"/u);
-  assert.match(job.slice(published), /cmp "\$PUBLISHED\/\$metadata" "\$METADATA_DIR\/\$metadata"/u);
+  const readback = job.slice(published, promote);
+  assert.match(readback, /--json assets --jq '\.assets\[\]\.name' \| LC_ALL=C sort/u);
+  assert.match(readback, /test "\$ATTACHED" = "\$EXPECTED"/u);
+  assert.match(readback, /cmp "\$ATTACHED_METADATA\/\$metadata" "\$METADATA_DIR\/\$metadata"/u);
+});
+
+test("stable release reruns use guarded mutations and replace same-run workflow artifacts", () => {
+  const release = workflows.get("trigger-release.yml");
+  const steps = release.split(/\n {6}- name: /u);
+  assert.doesNotMatch(release, /gh release (upload|edit)/u,
+    "public releases must never be mutated by a command that bypasses the draft guard");
+  const mutations = steps.filter((step) => /stable-release-draft\.sh (upload|notes|publish)/u.test(step));
+  assert.equal(mutations.length, 5);
+  for (const step of mutations) {
+    assert.match(step, /EXPECTED_COMMIT: \$\{\{ needs\.release\.outputs\.source_commit \}\}/u);
+  }
+  const artifactSteps = steps.filter((step) => step.includes("uses: actions/upload-artifact@"));
+  assert.ok(artifactSteps.length > 0);
+  for (const step of artifactSteps) {
+    assert.match(step, /overwrite: true/u, step.split("\n")[0]);
+  }
 });
 
 test("binary packaging checks out the immutable release tag before syncing or building", () => {
@@ -814,10 +838,10 @@ test("binary packaging fails closed if the checked-out tag no longer resolves to
   const releaseJob = release.slice(releaseStart, binariesStart);
   assert.match(releaseJob, /source_commit:\s*\$\{\{ steps\.release_source\.outputs\.commit \}\}/u,
     "release must expose its exact source commit to downstream packaging jobs");
-  const sourceStep = release.slice(
-    release.indexOf("- name: Record immutable release source and tag baseline"),
-    release.indexOf("- name: Create release tag"),
-  );
+  const sourceStart = releaseJob.indexOf("- name: Record immutable release source");
+  const prepareStart = releaseJob.indexOf("- name: Prepare stable release draft");
+  assert.ok(sourceStart >= 0 && prepareStart > sourceStart);
+  const sourceStep = releaseJob.slice(sourceStart, prepareStart);
   assert.match(sourceStep, /id:\s*release_source/u,
     "release source recording must have a stable output id");
   assert.match(sourceStep, /git rev-parse HEAD/u,
@@ -845,47 +869,25 @@ test("binary packaging fails closed if the checked-out tag no longer resolves to
     "an incorrect checkout must fail before packaging");
 });
 
-test("release creation accepts exactly one newly-created canonical tag for its captured source", () => {
+test("release creation passes through only a canonical tag verified against the captured source", () => {
   const release = workflows.get("trigger-release.yml");
-  assert.ok(release, "trigger-release.yml must exist");
-
-  const releaseStart = release.indexOf("  release:\n");
-  const binariesStart = release.indexOf("  build-binaries:\n");
-  assert.ok(releaseStart >= 0 && binariesStart > releaseStart,
-    "release and binary packaging jobs must exist in order");
-  const releaseJob = release.slice(releaseStart, binariesStart);
-
-  const baseline = releaseJob.indexOf("- name: Record immutable release source and tag baseline");
-  const create = releaseJob.indexOf("- name: Create release tag");
-  const resolve = releaseJob.indexOf("- name: Resolve and verify newly created release tag");
-  assert.ok(baseline >= 0 && create > baseline && resolve > create,
-    "release source/tag baseline must be captured before creation and verified afterwards");
-
-  const baselineStep = releaseJob.slice(baseline, create);
-  assert.match(baselineStep, /git rev-parse HEAD/u,
-    "the baseline must capture the source commit before release creation");
-  assert.match(baselineStep, /terminay-release-tags-before/u,
-    "the baseline must record canonical tags that already point at that source");
-  assert.match(baselineStep, /grep -E '\^v\[0-9\]\+\\\.\[0-9\]\+\\\.\[0-9\]\+\$'/u,
-    "the baseline must consider only canonical semantic-version tags");
-  assert.match(baselineStep, /LC_ALL=C sort -u/u,
-    "the baseline tag list must use comm-compatible deterministic ordering");
-
-  const resolveStep = releaseJob.slice(resolve, releaseJob.indexOf("- name: Detect AI release-notes credential"));
-  assert.match(resolveStep, /SOURCE_COMMIT: \$\{\{ steps\.release_source\.outputs\.commit \}\}/u,
-    "release tag verification must use the source commit captured before tag creation");
-  assert.match(resolveStep, /comm -13 "\$RUNNER_TEMP\/terminay-release-tags-before" "\$AFTER_TAGS" > "\$NEW_TAGS"/u,
-    "only tags created during this release invocation may be selected");
-  assert.match(resolveStep, /LC_ALL=C sort -u/u,
-    "the post-release tag list must use comm-compatible deterministic ordering");
-  assert.match(resolveStep, /test "\$NEW_TAG_COUNT" = 1/u,
-    "ambiguous multiple new tags must fail closed");
-  assert.match(resolveStep, /\[\[ "\$TAG" =~ \^v\[0-9\]\+\\\.\[0-9\]\+\\\.\[0-9\]\+\$ \]\]/u,
-    "the selected new tag must be canonical semver");
-  assert.match(resolveStep, /test "\$\(git rev-parse "\$TAG\^\{commit\}"\)" = "\$SOURCE_COMMIT"/u,
-    "the selected tag must still resolve to the captured source commit");
-  assert.match(resolveStep, /if \[ "\$NEW_TAG_COUNT" = 0 \]; then[\s\S]*no_release=true/u,
-    "a no-op release must skip publication rather than reuse an older tag");
+  const job = release.slice(release.indexOf("  release:\n"), release.indexOf("  build-binaries:\n"));
+  const source = job.indexOf("- name: Record immutable release source");
+  const prepare = job.indexOf("- name: Prepare stable release draft");
+  const verify = job.indexOf("- name: Verify selected stable release tag");
+  assert.ok(source >= 0 && prepare > source && verify > prepare);
+  const step = job.slice(verify, job.indexOf("- name: Detect AI release-notes credential"));
+  const prepareStep = job.slice(prepare, verify);
+  assert.match(prepareStep, /GITHUB_TOKEN: \$\{\{ github\.token \}\}/u);
+  assert.match(prepareStep, /run: node scripts\/create-release\.mjs/u);
+  assert.match(step, /EXPECTED_COMMIT: \$\{\{ steps\.release_source\.outputs\.commit \}\}/u);
+  assert.match(step, /TAG: \$\{\{ steps\.prepare_release\.outputs\.tag \}\}/u);
+  assert.match(step, /NO_RELEASE: \$\{\{ steps\.prepare_release\.outputs\.no_release \}\}/u);
+  assert.match(step, /if \[ "\$NO_RELEASE" = true \]; then\s+test -z "\$TAG"\s+echo "no_release=true"/u);
+  assert.match(step, /test "\$NO_RELEASE" = false/u);
+  assert.ok(step.includes(String.raw`[[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]`));
+  assert.match(step, /test "\$\(git rev-parse "\$TAG\^\{commit\}"\)" = "\$EXPECTED_COMMIT"/u);
+  assert.match(step, /bash scripts\/stable-release-draft\.sh check/u);
 });
 
 test("release notes are not published until every immutable Desktop asset and checksum is attached", () => {
@@ -906,7 +908,7 @@ test("release notes are not published until every immutable Desktop asset and ch
     "asset verification must complete before release notes are assembled or published");
 
   const verificationStep = publishJob.slice(verify, append);
-  assert.match(verificationStep, /gh release view "\$TAG" --repo "\$GH_REPO" --json assets --jq '\.assets\[\]\.name'/u,
+  assert.match(verificationStep, /gh release view "\$TAG" --repo "\$GH_REPO" --json assets --jq '\s+\.assets\[\]\.name/u,
     "verification must inspect the actual GitHub Release asset list");
   assert.match(verificationStep, /Terminay-Mac-\$\{VERSION\}-Installer\.dmg/u,
     "verification must require the deterministic macOS artifact");
@@ -949,7 +951,7 @@ test("release notes verify downloaded GitHub Release bytes against their publish
   assert.ok(release, "trigger-release.yml must exist");
 
   const assetNameVerification = release.indexOf("- name: Verify immutable Desktop release assets before notes");
-  const checksumVerification = release.indexOf("- name: Verify published Desktop asset checksums before notes");
+  const checksumVerification = release.indexOf("- name: Verify attached Desktop asset checksums before notes");
   const summary = release.indexOf("- name: Append release asset summary");
   const notes = release.indexOf("- name: Update GitHub release notes");
   assert.ok(assetNameVerification >= 0, "release notes must first verify expected asset names");
