@@ -50,7 +50,7 @@ test('the guest mints its own blob URL from the inlined bundle and the bundle ca
 	assert.equal(html.split('</script>').length, 2, 'only the guest script element closes');
 	assert.doesNotMatch(html, /<!-- /u);
 	assert.doesNotMatch(html, /[\u2028\u2029]/u, 'line separators are escaped');
-	const literal = /new Blob\(\[("(?:[^"\\]|\\.)*")\]/u.exec(html)?.[1];
+	const literal = /const bundleSource=("(?:[^"\\]|\\.)*");/u.exec(html)?.[1];
 	assert.ok(literal);
 	assert.equal(JSON.parse(literal), bundle);
 });
@@ -62,4 +62,28 @@ test('stored preview values cannot close the guest script either', () => {
 	});
 	assert.equal(html.split('</script>').length, 2, 'only the guest script element closes');
 	assert.match(html, /window.open=function\(\)\{return null\}/u);
+});
+
+test('the guest requests assets on its own port without changing the preview CSP', () => {
+	const token = 'token"</script>\u2028\u2029';
+	const html = previewGuestDocument(
+		'runtime-1',
+		'',
+		{ entries: {}, cookie: '' },
+		token,
+	);
+	const tokenLiteral = /const token=("(?:[^"\\]|\\.)*");/u.exec(html)?.[1];
+	assert.ok(tokenLiteral);
+	assert.equal(JSON.parse(tokenLiteral), token);
+	assert.equal(html.split('</script>').length, 2);
+	assert.doesNotMatch(html, /[\u2028\u2029]/u);
+	assert.match(html, /new MessageChannel\(\)/u);
+	assert.match(html, /kind:'resources',runtimeId:id,token/u);
+	assert.match(html, /reader\.readAsDataURL\(blob\)/u);
+	assert.equal(
+		/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/u.exec(
+			html,
+		)?.[1],
+		"default-src 'none'; script-src 'unsafe-inline' blob:; connect-src https: http:; img-src https: http: data: blob:; style-src 'unsafe-inline' https: http:; font-src https: http: data:; media-src https: http: blob:",
+	);
 });

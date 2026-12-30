@@ -1,3 +1,8 @@
+export interface PreviewResource {
+	readonly resourceId: string;
+	readonly blob: Blob;
+}
+
 export const PREVIEW_RUNTIME_LIMITS = Object.freeze({
 	readyTimeoutMs: 10_000,
 	resourceTimeoutMs: 15_000,

@@ -6,6 +6,7 @@ import type { PreviewHost } from './PreviewHost';
 import {
 	isPreviewExternalUrl,
 	isPreviewMessage,
+	isPreviewResourceRequest,
 	isPreviewStorageMutation,
 	type MdxPreviewMessage,
 } from './previewMessages.ts';
@@ -14,6 +15,7 @@ import type { PreviewStorageBroker } from './PreviewStorageBroker';
 import {
 	PREVIEW_RUNTIME_LIMITS,
 	nextPreviewRestart,
+	type PreviewResource,
 } from './previewRuntime.ts';
 
 export { PREVIEW_RUNTIME_LIMITS } from './previewRuntime.ts';
@@ -29,12 +31,6 @@ export type PreviewRuntimeState =
 	| 'unavailable'
 	| 'closed';
 
-export interface PreviewResource {
-	readonly resourceId: string;
-	readonly mimeType: string;
-	readonly totalLength: number;
-}
-
 export interface PreviewControllerOptions {
 	readonly runtimeId: string;
 	readonly bundle: Uint8Array;
@@ -42,12 +38,6 @@ export interface PreviewControllerOptions {
 	readonly host: PreviewHost;
 	readonly storage: PreviewStorageBroker;
 	readonly resources?: readonly PreviewResource[];
-	readonly fetchResource?: (
-		resourceId: string,
-		offset: number,
-		length: number,
-		signal: AbortSignal,
-	) => Promise<{ readonly bytes: Uint8Array; readonly mimeType: string }>;
 	readonly onMessage?: (message: MdxPreviewMessage) => void;
 	readonly onExternalUrl?: (url: string) => void;
 	readonly now?: () => number;
@@ -59,66 +49,80 @@ export interface PreviewControllerOptions {
 	readonly minLinkIntervalMs?: number;
 	readonly setTimeout?: (handler: () => void, ms: number) => number;
 	readonly clearTimeout?: (id: number) => void;
-	readonly createObjectURL?: (blob: Blob) => string;
-	readonly revokeObjectURL?: (url: string) => void;
 }
 
 export class PreviewController {
 	state: PreviewRuntimeState = 'loading';
-	private readonly objectUrls: string[] = [];
 	private readonly listeners: Array<() => void> = [];
 	private timer: number | undefined;
-	private abort: AbortController = new AbortController();
+	private resourceToken: string | undefined;
 	private restarts = 0;
 	private readonly linkState: PreviewLinkState;
 	private destroyed = false;
 	private readonly options: PreviewControllerOptions;
 	constructor(options: PreviewControllerOptions) {
 		this.options = options;
-		this.linkState = options.linkState ?? { lastOpenedAt: Number.NEGATIVE_INFINITY };
-		if (!options.host.capability.available) this.state = 'unavailable';
-	}
-	get leaks(): {
-		readonly objectUrls: number;
-		readonly listeners: number;
-		readonly timer: boolean;
-		readonly aborted: boolean;
-	} {
-		return {
-			objectUrls: this.objectUrls.length,
-			listeners: this.listeners.length,
-			timer: this.timer !== undefined,
-			aborted: this.abort.signal.aborted,
+		this.linkState = options.linkState ?? {
+			lastOpenedAt: Number.NEGATIVE_INFINITY,
 		};
+		if (!options.host.capability.available) this.state = 'unavailable';
 	}
 	track(cleanup: () => void): void {
 		this.listeners.push(cleanup);
 	}
-	async attach(frame: {
+	attach(frame: {
 		srcdoc: string;
-		contentWindow: Window | null;
 		setAttribute(name: string, value: string): void;
-	}): Promise<void> {
-		if (this.state === 'unavailable' || !this.options.host.capability.available) {
+	}): void {
+		if (
+			this.state === 'unavailable' ||
+			!this.options.host.capability.available
+		) {
 			this.state = 'unavailable';
 			return;
 		}
 		if (this.destroyed) return;
 		frame.setAttribute('sandbox', this.options.host.capability.sandbox);
-		const bundle = await this.materialize();
-		if (this.destroyed) return;
+		// Each attachment gets a fresh token even if it reuses the same compilation.
+		this.resourceToken = this.options.resources?.length
+			? crypto.getRandomValues(new Uint32Array(4)).join('-')
+			: undefined;
 		frame.srcdoc = previewGuestDocument(
 			this.options.runtimeId,
-			new TextDecoder().decode(bundle),
+			new TextDecoder().decode(this.options.bundle),
 			this.options.storage.snapshot(this.options.storageKey),
+			this.resourceToken,
 		);
 		this.watchReady();
 	}
 	handleMessage(
-		event: { source: unknown; data: unknown },
+		event: { source: unknown; data: unknown; ports?: readonly MessagePort[] },
 		source: unknown,
 	): void {
 		if (this.destroyed || source == null || event.source !== source) return;
+		const port = event.ports?.length === 1 ? event.ports[0] : undefined;
+		if (
+			port &&
+			this.resourceToken &&
+			isPreviewResourceRequest(
+				event.data,
+				this.options.runtimeId,
+				this.resourceToken,
+			)
+		) {
+			this.resourceToken = undefined;
+			try {
+				port.postMessage(
+					this.options.resources?.map(({ resourceId, blob }) => ({
+						resourceId,
+						blob,
+					})),
+				);
+			} finally {
+				port.close();
+			}
+			return;
+		}
 		if (isPreviewStorageMutation(event.data, this.options.runtimeId)) {
 			this.options.storage.persist(this.options.storageKey, event.data);
 			return;
@@ -141,11 +145,7 @@ export class PreviewController {
 		this.options.onMessage?.(event.data);
 	}
 	fail(
-		state:
-			| 'compile-timeout'
-			| 'resource-timeout'
-			| 'crash'
-			| 'unresponsive',
+		state: 'compile-timeout' | 'resource-timeout' | 'crash' | 'unresponsive',
 	): void {
 		if (this.destroyed) return;
 		this.destroyRuntime();
@@ -160,7 +160,6 @@ export class PreviewController {
 			return;
 		}
 		this.restarts += 1;
-		this.abort = new AbortController();
 		this.state = state;
 	}
 	dispose(): void {
@@ -177,42 +176,6 @@ export class PreviewController {
 			minIntervalMs: this.options.minLinkIntervalMs,
 		});
 	}
-	private async materialize(): Promise<Uint8Array> {
-		const copied = new Uint8Array(this.options.bundle.byteLength);
-		copied.set(this.options.bundle);
-		const resources = this.options.resources ?? [];
-		if (resources.length === 0 || this.options.fetchResource === undefined)
-			return copied;
-		let source = new TextDecoder().decode(copied);
-		for (const resource of resources) {
-			if (this.abort.signal.aborted) throw this.abort.signal.reason;
-			const loaded = await this.withTimeout(
-				this.options.fetchResource(
-					resource.resourceId,
-					0,
-					resource.totalLength,
-					this.abort.signal,
-				),
-				PREVIEW_RUNTIME_LIMITS.resourceTimeoutMs,
-				'resource-timeout',
-			);
-			const createObjectURL =
-				this.options.createObjectURL ?? ((blob) => URL.createObjectURL(blob));
-			const copy = loaded.bytes.buffer.slice(
-				loaded.bytes.byteOffset,
-				loaded.bytes.byteOffset + loaded.bytes.byteLength,
-			) as ArrayBuffer;
-			const url = createObjectURL(
-				new Blob([copy], { type: loaded.mimeType || resource.mimeType }),
-			);
-			this.objectUrls.push(url);
-			source = source.replaceAll(
-				`__terminay_resource_${resource.resourceId}__`,
-				url,
-			);
-		}
-		return new TextEncoder().encode(source);
-	}
 	private watchReady(): void {
 		const setTimer =
 			this.options.setTimeout ??
@@ -228,34 +191,9 @@ export class PreviewController {
 			});
 		}, PREVIEW_RUNTIME_LIMITS.readyTimeoutMs);
 	}
-	private async withTimeout<T>(
-		operation: Promise<T>,
-		ms: number,
-		state: 'compile-timeout' | 'resource-timeout',
-	): Promise<T> {
-		const setTimer =
-			this.options.setTimeout ??
-			((handler, delay) => window.setTimeout(handler, delay));
-		let id = 0;
-		const timeout = new Promise<never>((_, reject) => {
-			id = setTimer(() => {
-				this.fail(state);
-				reject(new Error(state));
-			}, ms);
-		});
-		try {
-			return await Promise.race([operation, timeout]);
-		} finally {
-			this.clearTimeoutId(id);
-		}
-	}
 	private destroyRuntime(): void {
-		this.abort.abort();
+		this.resourceToken = undefined;
 		this.clearTimer();
-		const revoke =
-			this.options.revokeObjectURL ?? ((url) => URL.revokeObjectURL(url));
-		for (const url of this.objectUrls) revoke(url);
-		this.objectUrls.length = 0;
 		for (const listener of this.listeners) listener();
 		this.listeners.length = 0;
 	}
