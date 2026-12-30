@@ -336,6 +336,21 @@ export function formatAccelerator(accelerator: string, isMac: boolean): string {
     .join(isMac ? '' : '+')
 }
 
+/** The key names used by aria-keyshortcuts for a configured accelerator. */
+export function formatAriaAccelerator(accelerator: string, isMac: boolean): string | undefined {
+  const parts = splitAccelerator(normalizeAccelerator(accelerator))
+  const key = parts.pop()
+  if (!key) return undefined
+
+  const modifiers = new Set(parts.map((modifier) => {
+    if (modifier === 'CmdOrCtrl') return isMac ? 'Meta' : 'Control'
+    if (modifier === 'Ctrl') return 'Control'
+    return modifier
+  }))
+  const ariaKey = key === '+' ? 'Plus' : key === 'Esc' ? 'Escape' : key
+  return [...modifiers, ariaKey].join('+')
+}
+
 export function eventMatchesAccelerator(event: KeyboardLikeEvent, accelerator: string, isMac: boolean): boolean {
   return matchAccelerator(event, accelerator, isMac) !== null
 }
