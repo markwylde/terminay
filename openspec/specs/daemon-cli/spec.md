@@ -17,6 +17,8 @@ The CLI SHALL print, after an install that supplied one, the UDP port that must 
 
 When a systemd install is already on the selected release, `daemon upgrade` SHALL apply supplied address flags to the service environment and install record, restart the service once, and report the settings applied or cleared. A public host updates the direct origin and derives an advertised address if the host is a routable literal. A name or loopback host keeps the recorded candidate unless an explicit advertised address is supplied. An explicit advertised address, including an empty value, takes precedence. The active release stays the same.
 
+When a systemd upgrade switches releases and the operator supplies an address flag, the CLI SHALL save the requested settings in the service environment and install record, then restart the upgraded service once so it reads those settings. It SHALL report the settings applied or cleared and warn if the service has yet to report ready after the restart.
+
 #### Scenario: Install with an advertised address
 
 - **WHEN** `daemon install --advertise-address 192.168.2.218:51000` runs
@@ -75,6 +77,21 @@ When a systemd install is already on the selected release, `daemon upgrade` SHAL
 
 - **WHEN** both flags are supplied on an already-current systemd install
 - **THEN** the public host determines the direct origin and the explicit candidate is recorded and used, including removal when its value is empty
+
+#### Scenario: A version-changing upgrade sets the running service's advertised address
+
+- **WHEN** a systemd upgrade switches releases and supplies only `--advertise-address 192.168.1.20:52000`
+- **THEN** the environment and install record carry the new address, the upgraded service restarts with it, and the CLI reports the address
+
+#### Scenario: A version-changing upgrade clears the running service's advertised address
+
+- **WHEN** a systemd upgrade switches releases and supplies only `--advertise-address ''`
+- **THEN** the environment and install record omit the address, the upgraded service restarts without it, and the CLI confirms the clear
+
+#### Scenario: Readiness is delayed after applying address settings
+
+- **WHEN** systemd restarts the upgraded service with the saved settings and the readiness wait expires
+- **THEN** the CLI warns that the restarted service has yet to report ready
 
 ### Requirement: Status reports the advertised address
 
