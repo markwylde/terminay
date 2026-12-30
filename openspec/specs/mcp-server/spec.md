@@ -669,7 +669,7 @@ Raw pagination SHALL select only complete emitted Base64 quanta and SHALL advanc
 
 ### Requirement: Presentation search results
 
-Matches SHALL be ordered from the oldest retained visual row to the newest and each SHALL include its row text and up to the requested preceding and following visual rows. Row indexes, when returned, SHALL identify one snapshot only and SHALL NOT be cursors. Search SHALL use the same 16 KiB default and 64 KiB maximum result budget as a read, SHALL scan only the terminal's bounded retained presentation, and SHALL report the captured `output_position`, `dimensions`, `matches_truncated`, and `presentation_truncated`. It SHALL shorten context before omitting later matches and SHALL never let a large match set exceed the response budget.
+Search SHALL scan the entire bounded retained text presentation. `max_bytes` SHALL bound only the result (16 KiB default, 64 KiB maximum). Matches SHALL include row text and up to the requested surrounding visual rows, oldest match first. Search SHALL shorten context before omitting later matches. Row indexes SHALL identify one snapshot only and SHALL NOT be cursors. Search SHALL report `output_position`, `dimensions`, `matches_truncated`, and `presentation_truncated`.
 
 #### Scenario: Large match set
 
@@ -680,6 +680,16 @@ Matches SHALL be ordered from the oldest retained visual row to the newest and e
 
 - **WHEN** several rows match
 - **THEN** matches are ordered from the oldest retained visual row to the newest with their requested context rows
+
+#### Scenario: Match beyond the byte budget of a presentation read
+
+- **WHEN** a retained visual row matches the query and fits in the search response budget, but would be outside a presentation read bounded by the same byte count
+- **THEN** search returns that row when it fits in the ordered match set
+
+#### Scenario: Response omits a match
+
+- **WHEN** the byte or match-count limit omits a match after the entire retained presentation was available for search
+- **THEN** `matches_truncated` is true and `presentation_truncated` is false
 
 ### Requirement: Terminal write boundary
 
