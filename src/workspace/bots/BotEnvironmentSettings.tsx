@@ -53,10 +53,20 @@ function idleLabel(value: number | null): string {
 
 type LimitsDraft = { cpus: string; memoryGiB: string; pids: string };
 
+function formatMemoryGiB(memoryBytes: number): string {
+	const memoryGiB = memoryBytes / GIB;
+	// Ten decimal places in GiB are finer than a byte.
+	for (let digits = 0; digits <= 10; digits += 1) {
+		const text = memoryGiB.toFixed(digits);
+		if (Math.round(Number(text) * GIB) === memoryBytes) return text;
+	}
+	return String(memoryGiB);
+}
+
 function limitsDraft(limits: BotResourceLimits): LimitsDraft {
 	return {
 		cpus: String(limits.cpus),
-		memoryGiB: String(Math.round((limits.memoryBytes / GIB) * 10) / 10),
+		memoryGiB: formatMemoryGiB(limits.memoryBytes),
 		pids: String(limits.pids),
 	};
 }
