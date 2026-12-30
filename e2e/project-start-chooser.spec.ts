@@ -13,6 +13,8 @@ import {
 	rootFolderBrowser,
 	startChooserFor,
 } from './support/project-start';
+import { nextAnimationFrame } from './support/renderer-clock';
+import { reviewImage } from './support/review-images';
 import {
 	openFileExplorer,
 	selectSidebarGroup,
@@ -32,6 +34,93 @@ const projectTabTitle = (page: Page, projectId: string) =>
 	page.locator(
 		`.project-tab[data-project-id="${projectId}"] .project-tab-title`,
 	);
+
+for (const entry of ['browser menu', 'shortcut'] as const) {
+	for (const state of [
+		'Home',
+		'empty Home',
+		'a project awaiting its start choice',
+	] as const) {
+		// @covers project-start-chooser: Projects awaiting a start choice
+		test(`New project from the ${entry} works on ${state}`, async ({
+			browserCommand,
+			mainWindow,
+		}, testInfo) => {
+			const tabs = mainWindow.locator('.project-tab');
+			await expect(tabs).toHaveCount(1);
+			let awaitingProjectId: string | undefined;
+			if (state === 'a project awaiting its start choice') {
+				awaitingProjectId = await createAwaitingProject(mainWindow);
+			} else {
+				if (state === 'empty Home') {
+					await tabs.getByLabel('Close Project').click();
+					await expect(tabs).toHaveCount(0);
+				} else {
+					await mainWindow
+						.getByRole('button', { name: 'Home', exact: true })
+						.click();
+				}
+				await expect(
+					mainWindow.locator('[data-terminay-home-tabs]'),
+				).toBeVisible();
+			}
+			const countBefore = await tabs.count();
+
+			if (entry === 'browser menu') {
+				await mainWindow
+					.getByRole('menuitem', { name: 'Terminay', exact: true })
+					.click();
+				await mainWindow
+					.getByRole('menuitem', { name: /^New project/ })
+					.click();
+			} else if (state === 'Home') {
+				const keyboard = mainWindow.keyboard;
+				const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
+				await keyboard.down(modifier);
+				try {
+					await keyboard.down('p');
+					await expect(activeStartChooser(mainWindow)).toBeVisible({
+						timeout: 15_000,
+					});
+					// A repeated keydown when the next chooser is already in front
+					// still belongs to the first press.
+					await keyboard.down('p');
+					// Creation queues its pending tab before contacting the server.
+					// Let the renderer draw it, then read the count without retrying.
+					await nextAnimationFrame(mainWindow);
+					expect(await tabs.count()).toBe(countBefore + 1);
+				} finally {
+					await keyboard.up('p');
+					await keyboard.up(modifier);
+				}
+			} else {
+				await browserCommand('new-project');
+			}
+
+			await expect(tabs).toHaveCount(countBefore + 1, { timeout: 15_000 });
+			await expect(activeStartChooser(mainWindow)).toBeVisible({
+				timeout: 15_000,
+			});
+			if (awaitingProjectId !== undefined) {
+				await expect(activeStartChooser(mainWindow)).not.toHaveAttribute(
+					'data-terminay-project-id',
+					awaitingProjectId,
+				);
+				if (entry === 'browser menu') {
+					await reviewImage(
+						mainWindow,
+						testInfo,
+						'new-project-from-browser-menu',
+					);
+				}
+				await tabs
+					.and(mainWindow.locator(`[data-project-id="${awaitingProjectId}"]`))
+					.click();
+				await expect(startChooserFor(mainWindow, awaitingProjectId)).toBeVisible();
+			}
+		});
+	}
+}
 
 // @covers file-explorer-and-folder-tabs: Sidebar panes of a project with no root folder
 // @covers project-start-chooser: Home directory start

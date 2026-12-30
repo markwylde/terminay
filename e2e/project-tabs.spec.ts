@@ -9,7 +9,9 @@ import { openMacroLauncher, sendAppCommand } from './support/app';
 import {
 	activeStartChooser,
 	chooseProjectStart,
+	createAwaitingProject,
 	createStartedProject,
+	startChooserFor,
 } from './support/project-start';
 import {
 	holdTornOffProjectTab,
@@ -27,6 +29,9 @@ import {
 } from './support/server-clock';
 import { submitTerminalCommand } from './support/terminal';
 import { typeInVisibleTerminal } from './support/terminal-input';
+import { reviewImage } from './support/review-images';
+import { recordShortcut, shortcutRow } from './support/settings';
+import { pressAsTheSystem } from './support/system-input';
 import {
 	activeTerminalPanel,
 	settledTerminalSessionId,
@@ -1109,6 +1114,123 @@ test.describe('project tabs', () => {
 		await expect(mainWindow.locator('.project-tab--active')).toBeVisible();
 		await chooseProjectStart(mainWindow);
 		await expectTerminalInputFocused(mainWindow);
+	});
+
+	for (const [entry, state] of [
+		['native menu', 'no open project'],
+		['native menu', 'Home beside an open project'],
+		['native menu', 'a project awaiting its start choice'],
+		['Desktop shortcut', 'no open project'],
+		['Desktop shortcut', 'Home beside an open project'],
+	] as const) {
+		// @covers project-start-chooser: Projects awaiting a start choice
+		test(`New project from the ${entry} works with ${state}`, async ({
+			electronApp,
+			mainWindow,
+		}, testInfo) => {
+			const tabs = mainWindow.locator('.project-tab');
+			await expect(tabs).toHaveCount(1);
+			let awaitingProjectId: string | undefined;
+			if (state === 'no open project') {
+				await electronApp.evaluate(({ dialog }) => {
+					dialog.showMessageBox = async () => ({
+						checkboxChecked: false,
+						response: 0,
+					});
+				});
+				await tabs.getByLabel('Close Project').click();
+				await expect(tabs).toHaveCount(0);
+			} else if (state === 'Home beside an open project') {
+				await mainWindow
+					.getByRole('button', { name: 'Home', exact: true })
+					.click();
+			} else {
+				awaitingProjectId = await createAwaitingProject(mainWindow);
+			}
+			if (awaitingProjectId === undefined) {
+				await expect(
+					mainWindow.locator('[data-terminay-home-tabs]'),
+				).toBeVisible();
+			}
+			const countBefore = await tabs.count();
+
+			await mainWindow.bringToFront();
+			if (entry === 'native menu') {
+				await electronApp.evaluate(({ Menu }) => {
+					const terminay = Menu.getApplicationMenu()?.items.find(
+						(item) => item.label === 'Terminay',
+					);
+					const command = terminay?.submenu?.items.find(
+						(item) => item.label === 'New project',
+					);
+					if (!command?.visible || !command.enabled) {
+						throw new Error('Native New project menu item is unavailable');
+					}
+					command.click();
+				});
+			} else {
+				const modifier = process.platform === 'darwin' ? 'meta' : 'control';
+				await pressAsTheSystem(electronApp, 'P', [modifier]);
+			}
+
+			await expect(tabs).toHaveCount(countBefore + 1, { timeout: 15_000 });
+			await expect(activeStartChooser(mainWindow)).toBeVisible({
+				timeout: 15_000,
+			});
+			if (awaitingProjectId !== undefined) {
+				await expect(activeStartChooser(mainWindow)).not.toHaveAttribute(
+					'data-terminay-project-id',
+					awaitingProjectId,
+				);
+				await tabs
+					.and(mainWindow.locator(`[data-project-id="${awaitingProjectId}"]`))
+					.click();
+				await expect(startChooserFor(mainWindow, awaitingProjectId)).toBeVisible();
+			}
+			if (entry === 'native menu' && state === 'no open project') {
+				await reviewImage(
+					mainWindow,
+					testInfo,
+					'new-project-from-desktop-menu',
+				);
+			}
+		});
+	}
+
+	// @covers project-start-chooser: Projects awaiting a start choice
+	test('New project from the rebound Desktop shortcut works on a start chooser', async ({
+		appHarness,
+		electronApp,
+		mainWindow,
+	}) => {
+		const settings = await appHarness.openSettingsWindow({
+			page: mainWindow,
+			sectionId: 'keyboard-shortcuts',
+		});
+		const row = shortcutRow(settings, /^New project/u);
+		const modifier = process.platform === 'darwin' ? 'meta' : 'control';
+		await recordShortcut(row);
+		await settings.keyboard.press('ControlOrMeta+y');
+		await expect(row).toHaveAttribute('data-shortcut', 'CmdOrCtrl+Y');
+		await expect(settings.getByText('Saved', { exact: true })).toBeVisible();
+		await settings.close();
+
+		const awaitingProjectId = await createAwaitingProject(mainWindow);
+		await mainWindow.bringToFront();
+		await pressAsTheSystem(electronApp, 'Y', [modifier]);
+
+		await expect(mainWindow.locator('.project-tab')).toHaveCount(3);
+		await expect(activeStartChooser(mainWindow)).toBeVisible({
+			timeout: 15_000,
+		});
+		await expect(activeStartChooser(mainWindow)).not.toHaveAttribute(
+			'data-terminay-project-id',
+			awaitingProjectId,
+		);
+		await mainWindow
+			.locator(`.project-tab[data-project-id="${awaitingProjectId}"]`)
+			.click();
+		await expect(startChooserFor(mainWindow, awaitingProjectId)).toBeVisible();
 	});
 
 	// @covers workspace-and-project-tabs: New-project placement
