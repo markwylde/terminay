@@ -20,13 +20,22 @@ export class NodeGitCommandRunner implements GitCommandRunner {
 		if (!Number.isSafeInteger(maxOutputBytes) || maxOutputBytes <= 0)
 			throw new RangeError('maxOutputBytes must be positive');
 
+		// Read-only commands such as `status` otherwise refresh and rewrite the
+		// index, which the Git directory watch would answer with another refresh.
+		const env: NodeJS.ProcessEnv = { ...process.env, GIT_OPTIONAL_LOCKS: '0' };
+		if (options.literalPathspecs) {
+			// Git rejects literal mode when conflicting pathspec modes are inherited.
+			env.GIT_GLOB_PATHSPECS = '0';
+			env.GIT_NOGLOB_PATHSPECS = '0';
+			env.GIT_ICASE_PATHSPECS = '0';
+		}
+		const gitArgs = options.literalPathspecs
+			? ['--literal-pathspecs', ...args]
+			: [...args];
 		return new Promise<GitCommandResult>((resolve, reject) => {
-			const child = spawn('git', [...args], {
+			const child = spawn('git', gitArgs, {
 				cwd,
-				// Read-only commands such as `status` otherwise refresh and rewrite
-				// the index, which the server's own Git directory watch would observe
-				// as a change and answer with another refresh.
-				env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+				env,
 				stdio: ['ignore', 'pipe', 'pipe'],
 				windowsHide: true,
 				signal: options.signal,

@@ -23,6 +23,8 @@ export interface GitPathAdapter {
 
 export interface GitCommandOptions {
 	readonly signal?: AbortSignal;
+	/** Treat pathspecs as literal paths for this invocation. */
+	readonly literalPathspecs?: boolean;
 	/** Combined stdout/stderr cap. The runner must stop collecting at the cap. */
 	readonly maxOutputBytes?: number;
 }

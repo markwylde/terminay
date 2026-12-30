@@ -41,6 +41,7 @@ import {
 	DEFAULT_GIT_SERVICE_LIMITS,
 	type GitBranchResult,
 	type GitBranchStatus,
+	type GitCommandOptions,
 	type GitCommandResult,
 	type GitCommandRunner,
 	type GitWorktreeCreateErrorCode,
@@ -541,6 +542,7 @@ export class GitService {
 			discovery.worktreeRoot,
 			target.signal,
 			this.limits.maxDiffBytes,
+			{ literalPathspecs: path !== undefined },
 		);
 		if (result.exitCode !== 0 || result.truncated) {
 			return {
@@ -2925,13 +2927,14 @@ export class GitService {
 		cwd: string,
 		signal?: AbortSignal,
 		maxOutputBytes = this.limits.maxOutputBytes,
+		options: Pick<GitCommandOptions, 'literalPathspecs'> = {},
 	): Promise<GitCommandResult> {
 		// Nothing spawns for a closed service or a cancelled caller.
 		if (this.closed)
 			throw new GitServiceError('invalid-project', 'Git service is closed');
 		signal?.throwIfAborted();
 		try {
-			return await this.runner.run(args, cwd, { signal, maxOutputBytes });
+			return await this.runner.run(args, cwd, { ...options, signal, maxOutputBytes });
 		} catch (error) {
 			if (isAbortError(error)) throw error;
 			if (

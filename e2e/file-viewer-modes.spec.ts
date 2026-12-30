@@ -109,6 +109,41 @@ test('file viewer supports markdown image pdf hex and diff modes', async ({ crea
   await expect.poll(() => mainWindow.locator('.file-viewer-virtual-surface__row').count()).toBeLessThan(100)
 })
 
+// @covers file-viewer: Server-generated diff contract
+test('Diff isolates a bracketed filename', async ({ createWorkspace, mainWindow }) => {
+  const target = '[id].ts'
+  const workspace = await createWorkspace({
+    name: 'file-viewer-literal-diff',
+    seed: { files: { [target]: 'base\n', 'i.ts': 'base\n', 'd.ts': 'base\n' } },
+  })
+  const git = (...args: string[]) => execFileAsync('git', args, { cwd: workspace.rootDir })
+  await git('init')
+  await git('config', 'user.email', 'e2e@example.com')
+  await git('config', 'user.name', 'E2E')
+  await git('add', '--all')
+  await git('commit', '-m', 'initial')
+  await workspace.writeText('i.ts', 'changed i.ts\n')
+  await workspace.writeText('d.ts', 'changed d.ts\n')
+
+  await setProjectRoot(mainWindow, workspace.rootDir)
+  await openFileExplorer(mainWindow)
+  await fileExplorerItem(mainWindow, target).dblclick()
+  await selectFileView(mainWindow, 'Diff')
+  const diff = mainWindow.locator('.file-diff-viewer')
+  await expect(diff.getByText('No changes. This file matches HEAD.')).toBeVisible()
+  if (process.env.TERMINAY_E2E_REVIEW_IMAGES === '1') {
+    await mainWindow.screenshot({ path: test.info().outputPath('literal-diff-unchanged.png') })
+  }
+
+  await workspace.writeText(target, 'changed [id].ts\n')
+  await expect(diff).toContainText('changed [id].ts')
+  await expect(diff).not.toContainText('changed i.ts')
+  await expect(diff).not.toContainText('changed d.ts')
+  if (process.env.TERMINAY_E2E_REVIEW_IMAGES === '1') {
+    await mainWindow.screenshot({ path: test.info().outputPath('literal-diff-modified.png') })
+  }
+})
+
 // @covers file-viewer: Diff rows fit the pane
 test('a diff with long lines keeps every row the width of the pane and wraps', async ({ createWorkspace, mainWindow }) => {
   const longValue = Array.from({ length: 24 }, (_, index) => `--filter @scope/package-${index}`).join(' ')
