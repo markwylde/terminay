@@ -373,6 +373,84 @@ test('Desktop and standalone bindings list terminals and status with the same co
 	);
 });
 
+// @covers mcp-server: Presentation search results
+test('search finds an old retained visual row at every result budget that fits it (#1515)', async () => {
+	await withHost(
+		[['caller', 'project-a', 'Caller']],
+		async ({ call, processes }) => {
+			const query = 'early build error';
+			const rows = Array.from({ length: 1_000 }, (_, index) =>
+				`row ${String(index).padStart(4, '0')} ${index === 100 ? query : ''}`.padEnd(
+					76,
+					'.',
+				),
+			);
+			for (let index = 0; index < rows.length; index += 100)
+				processes.caller.emitData(
+					`${rows.slice(index, index + 100).join('\r\n')}\r\n`,
+				);
+
+			const params = { terminal: 'caller', query };
+			const read = await call('read_terminal', {
+				terminal: 'caller',
+				format: 'text',
+				max_bytes: 64 * 1024,
+			});
+			assert.equal(read.ok, true, JSON.stringify(read));
+			assert.equal(read.result.presentation_truncated, true);
+			assert.ok(read.result.output.includes(rows.at(-1)));
+			assert.ok(!read.result.output.includes(query));
+
+			for (const max_bytes of [undefined, 200, 64 * 1024]) {
+				const search = await call('search_terminal', { ...params, max_bytes });
+				assert.equal(search.ok, true, JSON.stringify(search));
+				assert.deepEqual(
+					search.result.matches.map(({ row, text }) => ({ row, text })),
+					[{ row: 100, text: rows[100] }],
+					`retained match with max_bytes=${max_bytes ?? 'default'}`,
+				);
+				assert.equal(search.result.presentation_truncated, false);
+				assert.equal(search.result.matches_truncated, false);
+				assert.equal(search.result.output_position, read.result.output_position);
+				assert.deepEqual(search.result.dimensions, read.result.dimensions);
+				assert.ok(
+					Buffer.byteLength(JSON.stringify(search.result.matches)) <=
+						(max_bytes ?? 16 * 1024),
+				);
+				assert.deepEqual(
+					search.result.matches[0].before,
+					max_bytes === 200 ? [] : rows.slice(98, 100),
+				);
+				assert.deepEqual(
+					search.result.matches[0].after,
+					max_bytes === 200 ? [] : rows.slice(101, 103),
+				);
+			}
+
+			processes.caller.emitData(query);
+			for (const [limits, expectedTexts] of [
+				[{ max_bytes: 240 }, [rows[100], query]],
+				[{ max_bytes: 150 }, [rows[100]]],
+				[{ max_bytes: 100 }, []],
+				[{ max_matches: 1 }, [rows[100]]],
+			]) {
+				const search = await call('search_terminal', { ...params, ...limits });
+				assert.equal(search.ok, true, JSON.stringify(search));
+				assert.deepEqual(
+					search.result.matches.map(({ text }) => text),
+					expectedTexts,
+				);
+				assert.equal(search.result.matches_truncated, expectedTexts.length < 2);
+				assert.equal(search.result.presentation_truncated, false);
+				assert.ok(
+					Buffer.byteLength(JSON.stringify(search.result.matches)) <=
+						(limits.max_bytes ?? 16 * 1024),
+				);
+			}
+		},
+	);
+});
+
 // @covers mcp-server: MCP non-goals
 test('a terminal title, cwd, or process id never stands in for a capability', async () => {
 	await withHost(

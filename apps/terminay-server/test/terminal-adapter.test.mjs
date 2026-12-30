@@ -474,20 +474,22 @@ test("server terminal adapter reports adapter-global availability before optiona
 });
 
 // @covers mcp-server: Presentation search results
-test("server terminal adapter searches literal presentation rows with bounded ordered context", async () => {
+test("server terminal adapter searches literal presentation rows with bounded ordered context (#1515)", async () => {
   const pty = createPtyFactory();
   const terminal = new TerminalService({
     serverId: "server-a",
     ptyFactory: pty,
     presentationCheckpoints: new TerminalPresentationCheckpointAuthority({
-      maxScrollback: 32,
+      maxScrollback: 1_000,
       checkpointIntervalBytes: 1_000_000,
       checkpointIntervalMs: 1_000_000,
     }),
     generateSessionId: () => "caller",
   });
-  await terminal.createSession({ projectId: "project-a", sessionId: "caller", cols: 20, rows: 4 });
-  pty.processes[0].emitData("first\r\na.b\r\nlast");
+  await terminal.createSession({ projectId: "project-a", sessionId: "caller", cols: 80, rows: 4 });
+  pty.processes[0].emitData("first\r\na.b\r\nlast\r\n");
+  const batch = `${"é".repeat(76)}\r\n`.repeat(100);
+  for (let index = 0; index < 6; index += 1) pty.processes[0].emitData(batch);
   const dispatch = createTerminalControlAdapter({
     adapter: createServerTerminalControlAdapter({ terminal, launchResolver: createLaunchResolver() }),
   });

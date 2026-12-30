@@ -711,7 +711,10 @@ export class TerminalPresentationCheckpointAuthority {
 		options: TerminalPresentationReadOptions,
 	): Promise<TerminalPresentationRead> {
 		const session = this.requireSession(identity);
-		const maxBytes = positive(options.maxBytes, 'maxBytes');
+		const maxBytes =
+			options.format === 'text' && options.maxBytes === undefined
+				? Number.POSITIVE_INFINITY
+				: positive(options.maxBytes, 'maxBytes');
 		const maxRows =
 			options.maxRows === undefined
 				? this.limits.maxScrollback + session.dimensions.rows
@@ -753,21 +756,22 @@ export class TerminalPresentationCheckpointAuthority {
 			});
 		}
 		const rows = presentationRows(session.terminal);
-		const fullText = rows.join('\n');
-		const permitted = rows.slice(Math.max(0, rows.length - maxRows));
-		const selected = boundedRows(permitted, maxBytes);
-		const returnedText = selected.rows.join('\n');
+		const permitted = options.maxRows === undefined ? rows : rows.slice(-maxRows);
+		const selected =
+			maxBytes === Number.POSITIVE_INFINITY
+				? { rows: permitted, droppedRows: 0, truncated: false }
+				: boundedRows(permitted, maxBytes);
+		const truncated = selected.truncated || permitted.length !== rows.length;
 		return Object.freeze({
 			...session.identity,
 			format,
 			dimensions: Object.freeze({ ...session.dimensions }),
 			position: session.processedPosition,
 			outputPosition: session.outputPosition,
-			truncated: selected.truncated || permitted.length !== rows.length,
-			droppedBytes: Math.max(
-				0,
-				byteLength(fullText) - byteLength(returnedText),
-			),
+			truncated,
+			droppedBytes: truncated
+				? byteLength(rows.join('\n')) - byteLength(selected.rows.join('\n'))
+				: 0,
 			droppedRows: rows.length - permitted.length + selected.droppedRows,
 			rows: Object.freeze(selected.rows),
 		});
