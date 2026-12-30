@@ -6,6 +6,7 @@ import {
   decodeCanonicalJson,
   decodeFrame,
   encodeFrame,
+  COMMAND_RESULT_BODY_CAPABILITY,
   DEFAULT_PROTOCOL_LIMITS,
   DEFLATE_FRAMES_CAPABILITY,
   QUERY_RESULT_BODY_CAPABILITY,
@@ -60,6 +61,26 @@ type EventSubscriptionState = {
 };
 
 const MAX_PRE_LISTENER_EVENTS = 1_024;
+
+function decodeJsonResult(
+  result: QueryResultEnvelope | CommandResultEnvelope,
+  body: Uint8Array,
+): QueryResultEnvelope | CommandResultEnvelope {
+  const kind = result.type === "query_result" ? "query" : "command";
+  if (result.resultInBody !== true) {
+    if (body.byteLength !== 0) throw new ClientError("invalid_response", `JSON ${kind} returned an unexpected binary body`);
+    return result;
+  }
+  if (result.bodyLength !== body.byteLength) throw new ClientError("invalid_response", `${kind} result body length is invalid`);
+  let value: JsonValue;
+  try {
+    value = decodeCanonicalJson(body);
+  } catch (cause) {
+    throw new ClientError("invalid_response", `${kind} result body is not valid JSON`, { cause });
+  }
+  const { resultInBody: _marker, bodyLength: _length, ...rest } = result;
+  return { ...rest, result: value };
+}
 
 function id(prefix: string): string {
   const random = typeof globalThis.crypto?.randomUUID === "function"
@@ -166,6 +187,7 @@ export class TerminayClient {
 				// A JSON result too large for the header comes back in the body,
 				// and query() reads it from there (ADR-0179).
 				QUERY_RESULT_BODY_CAPABILITY,
+				COMMAND_RESULT_BODY_CAPABILITY,
 				// Asked for only where frames can be inflated; the server decides
 				// per route whether to compress (ADR-0168).
 				...(canInflateFrames() ? [DEFLATE_FRAMES_CAPABILITY] : []),
@@ -196,19 +218,7 @@ export class TerminayClient {
     const result = response.envelope;
     const error = resultError(result);
     if (error !== undefined) throw error;
-    if (result.resultInBody === true) {
-      if (result.bodyLength !== response.body.byteLength) throw new ClientError("invalid_response", "query result body length is invalid");
-      let value: JsonValue;
-      try {
-        value = decodeCanonicalJson(response.body);
-      } catch (cause) {
-        throw new ClientError("invalid_response", "query result body is not valid JSON", { cause });
-      }
-      const { resultInBody: _marker, bodyLength: _length, ...rest } = result;
-      return { ...rest, result: value } as ClientQueryResult<T>;
-    }
-    if (response.body.byteLength !== 0) throw new ClientError("invalid_response", "JSON query returned an unexpected binary body");
-    return result as ClientQueryResult<T>;
+    return decodeJsonResult(result, response.body) as ClientQueryResult<T>;
   }
 
   async queryWithBody<T extends JsonValue = JsonValue>(operation: string, payload: JsonValue = {}, options: QueryOptions = {}): Promise<ClientBinaryQueryResult<T>> {
@@ -245,7 +255,7 @@ export class TerminayClient {
       const result = response.envelope;
       const error = resultError(result);
       if (error !== undefined) throw error;
-      return result as ClientCommandResult<T>;
+      return decodeJsonResult(result, response.body) as ClientCommandResult<T>;
     } catch (error) {
       if (error instanceof ClientDisconnectedError) throw new CommandOutcomeUnknownError(commandId, error);
       throw error;

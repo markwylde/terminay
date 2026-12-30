@@ -46,7 +46,11 @@ export class ClientOperationError extends Error {
 /** Adapt the canonical TerminayClient envelope API to feature-facing result
  * values. The transport remains injectable for browser, Desktop, and tests. */
 export class TerminayClientFacade implements QueryCommandTransport {
-  constructor(private readonly client: Pick<TerminayClient, "query" | "command"> & Partial<Pick<TerminayClient, "subscribe" | "queryWithBody">>) {}
+  constructor(private readonly client: Pick<TerminayClient, "query" | "command"> & Partial<Pick<TerminayClient, "subscribe" | "commandWithBody" | "queryWithBody" | "snapshot">>) {}
+
+  supportsCapability(capability: string): boolean {
+    return this.client.snapshot?.server?.capabilities.includes(capability) === true;
+  }
 
   async query<T extends JsonValue = JsonValue>(operation: string, payload: JsonValue = {}, options: QueryOptions = {}): Promise<T> {
 		try {
@@ -170,9 +174,8 @@ export class TerminayClientFacade implements QueryCommandTransport {
   }
 
   async commandWithBody<T extends JsonValue = JsonValue>(operation: string, payload: JsonValue = {}, body: Uint8Array = new Uint8Array(), options: CommandOptions = {}): Promise<T> {
-		const binaryClient = this.client as unknown as Pick<TerminayClient, "commandWithBody">;
-		if (typeof binaryClient.commandWithBody !== "function") throw new ClientBinaryUploadUnavailableError();
-		const result = await binaryClient.commandWithBody<T>(operation, payload, Uint8Array.from(body), options);
+		if (typeof this.client.commandWithBody !== "function") throw new ClientBinaryUploadUnavailableError();
+		const result = await this.client.commandWithBody<T>(operation, payload, Uint8Array.from(body), options);
     return (result.result ?? null) as T;
   }
 

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_PROTOCOL_LIMITS, QUERY_RESULT_BODY_CAPABILITY, decodeFrame, encodeCanonicalJson, encodeFrame,
+  COMMAND_RESULT_BODY_CAPABILITY, DEFAULT_PROTOCOL_LIMITS, QUERY_RESULT_BODY_CAPABILITY, decodeFrame, encodeCanonicalJson, encodeFrame,
 } from "@terminay/protocol";
 import { TerminayClient } from "../dist/index.js";
 
@@ -76,6 +76,7 @@ test("the client opts in to body-carried results in its hello", async () => {
   const { client, transport } = await connected();
   const hello = transport.frames.find(({ envelope }) => envelope.type === "client_hello").envelope;
   assert.ok(hello.capabilities.includes(QUERY_RESULT_BODY_CAPABILITY));
+  assert.ok(hello.capabilities.includes(COMMAND_RESULT_BODY_CAPABILITY));
   await client.close();
 });
 
@@ -120,4 +121,23 @@ test("a JSON query with a body but no marker is still rejected", async () => {
   await answer(transport, { type: "query_result", ok: true, result: { meta: 1 }, bodyLength: body.byteLength }, body);
   await assert.rejects(pending, (error) => error.code === "invalid_response");
   await client.close();
+});
+
+// @covers server-runtime-and-protocol: Large JSON command results travel in the frame body
+test("an invalid UTF-8 or JSON command result body fails the request without disconnecting", async () => {
+  const { client, transport } = await connected();
+  try {
+    for (const body of [new Uint8Array([0xff]), new TextEncoder().encode("{not json")]) {
+      const pending = client.command("review.big");
+      await tick();
+      const { commandId, correlationId } = transport.frames.findLast(({ envelope }) => envelope.type === "command").envelope;
+      transport.pushRaw(encodeFrame({
+        type: "command_result", commandId, correlationId, ok: true, resultInBody: true, bodyLength: body.byteLength,
+      }, body));
+      await assert.rejects(pending, { code: "invalid_response" });
+      assert.equal(client.state, "connected");
+    }
+  } finally {
+    await client.close();
+  }
 });

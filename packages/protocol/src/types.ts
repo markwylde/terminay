@@ -28,6 +28,9 @@ export interface QueryEnvelope { type: "query"; queryId: ProtocolId; operation: 
 /** A client lists this capability in its hello to receive JSON query results
  * that do not fit the header in the frame body (ADR-0179). */
 export const QUERY_RESULT_BODY_CAPABILITY = "query.result-body";
+export const COMMAND_RESULT_BODY_CAPABILITY = "command.result-body";
+/** Servers with this capability accept JSON replace and upsert payloads in the frame body. */
+export const MACRO_BODY_WRITES_CAPABILITY = "macros.body-writes";
 /** `resultInBody` marks a successful JSON result carried as UTF-8 JSON in the
  * frame body; it is only sent to clients that listed `query.result-body`. */
 export interface QueryResultEnvelope { type: "query_result"; queryId: ProtocolId; ok: boolean; result?: JsonValue; error?: ProtocolError; bodyLength?: number; resultInBody?: true; }
@@ -37,7 +40,7 @@ export interface CommandEnvelope {
 }
 export interface CommandResultEnvelope {
   type: "command_result"; commandId: ProtocolId; correlationId: ProtocolId; ok: boolean;
-  result?: JsonValue; error?: ProtocolError; revision?: number;
+  result?: JsonValue; error?: ProtocolError; revision?: number; bodyLength?: number; resultInBody?: true;
 }
 export interface EventEnvelope { type: "event"; subscriptionId: ProtocolId; revision: number; cursor: string; event: string; payload: JsonValue; }
 /** A bounded journal cannot replay from the requested cursor. Feature clients
@@ -75,7 +78,7 @@ const schemas: Record<Envelope["type"], string[]> = {
   server_hello: ["type", "protocolVersion", "serverId", "serverVersion", "clientId", "capabilities", "limits", "authScope"],
   capabilities: ["type", "capabilities", "limits"], incompatible_version: ["type", "supportedMin", "supportedMax", "requestedMin", "requestedMax", "error"],
   query: ["type", "queryId", "operation", "payload", "deadlineMs"], query_result: ["type", "queryId", "ok", "result", "error", "bodyLength", "resultInBody"],
-  command: ["type", "commandId", "correlationId", "operation", "payload", "expectedRevision", "deadlineMs"], command_result: ["type", "commandId", "correlationId", "ok", "result", "error", "revision"],
+  command: ["type", "commandId", "correlationId", "operation", "payload", "expectedRevision", "deadlineMs"], command_result: ["type", "commandId", "correlationId", "ok", "result", "error", "revision", "bodyLength", "resultInBody"],
   event: ["type", "subscriptionId", "revision", "cursor", "event", "payload"], event_resync: ["type", "subscriptionId", "revision", "cursor", "snapshot"], stream_open: ["type", "streamId", "sessionId", "position", "contentType"],
   stream_chunk: ["type", "streamId", "position", "final"], stream_ack: ["type", "streamId", "position"], stream_close: ["type", "streamId", "position", "error"],
   binary_start: ["type", "transferId", "size", "contentType", "checksum"], binary_chunk: ["type", "transferId", "position", "final"],
@@ -114,7 +117,8 @@ function checkCommon(value: Record<string, unknown>, type: Envelope["type"]): vo
   if ("error" in value) checkError(value.error);
   if ((type === "query_result" || type === "command_result") && value.ok === true && "error" in value) throw new TypeError("successful result has error");
   if ((type === "query_result" || type === "command_result") && value.ok === false && !("error" in value)) throw new TypeError("failed result has no error");
-  if (type === "query_result" && "resultInBody" in value) {
+  if (type === "command_result" && "bodyLength" in value && !("resultInBody" in value)) throw new TypeError("command result body requires resultInBody");
+  if ((type === "query_result" || type === "command_result") && "resultInBody" in value) {
     if (value.resultInBody !== true) throw new TypeError("invalid resultInBody");
     if (value.ok !== true) throw new TypeError("failed result has resultInBody");
     if (!("bodyLength" in value)) throw new TypeError("resultInBody requires bodyLength");
