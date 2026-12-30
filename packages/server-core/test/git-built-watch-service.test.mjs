@@ -300,7 +300,7 @@ test("releasing the only project while its watch is still being established stop
 });
 
 test("check-ignore names quoted paths that are mapped back exactly", async () => {
-  const { unquoteGitPath } = await import("../dist/gitService/observation.js");
+  const { unquoteGitPath } = await import("../dist/gitService/parse.js");
   assert.equal(unquoteGitPath("plain"), "plain");
   assert.equal(unquoteGitPath('"q\\"x"'), 'q"x');
   assert.equal(unquoteGitPath('"nl\\nx"'), "nl\nx");

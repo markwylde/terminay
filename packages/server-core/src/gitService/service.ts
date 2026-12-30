@@ -17,7 +17,6 @@ import {
 	type ObservedRepositoryLayout,
 	type ObservedWorktree,
 	scopeName,
-	unquoteGitPath,
 	workingTreeWatchRoots,
 } from './observation.js';
 import {
@@ -34,6 +33,7 @@ import {
 	parseStatus,
 	type ParsedWorktree,
 	parseWorktreeList,
+	unquoteGitPath,
 	worktreeState,
 } from './parse.js';
 import { NodeGitCommandRunner } from './runner.js';
