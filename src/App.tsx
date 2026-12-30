@@ -9509,6 +9509,9 @@ function App({
 	);
 	const executeCommandOnActiveProject = useCallback(
 		(command: AppCommand): Promise<void> => {
+			if (command === 'new-project') {
+				return createServerProject();
+			}
 			// Tabs is a Home section, not a project's, so it opens with no active
 			// panel and with no projects open at all.
 			if (command === 'show-dashboard') {
@@ -9586,6 +9589,7 @@ function App({
 			auxiliaryRouteController,
 			closeProject,
 			commandWorkspace,
+			createServerProject,
 			isCompactChrome,
 			isHomeSelected,
 			toggleHomeSidebar,
@@ -12126,6 +12130,7 @@ function App({
 				isMac,
 			);
 			if (
+				command !== 'new-project' &&
 				command !== 'show-dashboard' &&
 				command !== 'open-recordings' &&
 				command !== 'toggle-status-bar' &&
