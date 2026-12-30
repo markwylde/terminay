@@ -1337,6 +1337,13 @@ The Desktop pairing surface SHALL distinguish submitting, waiting for host appro
 - **WHEN** the user cancels while Desktop is waiting for approval
 - **THEN** the attempt ends at once, the pairing action becomes available again, and no error is shown for the cancellation
 
+#### Scenario: User cancels while Desktop prepares the first connection
+
+- **WHEN** the user cancels after enrollment while Desktop is preparing the connection and before the workspace switch starts
+- **THEN** the privileged host cancels the connection attempt and closes any transport opened for it
+- **AND** the current workspace and its auxiliary windows stay open and the enrolled profile remains available for a later connection
+- **AND** the pairing action becomes available again and Desktop presents neither connection success nor a cancellation error
+
 #### Scenario: Network path degrades and recovers
 
 - **WHEN** the WebRTC path is reported degraded and then recovers during an attempt
