@@ -416,6 +416,7 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 	const log = options.log ?? (() => {});
 	const currentVersion = versionString(options.currentVersion) ?? '0.0.0';
 	const installable = canInstallInPlace(options);
+	const nativeMacUpdater = options.nativeMacUpdater;
 	const feedUrl = (prerelease: PrereleaseChannel): string =>
 		options.testFeedUrl ?? prereleaseFeedUrl(prerelease);
 
@@ -425,10 +426,22 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 	let checkedAt: string | null = null;
 	let lastCheckStartedAt = Number.NEGATIVE_INFINITY;
 	let latestVersion: string | null = null;
-	/** The source the running check reads, and the one the shown version came from. */
-	let checkSource: UpdateSource = channel;
 	let offeredSource: UpdateSource | null = null;
 	let downloadedVersion: string | null = null;
+	let downloadedSource: UpdateSource | null = null;
+	type FeedCheck = {
+		generation: number;
+		source: UpdateSource;
+		version: string | null;
+		expectedVersion: string | null;
+		payloadReceived: boolean;
+	};
+	let feedCheck: FeedCheck | null = null;
+	let activeDownload: {
+		settled: Promise<void>;
+		cancel: () => void;
+		generation: number;
+	} | null = null;
 	let downloadPercent: number | null = null;
 	let failure: string | null = null;
 	let notesVersion: string | null = null;
@@ -452,11 +465,9 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 	let callingInstaller = false;
 
 	function status(): AppUpdateStatus {
-		// While a newer release downloads over a waiting one, name the newer.
-		const shownVersion =
-			state === 'downloading'
-				? (latestVersion ?? downloadedVersion)
-				: (downloadedVersion ?? latestVersion);
+		const showDownloaded = state !== 'downloading' && downloadedVersion !== null;
+		const shownVersion = showDownloaded ? downloadedVersion : (latestVersion ?? downloadedVersion);
+		const shownSource = showDownloaded ? downloadedSource : offeredSource;
 		const hasUpdate =
 			downloadedVersion !== null ||
 			(state === 'available' && latestVersion !== null);
@@ -470,10 +481,7 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 			errorMessage: failure,
 			hasUpdate,
 			latestVersion: shownVersion,
-			releaseUrl:
-				shownVersion === null
-					? null
-					: releasePageUrl(offeredSource ?? channel, shownVersion),
+			releaseUrl: shownVersion === null ? null : releasePageUrl(shownSource ?? channel, shownVersion),
 			releaseNotes,
 			releaseNotesError,
 			channelLatest: installable ? channelLatest : null,
@@ -534,6 +542,7 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 		info: UpdateInfoLike,
 	): void {
 		downloadedVersion = version;
+		downloadedSource = source;
 		latestVersion = version;
 		offeredSource = source;
 		downloadPercent = 100;
@@ -541,21 +550,41 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 		state = 'ready';
 		loadNotes(version, source, info);
 		const restart = installingLatest === version;
-		if (restart) {
-			installingLatest = null;
-			restartRequested = true;
-		}
+		installingLatest = null;
+		if (restart) restartRequested = true;
 		options.onStatusChanged?.();
 		if (restart) options.onRestartRequested?.();
+	}
+
+	async function refreshChannel(requestedGeneration: number): Promise<AppUpdateStatus> {
+		if (inFlight) await inFlight.catch(() => {});
+		if (requestedGeneration !== generation) return status();
+		if (preparingMacUpdate !== null) {
+			deferredChannelCheck = true;
+			return status();
+		}
+		if (activeDownload !== null && activeDownload.generation !== requestedGeneration)
+			await activeDownload.settled;
+		// An Install latest request can join the drain while we wait. Its
+		// rejection must stay with its caller instead of aborting this check.
+		while (inFlight !== null && requestedGeneration === generation)
+			await inFlight.catch(() => {});
+		if (requestedGeneration !== generation) return status();
+		const refreshed = await check({ force: true });
+		options.onStatusChanged?.();
+		return refreshed;
 	}
 
 	function resumeChannelCheck(): void {
 		if (!deferredChannelCheck) return;
 		deferredChannelCheck = false;
-		void (async () => {
-			if (inFlight) await inFlight.catch(() => {});
-			await check({ force: true });
-		})();
+		void refreshChannel(generation).catch((error) => log('[updater] channel check failed', error));
+	}
+
+	function forgetDownloadedUpdate(): void {
+		downloadedVersion = null;
+		downloadedSource = null;
+		restartRequested = false;
 	}
 
 	function updateFailed(error: unknown): void {
@@ -565,6 +594,11 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 			if (callingInstaller) settleUpdateQuit({ error });
 			return;
 		}
+		if (feedCheck?.generation !== generation) {
+			preparingMacUpdate = null;
+			resumeChannelCheck();
+			return;
+		}
 		log('[updater] update failed', error);
 		failure = errorMessage(error);
 		installingLatest = null;
@@ -572,10 +606,9 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 			// Squirrel refused the ZIP. A wrapper error may follow for the same
 			// failure, so remove the candidate from both update states.
 			preparingMacUpdate = null;
-			downloadedVersion = null;
+			forgetDownloadedUpdate();
 			latestVersion = null;
 			offeredSource = null;
-			restartRequested = false;
 			notesVersion = null;
 			releaseNotes = null;
 			releaseNotesError = null;
@@ -606,7 +639,6 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 	async function getUpdater(): Promise<UpdaterLike> {
 		if (!updaterPromise) {
 			updaterPromise = options.loadUpdater().then((updater) => {
-				const nativeMacUpdater = options.nativeMacUpdater;
 				updater.autoDownload = true;
 				updater.autoInstallOnAppQuit = true;
 				updater.fullChangelog = false;
@@ -614,7 +646,8 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 					const prepared = preparingMacUpdate;
 					if (prepared === null) return;
 					preparingMacUpdate = null;
-					markUpdateReady(prepared.version, prepared.source, prepared.info);
+					if (feedCheck?.generation === generation)
+						markUpdateReady(prepared.version, prepared.source, prepared.info);
 					resumeChannelCheck();
 				});
 				nativeMacUpdater?.on('error', (error) => {
@@ -626,26 +659,47 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 				});
 				updater.on('checking-for-update', () => {
 					// A downloaded update stays ready while the feed is re-read.
-					if (state !== 'downloading' && downloadedVersion === null)
+					if (feedCheck?.generation === generation && downloadedVersion === null)
 						state = 'checking';
 				});
 				updater.on('update-available', (info: UpdateInfoLike) => {
+					if (feedCheck?.generation !== generation) {
+						// electron-updater starts its download after notifying listeners.
+						updater.autoDownload = false;
+						return;
+					}
 					const version = versionString(info.version);
-					if (!version) return;
-					noteChannelLatest(version, checkSource);
+					if (!version) {
+						updater.autoDownload = false;
+						updateFailed(new Error('The update feed did not name a valid version.'));
+						return;
+					}
+					noteChannelLatest(version, feedCheck.source);
+					if (
+						feedCheck.expectedVersion !== null &&
+						version !== feedCheck.expectedVersion &&
+						compareVersions(version, currentVersion) <= 0
+					) {
+						// Only the confirmed build may move backwards.
+						updater.autoDownload = false;
+						state = downloadedVersion === null ? 'idle' : 'ready';
+						return;
+					}
+					feedCheck.version = version;
 					latestVersion = version;
-					offeredSource = checkSource;
+					offeredSource = feedCheck.source;
 					failure = null;
 					if (downloadedVersion !== version) {
 						state = 'downloading';
 						downloadPercent = 0;
 					}
-					loadNotes(version, checkSource, info);
+					loadNotes(version, feedCheck.source, info);
 					options.onStatusChanged?.();
 				});
 				updater.on('update-not-available', (info?: UpdateInfoLike) => {
+					if (feedCheck?.generation !== generation) return;
 					const version = versionString(info?.version);
-					if (version) noteChannelLatest(version, checkSource);
+					if (version) noteChannelLatest(version, feedCheck.source);
 					if (downloadedVersion === null) {
 						state = 'idle';
 						latestVersion = null;
@@ -653,23 +707,44 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 					}
 				});
 				updater.on('download-progress', (progress: { percent?: unknown }) => {
-					if (typeof progress.percent === 'number')
+					if (
+						feedCheck?.generation === generation &&
+						state === 'downloading' &&
+						typeof progress.percent === 'number'
+					)
 						downloadPercent = Math.max(0, Math.min(100, progress.percent));
 				});
 				updater.on('update-downloaded', (info: UpdateInfoLike) => {
 					const version = versionString(info.version);
-					if (!version) return;
+					if (feedCheck?.generation !== generation || !version || feedCheck.version !== version) {
+						// The updater can finish cache work despite cancellation.
+						// This also prevents MacUpdater from handing the ZIP to Squirrel.
+						updater.autoInstallOnAppQuit = false;
+						if (nativeMacUpdater === undefined) forgetDownloadedUpdate();
+						if (feedCheck?.generation === generation) {
+							updateFailed(new Error('The downloaded update did not match the offered version.'));
+						} else if (state === 'ready' && downloadedVersion === null) {
+							state = 'idle';
+							offeredSource = null;
+							downloadPercent = null;
+							options.onStatusChanged?.();
+						}
+						return;
+					}
+					feedCheck.payloadReceived = true;
+					updater.autoInstallOnAppQuit = true;
 					if (nativeMacUpdater === undefined) {
-						markUpdateReady(version, checkSource, info);
+						markUpdateReady(version, feedCheck.source, info);
 						return;
 					}
 					// The wrapper is about to serve the ZIP to Squirrel. Only its
 					// native completion event can make this payload installable.
-					preparingMacUpdate = { version, source: checkSource, info };
+					preparingMacUpdate = { version, source: feedCheck.source, info };
 					latestVersion = version;
 					downloadPercent = 100;
 					if (downloadedVersion !== version) {
 						downloadedVersion = null;
+						downloadedSource = null;
 						state = 'downloading';
 					}
 					options.onStatusChanged?.();
@@ -758,38 +833,79 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 		return { source: prereleaseChannel, version: prerelease.value };
 	}
 
-	async function checkInPlace(): Promise<void> {
-		const updater = await getUpdater();
-		// Stable has one source, so only a prerelease channel pays for the
-		// probe. When neither source can be read the updater still checks the
-		// channel's rolling prerelease and reports the failure itself.
-		const checking = channel;
-		checkSource =
-			checking === 'stable'
-				? 'stable'
-				: await selectSource().then(
-						(selected) => {
-							noteChannelLatest(selected.version, selected.source);
-							return selected.source;
-						},
-						() => checking,
-					);
-		configureFeed(updater, checkSource);
-		const result = (await updater.checkForUpdates()) as {
-			downloadPromise?: Promise<unknown> | null;
-		} | null;
-		// Download progress and failure arrive as events; the promise itself only
-		// needs containing so a failed download is not an unhandled rejection.
-		void result?.downloadPromise?.catch(() => {});
+	async function checkFeed(
+		updater: UpdaterLike,
+		source: UpdateSource,
+		startedGeneration: number,
+		expectedVersion: string | null,
+	): ReturnType<UpdaterLike['checkForUpdates']> {
+		const operation: FeedCheck = {
+			generation: startedGeneration,
+			source,
+			version: null,
+			expectedVersion,
+			payloadReceived: false,
+		};
+		feedCheck = operation;
+		configureFeed(updater, source);
+		updater.autoDownload = true;
+		updater.allowDowngrade = expectedVersion !== null;
+		let result: Awaited<ReturnType<UpdaterLike['checkForUpdates']>>;
+		try {
+			result = await updater.checkForUpdates();
+		} finally {
+			updater.allowDowngrade = false;
+		}
+		if (result?.downloadPromise) {
+			const clear = () => {
+				if (activeDownload === download) activeDownload = null;
+			};
+			let cancelled = false;
+			const download = {
+				generation: operation.generation,
+				settled: result.downloadPromise.then(clear, clear),
+				cancel() {
+					if (operation.payloadReceived || cancelled) return;
+					cancelled = true;
+					updater.autoInstallOnAppQuit = false;
+					// BaseUpdater can clear or replace the shared pending cache.
+					if (nativeMacUpdater === undefined) {
+						forgetDownloadedUpdate();
+						state = 'idle';
+						offeredSource = null;
+						downloadPercent = null;
+					}
+					result.cancellationToken?.cancel();
+				},
+			};
+			activeDownload = download;
+			if (operation.generation !== generation) {
+				download.cancel();
+				options.onStatusChanged?.();
+			}
+		}
+		return result;
 	}
 
-	async function checkForNotice(): Promise<void> {
+	async function checkInPlace(startedGeneration: number): Promise<void> {
+		const updater = await getUpdater();
+		if (startedGeneration !== generation) return;
+		// Stable has one source. If neither prerelease source can be probed,
+		// let the updater check the rolling feed and report its own failure.
+		const checking = channel;
+		const selected = checking === 'stable' ? null : await selectSource().catch(() => null);
+		if (startedGeneration !== generation) return;
+		if (selected) noteChannelLatest(selected.version, selected.source);
+		await checkFeed(updater, selected?.source ?? checking, startedGeneration, null);
+	}
+
+	async function checkForNotice(startedGeneration: number): Promise<void> {
 		if (sourceMetadataUrl(channel, options.platform, feedUrl) === null) {
 			state = 'idle';
 			return;
 		}
 		const { source, version } = await selectSource();
-		checkSource = source;
+		if (startedGeneration !== generation) return;
 		noteChannelLatest(version, source);
 		if (compareVersions(version, currentVersion) > 0) {
 			latestVersion = version;
@@ -814,8 +930,8 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 		if (state !== 'downloading' && state !== 'ready') state = 'checking';
 		failure = null;
 		try {
-			if (installable) await checkInPlace();
-			else await checkForNotice();
+			if (installable) await checkInPlace(startedGeneration);
+			else await checkForNotice(startedGeneration);
 		} catch (error) {
 			if (startedGeneration === generation) {
 				log('[updater] check failed', error);
@@ -824,6 +940,7 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 				else state = latestVersion !== null ? 'available' : 'error';
 			}
 		}
+		if (startedGeneration !== generation) return status();
 		if (state === 'checking') state = latestVersion !== null ? 'available' : 'idle';
 		checkedAt = new Date(now()).toISOString();
 		if (notesPromise) await notesPromise.catch(() => {});
@@ -832,11 +949,16 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 
 	async function runInstallLatest(
 		expectedVersion: string,
+		startedGeneration: number,
 	): Promise<AppUpdateStatus> {
 		if (preparingMacUpdate !== null)
 			throw new Error('macOS is preparing an update. Try again when it finishes.');
+		if (activeDownload !== null)
+			throw new Error('An update is downloading. Try again when it finishes.');
 		const updater = await getUpdater();
+		if (startedGeneration !== generation) return status();
 		const selected = await selectSource();
+		if (startedGeneration !== generation) return status();
 		noteChannelLatest(selected.version, selected.source);
 		if (compareVersions(selected.version, currentVersion) === 0)
 			throw new Error(
@@ -846,25 +968,19 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 			throw new Error(
 				`The ${CHANNEL_NAMES[channel]} channel now publishes ${selected.version}, not ${expectedVersion}. Review it and try again.`,
 			);
-		checkSource = selected.source;
-		configureFeed(updater, selected.source);
 		installingLatest = selected.version;
 		failure = null;
-		// The one check that may move backwards (ADR-0117). Downloading needs no
-		// permission of its own, so it is withdrawn as soon as the check settles.
-		updater.allowDowngrade = true;
-		let result: { downloadPromise?: Promise<unknown> | null } | null;
-		try {
-			result = (await updater.checkForUpdates()) as typeof result;
-		} catch (error) {
+		const result = await checkFeed(updater, selected.source, startedGeneration, selected.version).catch(
+			(error: unknown) => {
+				if (startedGeneration !== generation) return null;
+				installingLatest = null;
+				throw error;
+			},
+		);
+		if (startedGeneration !== generation) return status();
+		if (installingLatest !== null && !result?.downloadPromise) {
 			installingLatest = null;
-			throw error;
-		} finally {
-			updater.allowDowngrade = false;
-		}
-		void result?.downloadPromise?.catch(() => {});
-		if (installingLatest !== null && state !== 'downloading' && state !== 'ready') {
-			installingLatest = null;
+			options.onStatusChanged?.();
 			throw new Error(
 				`Terminay ${selected.version} could not be fetched from the ${CHANNEL_NAMES[channel]} channel.`,
 			);
@@ -881,9 +997,13 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 			return Promise.reject(
 				new Error('A development build has no release version to replace.'),
 			);
+		const startedGeneration = generation;
 		const run = (async () => {
 			if (inFlight) await inFlight.catch(() => {});
-			return runInstallLatest(expectedVersion);
+			if (activeDownload !== null && activeDownload.generation !== startedGeneration)
+				await activeDownload.settled;
+			if (startedGeneration !== generation) return status();
+			return runInstallLatest(expectedVersion, startedGeneration);
 		})();
 		const tracked: Promise<AppUpdateStatus> = run.finally(() => {
 			if (inFlight === tracked) inFlight = null;
@@ -898,7 +1018,12 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 	}): Promise<AppUpdateStatus> {
 		if (inFlight) return inFlight;
 		// The native result has no version we can match to a concurrent check.
-		if (preparingMacUpdate !== null || restartRequested || settleUpdateQuit !== null)
+		if (
+			activeDownload !== null ||
+			preparingMacUpdate !== null ||
+			restartRequested ||
+			settleUpdateQuit !== null
+		)
 			return Promise.resolve(status());
 		const elapsed = now() - lastCheckStartedAt;
 		const due =
@@ -907,10 +1032,11 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 			(checkOptions?.force === true && elapsed >= MIN_RECHECK_MS) ||
 			(state === 'error' && elapsed >= MIN_RECHECK_MS);
 		if (!due) return Promise.resolve(status());
-		inFlight = runCheck().finally(() => {
-			inFlight = null;
+		const tracked = runCheck().finally(() => {
+			if (inFlight === tracked) inFlight = null;
 		});
-		return inFlight;
+		inFlight = tracked;
+		return tracked;
 	}
 
 	return {
@@ -920,26 +1046,22 @@ export function createAppUpdater(options: AppUpdaterOptions): AppUpdater {
 		async setChannel(next) {
 			if (next === channel) return status();
 			channel = next;
-			generation += 1;
-			// What was found on the other channel no longer applies. A payload
-			// already downloaded stays installable on quit; electron-updater
-			// replaces it if the new channel offers something newer.
+			const requestedGeneration = ++generation;
+			installingLatest = null;
 			latestVersion = null;
 			channelLatest = null;
+			checkedAt = null;
+			lastCheckStartedAt = Number.NEGATIVE_INFINITY;
+			failure = null;
 			notesVersion = null;
 			releaseNotes = null;
 			releaseNotesError = null;
-			if (downloadedVersion === null) {
-				state = 'idle';
-				offeredSource = null;
-			}
-			if (inFlight) await inFlight.catch(() => {});
-			lastCheckStartedAt = Number.NEGATIVE_INFINITY;
-			if (preparingMacUpdate !== null) {
-				deferredChannelCheck = true;
-				return status();
-			}
-			return check({ force: true });
+			state = downloadedVersion === null ? 'idle' : 'ready';
+			downloadPercent = downloadedVersion === null ? null : 100;
+			offeredSource = downloadedSource;
+			activeDownload?.cancel();
+			options.onStatusChanged?.();
+			return refreshChannel(requestedGeneration);
 		},
 		requestRestartToUpdate() {
 			if (!installable || downloadedVersion === null) return false;
