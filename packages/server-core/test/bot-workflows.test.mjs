@@ -192,3 +192,18 @@ test('a notification, an excerpt and a bookmark leave the tag out', async (t) =>
 	await me.call('chat_post', { text: '<workflow id="wf-1">', key: 'k2' });
 	assert.equal(r.messages.unacknowledged(bot).body, 'Workflow progress');
 });
+
+test('a terminal-only reply keeps its tag in the message and uses words for its notice and excerpt', async (t) => {
+	const r = setup(t);
+	const me = r.run();
+	const root = r.messages.post(bot, 'user', 'Where is the build?', null, 'terminal-root');
+	r.messages.acknowledge(bot, root.sequence);
+	const text = '<terminal id="server:session:7@12345"/>';
+	const { messageId } = await me.call('chat_post', { text, threadId: root.id, key: 'terminal-reply' });
+	assert.equal(r.messages.get(bot, messageId).text, text);
+	assert.equal(r.messages.unacknowledged(bot).body, 'Terminal link');
+	const { items } = await me.call('chat_list', { threadId: root.id });
+	assert.equal(items.find((row) => row.id === messageId).excerpt, 'Terminal link');
+	const detail = await me.call('chat_get', { messageId });
+	assert.equal(JSON.stringify(detail).includes('chat_reference'), false);
+});

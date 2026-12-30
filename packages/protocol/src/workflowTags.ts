@@ -1,19 +1,41 @@
 /**
- * A workflow shown in a bot's message (bot-workflows): `<workflow id="…">`.
- * The tag is found here, before Markdown is drawn, so no other HTML in a
- * message ever is.
+ * The workflow and terminal references recognized in bot message text.
+ * These tags become typed parts before Markdown renders the text.
  */
 
 /** Workflows drawn in one message; a later tag is left out. */
 export const MESSAGE_WORKFLOW_LIMIT = 20;
+export const MESSAGE_TERMINAL_LIMIT = 20;
+
+export type MessageTerminalReference = Readonly<{
+	sessionId: string;
+	createdAt: number;
+}>;
 
 export type MessagePart =
 	| { readonly kind: 'text'; readonly text: string }
-	| { readonly kind: 'workflow'; readonly id: string };
+	| { readonly kind: 'workflow'; readonly id: string }
+	| { readonly kind: 'terminal'; readonly reference: MessageTerminalReference };
 
 const TAG =
-	/<workflow\s+id\s*=\s*(?:"([^"<>]*)"|'([^'<>]*)')\s*\/?>(?:\s*<\/workflow\s*>)?/giu;
+	/<(workflow|terminal)\s+id\s*=\s*(?:"([^"<>]*)"|'([^'<>]*)')\s*\/?>(?:\s*<\/\1\s*>)?/giu;
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
+
+const TERMINAL_REFERENCE = /^([A-Za-z0-9][A-Za-z0-9._:-]{0,127})@(0|[1-9][0-9]{0,15})$/u;
+
+function parseTerminalReference(value: string): MessageTerminalReference | undefined {
+	const match = TERMINAL_REFERENCE.exec(value);
+	if (match === null || match[1] === undefined) return undefined;
+	const createdAt = Number(match[2]);
+	if (!Number.isSafeInteger(createdAt)) return undefined;
+	return { sessionId: match[1], createdAt };
+}
+
+/** Format a copyable terminal tag from the server's workspace session record. */
+export function messageTerminalTag(reference: MessageTerminalReference): string | undefined {
+	const id = `${reference.sessionId}@${reference.createdAt}`;
+	return parseTerminalReference(id) === undefined ? undefined : `<terminal id="${id}"/>`;
+}
 
 /** The ranges of code blocks and code spans, whose text is shown as written. */
 function codeRanges(text: string): (readonly [number, number])[] {
@@ -66,13 +88,14 @@ function codeRanges(text: string): (readonly [number, number])[] {
 	return ranges;
 }
 
-/** A message's text in order: the words, and the workflows among them. */
+/** A message's text in order: the words and the references among them. */
 export function messageParts(text: string): readonly MessagePart[] {
-	if (!/<workflow\s/iu.test(text)) return [{ kind: 'text', text }];
+	if (!/<(?:workflow|terminal)\s/iu.test(text)) return [{ kind: 'text', text }];
 	const code = codeRanges(text);
 	const parts: MessagePart[] = [];
 	let from = 0;
-	let shown = 0;
+	let workflows = 0;
+	let terminals = 0;
 	const words = (to: number) => {
 		const slice = text.slice(from, to);
 		if (slice.trim() !== '') parts.push({ kind: 'text', text: slice });
@@ -80,13 +103,21 @@ export function messageParts(text: string): readonly MessagePart[] {
 	for (const match of text.matchAll(TAG)) {
 		const at = match.index;
 		if (code.some(([start, end]) => at >= start && at < end)) continue;
-		words(at);
-		from = at + match[0].length;
-		const id = match[1] ?? match[2] ?? '';
-		if (shown >= MESSAGE_WORKFLOW_LIMIT) continue;
-		shown += 1;
-		// An id no workflow can have is still drawn, as one that is not available.
-		parts.push({ kind: 'workflow', id: ID.test(id) ? id : '' });
+		const id = match[2] ?? match[3] ?? '';
+		if (match[1]?.toLowerCase() === 'terminal') {
+			const reference = parseTerminalReference(id);
+			if (reference === undefined) continue;
+			words(at);
+			from = at + match[0].length;
+			if (terminals++ < MESSAGE_TERMINAL_LIMIT)
+				parts.push({ kind: 'terminal', reference });
+		} else {
+			words(at);
+			from = at + match[0].length;
+			// An id no workflow can have is still drawn, as one that is not available.
+			if (workflows++ < MESSAGE_WORKFLOW_LIMIT)
+				parts.push({ kind: 'workflow', id: ID.test(id) ? id : '' });
+		}
 	}
 	words(text.length);
 	return parts;
@@ -99,5 +130,7 @@ export function messageWords(text: string): string {
 	const words = parts
 		.flatMap((part) => (part.kind === 'text' ? [part.text.trim()] : []))
 		.join('\n');
-	return words === '' ? 'Workflow progress' : words;
+	if (words !== '') return words;
+	if (parts.some((part) => part.kind === 'workflow')) return 'Workflow progress';
+	return parts.some((part) => part.kind === 'terminal') ? 'Terminal link' : text;
 }

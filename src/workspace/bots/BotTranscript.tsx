@@ -48,6 +48,7 @@ import {
 } from 'react';
 import { BotAvatar } from './BotAvatar';
 import { MessageWorkflow } from '../workflows/WorkflowEmbed';
+import { MessageTerminal } from './MessageTerminal';
 import { MessageMdx } from './MessageMdx';
 import {
 	attachmentPreviewKind,
@@ -1569,7 +1570,7 @@ function turnBlocks(
 
 type AgentTextProps = Parameters<typeof AgentMarkdown>[0];
 
-/** A bot's words, with any workflow it names drawn where its tag is. */
+/** Draw a bot's workspace references at their place in its words. */
 function AgentText(props: AgentTextProps) {
 	const parts = useMemo(() => messageParts(props.text), [props.text]);
 	if (parts.every((part) => part.kind === 'text'))
@@ -1590,6 +1591,8 @@ function AgentText(props: AgentTextProps) {
 			{parts.map((part, index) =>
 				part.kind === 'workflow' ? (
 					<MessageWorkflow key={`${index}:${part.id}`} id={part.id} />
+				) : part.kind === 'terminal' ? (
+					<MessageTerminal key={index} reference={part.reference} />
 				) : (
 					<AgentMarkdown
 						key={`${index}:text`}

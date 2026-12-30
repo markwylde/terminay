@@ -4,6 +4,7 @@ import {
 	type BotActionTarget,
 	FEATURE_CAPABILITIES,
 	type JsonValue,
+	type MessageTerminalReference,
 } from '@terminay/protocol';
 import {
 	type ActivitySessionSnapshot,
@@ -525,6 +526,7 @@ import { HeaderPopup } from './workspace/HeaderPopup';
 import {
 	areTerminalActivityIndicatorsEnabled,
 	buildProjectInventoryEntries,
+	serverActivityPresentationState,
 	getEffectiveTerminalTabColor,
 	type InventoryPanelParams,
 	type InventoryPanelSource,
@@ -608,6 +610,8 @@ import {
 import type { BotActionReveal } from './workspace/bots/botActions';
 import { BotAttachmentPreview } from './workspace/bots/BotAttachmentPreview';
 import { BotTab } from './workspace/bots/BotTab';
+import { MessageTerminalProvider } from './workspace/bots/MessageTerminal';
+import { resolveMessageTerminal } from './workspace/bots/messageTerminalTarget';
 import { BotsSection } from './workspace/bots/BotsSection';
 import { BotTabIcon, BotsSidebarList } from './workspace/bots/BotsSidebarList';
 import { requestNewBot } from './workspace/bots/botFocus';
@@ -1205,19 +1209,7 @@ function sendTerminalPanelInput(sessionId: string, data: string): void {
 function serverActivityEvaluation(
 	snapshot: ActivitySessionSnapshot,
 ): TerminalActivityEvaluation {
-	if (snapshot.attention && !snapshot.acknowledged) {
-		return { nextDeadline: null, state: 'attention' };
-	}
-	if (snapshot.uncertain) {
-		return { nextDeadline: null, state: 'unknown' };
-	}
-	if (snapshot.status === 'working') {
-		return { nextDeadline: null, state: 'recent' };
-	}
-	return {
-		nextDeadline: null,
-		state: snapshot.acknowledged ? 'viewed' : 'unviewed',
-	};
+	return { nextDeadline: null, state: serverActivityPresentationState(snapshot) };
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -9071,11 +9063,18 @@ function App({
 	 * the folder on screen.
 	 */
 	const activatePanelInProject = useCallback(
-		(projectId: string, panelId: string, knownFolderId?: string) => {
+		(
+			projectId: string,
+			panelId: string,
+			knownFolderId?: string,
+			stillAvailable?: () => boolean,
+		) => {
+			if (stillAvailable?.() === false) return;
 			const folderId = knownFolderId ?? folderIdOfPanel(projectId, panelId);
 			if (folderId !== undefined) selectFolder(projectId, folderId);
 			activateProjectRef.current(projectId);
 			window.requestAnimationFrame(() => {
+				if (stillAvailable?.() === false) return;
 				const workspace =
 					workspaceRefs.current.get(projectId, folderId) ??
 					workspaceOfPanel(projectId, panelId);
@@ -10844,6 +10843,77 @@ function App({
 			terminalClientContext?.workspaceSnapshotStore,
 		],
 	);
+	const [terminalLink, setTerminalLink] = useState<{
+		serverId: string;
+		reference: MessageTerminalReference;
+	}>();
+	const adoptingTerminalLink = useRef<typeof terminalLink>(undefined);
+	const openMessageTerminal = useCallback(
+		(serverId: string, reference: MessageTerminalReference) => {
+			const source = byServerId.get(serverId)?.context?.workspaceSnapshotStore;
+			if (resolveMessageTerminal(source?.snapshot, serverId, reference) === undefined)
+				return;
+			setTerminalLink({ serverId, reference });
+			if (serverId !== currentServerId) {
+				pendingServerActivationRef.current = null;
+				setRequestedServerId(serverId);
+			}
+		},
+		[byServerId, currentServerId],
+	);
+	useEffect(() => {
+		if (terminalLink === undefined) return;
+		const timer = window.setTimeout(() => {
+			setTerminalLink((current) => current === terminalLink ? undefined : current);
+		}, 10_000);
+		return () => window.clearTimeout(timer);
+	}, [terminalLink]);
+	useEffect(() => {
+		if (terminalLink === undefined || terminalLink.serverId !== currentServerId) return;
+		const { serverId, reference } = terminalLink;
+		const store = workspaceSnapshotStoreRef.current;
+		if (store?.snapshot?.serverId !== serverId) return;
+		const target = resolveMessageTerminal(store.snapshot, serverId, reference);
+		if (target === undefined) {
+			setTerminalLink(undefined);
+			return;
+		}
+		const { panel, project } = target;
+		if (project.kind === 'automations') {
+			setTerminalLink(undefined);
+			selectHome();
+			openInHome({ kind: 'terminal', serverId, panelId: panel.id });
+			return;
+		}
+		if (elsewhere?.placement[project.id] === 'other-view') {
+			if (boundWorkspaceViewId === null || adoptingTerminalLink.current === terminalLink) return;
+			adoptingTerminalLink.current = terminalLink;
+			void store.moveProject({ projectId: project.id, targetViewId: boundWorkspaceViewId })
+				.catch(() => setTerminalLink((current) => current === terminalLink ? undefined : current));
+			return;
+		}
+		const workspace = workspaceOfPanel(project.id, panel.id);
+		if (workspace?.terminalSessionForPanel(panel.id) !== reference.sessionId) return;
+		setTerminalLink(undefined);
+		activatePanelInProject(project.id, panel.id, panel.folderId, () => {
+			const latest = resolveMessageTerminal(workspaceSnapshotStoreRef.current?.snapshot, serverId, reference);
+			return latest?.panel.id === panel.id &&
+				latest.panel.folderId === panel.folderId &&
+				latest.project.id === project.id;
+		});
+	}, [
+		activatePanelInProject,
+		boundWorkspaceViewId,
+		currentServerId,
+		elsewhere,
+		inventoryByProject,
+		openInHome,
+		selectHome,
+		terminalLink,
+		workspaceOfPanel,
+		workspaceSnapshot,
+	]);
+
 	/**
 	 * Reveal what a bot's recorded Terminay action touched (ADR-0134), through
 	 * the same navigation the rest of the workspace uses. Only server IDs the
@@ -13323,13 +13393,22 @@ function App({
 							/>
 						)}
 						renderBot={(target, host) => (
-							<BotTab
-								server={serverBots.get(target.serverId)}
-								botId={target.botId}
-								view={target.view}
-								host={host}
-								onRevealAction={revealBotAction}
-							/>
+							<MessageTerminalProvider
+								serverId={target.serverId}
+								connection={byServerId.get(target.serverId)?.context}
+								inventory={target.serverId === currentServerId ? inventoryByProject : undefined}
+								localSettings={target.serverId === currentServerId ? settings : undefined}
+								agents={liveAgentSnapshotsByServer[target.serverId]}
+								open={openMessageTerminal}
+							>
+								<BotTab
+									server={serverBots.get(target.serverId)}
+									botId={target.botId}
+									view={target.view}
+									host={host}
+									onRevealAction={revealBotAction}
+								/>
+							</MessageTerminalProvider>
 						)}
 						renderSidebarBots={({ activeBot, openBot, openBots }) => (
 							<BotsSidebarList

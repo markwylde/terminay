@@ -46,4 +46,24 @@ test('a message in words has no tag', () => {
 	assert.equal(messageWords('Working on it\n<workflow id="wf-1">'), 'Working on it');
 	assert.equal(messageWords('<workflow id="wf-1">'), 'Workflow progress');
 	assert.equal(messageWords('No tag'), 'No tag');
+	assert.equal(messageWords('  \n'), '  \n');
+});
+
+test('terminal references keep their place beside workflows and ignore code and malformed ids', () => {
+	const tag = '<terminal id="server-a:session:7@12345"/>';
+	const workflow = '<workflow id="wf-1">';
+	const parts = messageParts(`Before ${tag} between ${workflow} after`);
+	assert.deepEqual(parts.map((part) => part.kind), ['text', 'terminal', 'text', 'workflow', 'text']);
+	assert.deepEqual(parts[1].reference, { sessionId: 'server-a:session:7', createdAt: 12345 });
+	assert.deepEqual(shape('Before <terminal id="invalid@9007199254740992"/> after'), [
+		'Before <terminal id="invalid@9007199254740992"/> after',
+	]);
+	for (const text of [`\`${tag}\``, `\`\`\`html\n${tag}\n\`\`\``, `~~~\n${tag}`])
+		assert.deepEqual(messageParts(text), [{ kind: 'text', text }]);
+	const mixed = messageParts(`${tag}${workflow}`.repeat(25) + 'After');
+	assert.equal(mixed.filter((part) => part.kind === 'terminal').length, 20);
+	assert.equal(mixed.filter((part) => part.kind === 'workflow').length, 20);
+	assert.deepEqual(mixed.at(-1), { kind: 'text', text: 'After' });
+	assert.equal(messageWords(tag), 'Terminal link');
+	assert.equal(messageWords(`Working on it ${tag}`), 'Working on it');
 });

@@ -1,0 +1,71 @@
+.message-terminal,
+.tds-button.message-terminal {
+	display: flex;
+	align-items: center;
+	justify-content: start;
+	gap: calc(var(--tds-r1) / 4.5);
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 0;
+	min-height: var(--tds-r1);
+	margin-block: calc(var(--tds-r1) / 4.5);
+	padding-inline: calc(var(--tds-r1) / 3);
+	border: 1px solid var(--tds-line);
+	border-radius: var(--tds-radius);
+	background: var(--tds-card-field);
+	color: var(--tds-second);
+	font-size: var(--tds-size-body);
+	text-align: start;
+}
+.tds-button.message-terminal:hover,
+.tds-button.message-terminal:focus-visible {
+	background: var(--tds-selected);
+}
+.tds-button.message-terminal:focus-visible {
+	outline: 2px solid var(--tds-focus);
+	outline-offset: -2px;
+}
+.message-terminal__label {
+	display: flex;
+	flex: 1;
+	align-items: baseline;
+	gap: inherit;
+	min-width: 0;
+}
+.message-terminal__title,
+.message-terminal__project {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.message-terminal__title {
+	color: var(--tds-strong);
+	font-weight: 600;
+}
+.message-terminal__project {
+	flex-shrink: 5;
+	font-size: var(--tds-size-small);
+}
+.message-terminal__status,
+.message-terminal__icon,
+.message-terminal__chevron {
+	flex: none;
+}
+.message-terminal__status {
+	display: inline-flex;
+	align-items: center;
+	font-size: var(--tds-size-small);
+}
+.message-terminal__icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--tds-text);
+}
+.message-terminal__icon,
+.message-terminal__icon svg,
+.message-terminal__chevron {
+	inline-size: 1em;
+	block-size: 1em;
+}

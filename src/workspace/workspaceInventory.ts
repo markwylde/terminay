@@ -13,6 +13,7 @@
  * `idle` is the resting value that no earlier surface needed.
  */
 
+import type { ActivitySessionSnapshot } from '@terminay/client-core';
 import type { TerminalActivityState } from '../components/TerminalTab';
 import type { AgentState } from '../types/agentStatus';
 import type {
@@ -24,6 +25,14 @@ import type {
 	TerminalActivityOverviewState,
 	TerminalPresentationActivityState,
 } from './activityStates';
+
+/** Map canonical activity to the tab's presentation vocabulary. */
+export function serverActivityPresentationState(snapshot: ActivitySessionSnapshot): TerminalActivityState {
+	if (snapshot.attention && !snapshot.acknowledged) return 'attention';
+	if (snapshot.uncertain) return 'unknown';
+	if (snapshot.status === 'working') return 'recent';
+	return snapshot.acknowledged ? 'viewed' : 'unviewed';
+}
 
 export type PanelTabAppearance = {
 	activityIndicatorsEnabled?: boolean;
