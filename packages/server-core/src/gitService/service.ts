@@ -103,7 +103,9 @@ export class NodeGitPathAdapter implements GitPathAdapter {
 type GitTargetRequest = Omit<GitReadOnlyRequest, 'operation'>;
 
 // The file adapter has already resolved the folder to a listed worktree.
-type GitDiffTargetRequest = GitTargetRequest &
+type GitDiffTargetRequest = GitTargetRequest & {
+	readonly checkTracking?: boolean;
+} &
 	(
 		| { readonly pathBase?: 'project' }
 		| { readonly pathBase: 'worktree'; readonly worktreeId: GitWorktreeId }
@@ -559,6 +561,29 @@ export class GitService {
 				),
 			};
 		}
+		let isTracked: boolean | undefined;
+		if (
+			path !== undefined &&
+			typeof request !== 'string' &&
+			request.checkTracking === true &&
+			result.stdout.length === 0
+		) {
+			// An empty patch can describe an unchanged tracked file or a path
+			// Git does not track. Use the same literal path and worktree as diff.
+			const index = await this.runGit(
+				['ls-files', '--cached', '-z', '--', path],
+				discovery.worktreeRoot,
+				target.signal,
+				this.limits.maxOutputBytes,
+				{ literalPathspecs: true },
+			);
+			if (index.exitCode !== 0 || index.truncated)
+				throw new GitServiceError(
+					index.truncated ? 'output-too-large' : 'command-error',
+					'Git could not determine whether it tracks this file.',
+				);
+			isTracked = index.stdout.split('\0').includes(path);
+		}
 		const patch = truncateUtf8(result.stdout, this.limits.maxDiffBytes);
 		const parsed = parseDiff(patch, {
 			maxHunks: this.limits.maxDiffHunks,
@@ -577,6 +602,7 @@ export class GitService {
 			patch,
 			binary: parsed.binary,
 			bounded,
+			...(isTracked === undefined ? {} : { isTracked }),
 		};
 	}
 

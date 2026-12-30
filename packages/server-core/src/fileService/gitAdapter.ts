@@ -115,7 +115,7 @@ export class ServerFileGitAdapter {
 		if (!(await stat(canonicalPath)).isFile())
 			throw new FileServiceError('not_file', 'file diff target is not a file');
 		const relativePath = relative(scope.root, canonicalPath);
-		const target = { projectId, path: relativePath };
+		const target = { projectId, path: relativePath, checkTracking: true };
 		const result = await this.options.git.diff(
 			scope.worktreeId === undefined
 				? target
@@ -137,7 +137,9 @@ export class ServerFileGitAdapter {
 			// A bounded diff is still evidence that Git discovered and tracked the
 			// target. Keep Diff available so the client can render its explicit
 			// too-large state instead of presenting the file as untracked.
-			isTracked: result.state === 'ready' || result.state === 'command-error',
+			isTracked:
+				result.isTracked ??
+				(result.state === 'ready' || result.state === 'command-error'),
 			path: canonicalPath,
 			relativePath,
 			repoRoot: scope.root,

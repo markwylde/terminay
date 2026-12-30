@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { expect, test } from './support/browser-workspace'
+import { chooseOption } from './support/settings'
 import { fileExplorerItem, openFileExplorer, selectFileView, setProjectRoot, leaveDocumentView } from './support/ui'
 
 const execFileAsync = promisify(execFile)
@@ -107,6 +108,58 @@ test('file viewer supports markdown image pdf hex and diff modes', async ({ crea
   await expect(mainWindow.getByRole('button', { name: 'Layout: Unified' })).toBeVisible()
   await expect(mainWindow.locator('.file-diff-viewer__viewport')).toHaveAttribute('data-row-count', /[1-9]\d{2,}/)
   await expect.poll(() => mainWindow.locator('.file-viewer-virtual-surface__row').count()).toBeLessThan(100)
+})
+
+// @covers file-viewer: View switcher follows file type
+// @covers file-viewer: View modes
+test('an untracked text file stays in Text with a reason on the disabled Diff tab', async ({ createWorkspace, mainWindow }) => {
+  const workspace = await createWorkspace({
+    name: 'file-viewer-untracked-diff',
+    seed: { files: { 'tracked.ts': 'export const tracked = true;\n' } },
+  })
+  const git = (...args: string[]) => execFileAsync('git', args, { cwd: workspace.rootDir })
+  await git('init')
+  await git('config', 'user.email', 'e2e@example.com')
+  await git('config', 'user.name', 'E2E')
+  await git('add', '--', 'tracked.ts')
+  await git('commit', '-m', 'initial')
+  await workspace.writeText('new.ts', 'export const untracked = true;\n')
+
+  await setProjectRoot(mainWindow, workspace.rootDir)
+  await openFileExplorer(mainWindow)
+  await fileExplorerItem(mainWindow, 'new.ts').dblclick()
+  const diff = mainWindow.getByRole('tab', { name: 'Diff', exact: true })
+  await expect(diff).toHaveAttribute('title', 'Nothing to compare: this file is not tracked by Git.')
+  await expect(diff).toBeDisabled()
+  await expect(mainWindow.getByRole('tab', { name: 'Text', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(mainWindow.locator('.file-text-viewer')).toBeVisible()
+
+  await mainWindow.getByLabel('Close file tab').click()
+  await expect(mainWindow.getByLabel('Close file tab')).toHaveCount(0)
+  await mainWindow.evaluate((path) => {
+    window.dispatchEvent(new CustomEvent('terminay-open-file', { detail: { initialMode: 'diff', path } }))
+  }, `${workspace.rootDir}/new.ts`)
+  const panel = mainWindow.locator('.file-panel')
+  await expect(panel.getByRole('status')).toHaveText('Nothing to compare: this file is not tracked by Git.')
+  await expect(panel.getByRole('tab', { name: 'Text', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(panel.getByRole('tab', { name: 'Diff', exact: true })).toBeDisabled()
+  await expect(panel.locator('.file-text-viewer')).toBeVisible()
+  await expect(panel.locator('.file-hex-viewer')).toHaveCount(0)
+
+  if (process.env.TERMINAY_E2E_REVIEW_IMAGES === '1') {
+    await expect(mainWindow.locator('html')).toHaveAttribute('data-tds-theme', 'dark')
+    await panel.screenshot({ path: test.info().outputPath('untracked-file-dark.png') })
+    await mainWindow.getByRole('menubar').getByRole('menuitem', { name: 'Terminay', exact: true }).click()
+    await mainWindow.getByRole('menu', { name: 'Terminay', exact: true })
+      .getByRole('menuitem', { name: 'Settings', exact: true }).click()
+    const settings = mainWindow.locator('[data-in-page-window="settings"]')
+    await settings.getByRole('button', { name: 'This device', exact: true }).click()
+    await settings.getByRole('button', { name: 'Appearance', exact: true }).click()
+    await chooseOption(settings, 'Appearance', 'light')
+    await expect(mainWindow.locator('html')).toHaveAttribute('data-tds-theme', 'light')
+    await settings.getByRole('button', { name: 'Close', exact: true }).click()
+    await panel.screenshot({ path: test.info().outputPath('untracked-file-light.png') })
+  }
 })
 
 // @covers file-viewer: Server-generated diff contract
