@@ -260,6 +260,8 @@ export interface TerminalOutputEvent {
 	 * when this server adopted the session. It already happened: nothing may
 	 * answer a terminal query it carries. Absent for live output. */
 	readonly retained?: true;
+	/** Exact attachment delegated replies while parsing this live output. */
+	readonly replyAttachment?: string;
 }
 
 export interface TerminalExitEvent extends TerminalIdentity {

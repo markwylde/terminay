@@ -91,6 +91,7 @@ interface ReplayChunk {
 interface CheckpointOutputChunk {
 	readonly position: number;
 	readonly bytes: Uint8Array;
+	readonly replyProcess: PtyProcess | undefined;
 }
 
 interface MutableSession {
@@ -367,6 +368,7 @@ export class TerminalService {
 	private readonly resizeListeners = new Set<
 		(identity: TerminalIdentity, dimensions: TerminalDimensions) => void
 	>();
+	private queryReplyController?: (identity: TerminalIdentity) => string | undefined;
 	private sessionCounter = 0;
 	private subscriptionCounter = 0;
 	private stopping = false;
@@ -427,6 +429,13 @@ export class TerminalService {
 	}
 	get stopped(): boolean {
 		return this.stopping;
+	}
+
+	/** The protocol supplies the exact attachment eligible to answer live output. */
+	routeTerminalQueryReplies(
+		controller: (identity: TerminalIdentity) => string | undefined,
+	): void {
+		this.queryReplyController = controller;
 	}
 
 	onEvent(listener: TerminalEventListener): Unsubscribe {
@@ -1908,13 +1917,10 @@ export class TerminalService {
 			mutable.replay.push(chunk);
 			mutable.replayFrom =
 				mutable.replay.first?.position ?? mutable.outputPosition;
-			const event = outputEvent(
-				mutable,
-				chunk,
-				position,
-				false,
-				mutable.deliveringRetained === true,
-			);
+			const retained = mutable.deliveringRetained === true;
+			const controller = this.queryReplyController;
+			const replyAttachment = retained ? undefined : controller?.(mutable.identity);
+			const event = outputEvent(mutable, chunk, position, false, retained, replyAttachment);
 			// Raw history already represented by the host seed stays raw; it must
 			// not reset the restored emulator by being interpreted twice.
 			const seedThrough = mutable.presentationSeedThrough ?? 0;
@@ -1924,6 +1930,9 @@ export class TerminalService {
 					mutable,
 					position + skip,
 					chunkBytes.subarray(skip),
+					!retained && controller !== undefined && replyAttachment === undefined
+						? mutable.process
+						: undefined,
 				);
 			}
 			this.emit(event);
@@ -1951,9 +1960,10 @@ export class TerminalService {
 		mutable: MutableSession,
 		position: number,
 		bytes: Uint8Array,
+		replyProcess: PtyProcess | undefined,
 	): void {
 		if (this.presentationCheckpoints === undefined) return;
-		mutable.checkpointQueue.push({ position, bytes });
+		mutable.checkpointQueue.push({ position, bytes, replyProcess });
 		mutable.checkpointPendingBytes += bytes.byteLength;
 		if (
 			!mutable.checkpointPaused &&
@@ -1988,6 +1998,14 @@ export class TerminalService {
 				mutable.identity,
 				chunk.position,
 				chunk.bytes,
+				chunk.replyProcess === undefined ? undefined : (reply) => {
+					// Parsing is asynchronous. A retired process must never answer
+					// through a later process occupying the same terminal identity.
+					if (mutable.process !== chunk.replyProcess ||
+						this.sessionsById.get(mutable.identity.sessionId) !== mutable)
+						return;
+					void this.answerTerminalQuery(mutable.identity, toBytes(reply)).catch(() => {});
+				},
 			);
 		} catch {
 			pending = Promise.resolve();
@@ -2629,6 +2647,7 @@ function outputEvent(
 	position: number,
 	replay: boolean,
 	retained = false,
+	replyAttachment?: string,
 ): TerminalOutputEvent {
 	const start = Math.max(chunk.position, position);
 	const offset = start - chunk.position;
@@ -2642,6 +2661,7 @@ function outputEvent(
 		data: bytes,
 		replay,
 		...(retained ? { retained: true as const } : {}),
+		...(replyAttachment === undefined ? {} : { replyAttachment }),
 	});
 }
 

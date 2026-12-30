@@ -145,6 +145,7 @@ import {
 } from './terminalDropInteraction';
 import { degradedTerminalBanner } from './degradedTerminalBanner';
 import { endedTerminalNotice, replayEndedTerminal } from './endedTerminalReplay';
+import { installTerminalQueryReplyGate } from './terminalQueryReplyGate';
 import { restoreTerminalCheckpoint } from './terminalCheckpointRestore';
 import { holdsTerminalAttachment } from './terminalParking';
 import { selectedPathCandidate } from './terminalSelectedPath';
@@ -1528,6 +1529,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			allowProposedApi: true,
 			linkHandler: oscLinkHandler,
 		});
+		const replyGate = installTerminalQueryReplyGate(terminal);
 		terminalRef.current = terminal;
 		renderedPositionRef.current = 0;
 
@@ -2135,8 +2137,11 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 			nextPosition: number,
 			attachment: TerminalPanelAttachment,
 			live: boolean,
+			allowQueryReply: boolean | undefined,
 		) =>
 			new Promise<void>((resolve) => {
+				if (allowQueryReply !== false)
+					replyGate.permit(bytes, () => panelAttachment === attachment && !dataReplayDisposed);
 				// The render queue awaits each write, so this flag covers exactly
 				// the bytes of this event while xterm parses them.
 				parsingLiveOutput = live;
@@ -2435,6 +2440,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 											event.nextPosition,
 											attachment,
 											!event.replay && event.position >= liveOutputFrom,
+											event.allowQueryReply,
 										);
 									} else if (event.type === 'exit') {
 										renderTerminalExit(event.exitCode, event.signal);
@@ -2809,6 +2815,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 		pasteTerminalTextRef.current = pasteTerminalText;
 
 		const dataDisposer = terminal.onData((data) => {
+			if (replyGate.suppressesReply()) return;
 			const modifiers = mobileTerminalModifiersRef.current;
 			// A latched mobile modifier applies to a key, never to pasted or
 			// dropped text: Alt would put ESC in front of it.
@@ -2832,7 +2839,7 @@ export function TerminalPanel(props: IDockviewPanelProps<TerminalPanelParams>) {
 		});
 
 		const binaryDisposer = terminal.onBinary((data) => {
-			if (!useServerTerminal || serverAttachmentFailed) return;
+			if (replyGate.suppressesReply() || !useServerTerminal || serverAttachmentFailed) return;
 			serverInputQueue?.enqueue(
 				Uint8Array.from(data, (char) => char.charCodeAt(0)),
 			);

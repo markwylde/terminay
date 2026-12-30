@@ -288,6 +288,22 @@ export function createTerminalOperationRegistry(
 			onChanged: (state, action) => publishPresentationState(state, action),
 		});
 
+	const routesQueryReplies = options.checkpoints !== undefined;
+	if (routesQueryReplies) {
+		options.service.routeTerminalQueryReplies((identity) => {
+			const holder = presentations.state(identity).holder;
+			if (holder === undefined) return;
+			const entry = protocolAttachments.get(holder.attachmentId);
+			if (
+				entry?.canWrite &&
+				entry.clientId === holder.clientId &&
+				!entry.attachment.closed &&
+				!entry.outputSuppressed
+			)
+				return holder.attachmentId;
+		});
+	}
+
 	const commands = {
 		'terminal.create': (request: CommandRequest) => create(request),
 		'terminal.attach': (request: CommandRequest) => attach(request),
@@ -595,6 +611,7 @@ export function createTerminalOperationRegistry(
 			result: {
 				...checkpointPayload(value),
 				tail: checkpointTailPayload(value.tail),
+				allowQueryReply: false,
 			},
 			body,
 		};
@@ -1006,7 +1023,7 @@ export function createTerminalOperationRegistry(
 			publishedPosition = event.nextPosition;
 			options.eventJournal.publishTransient(
 				TERMINAL_EVENT,
-				terminalOutputMetadataPayload(event, attachmentId, clientId),
+				terminalOutputMetadataPayload(event, attachmentId, clientId, routesQueryReplies),
 				event.bytes,
 			);
 		};
@@ -1036,6 +1053,7 @@ export function createTerminalOperationRegistry(
 				current !== undefined &&
 				(current.event.nextPosition !== event.position ||
 					current.event.replay !== event.replay ||
+					current.event.replyAttachment !== event.replyAttachment ||
 					current.byteLength + event.bytes.byteLength >
 						MAX_LIVE_OUTPUT_BODY_BYTES)
 			)
@@ -1075,7 +1093,7 @@ export function createTerminalOperationRegistry(
 			// output arrived in the same PTY turn.
 			flushPendingOutput();
 			if (attachmentId === undefined) return;
-			const payload = terminalEventPayload(event, attachmentId, clientId);
+			const payload = terminalEventPayload(event, attachmentId, clientId, routesQueryReplies);
 			options.eventJournal.append(TERMINAL_EVENT, payload);
 		};
 		let attachment: TerminalAttachment;
@@ -1273,7 +1291,7 @@ export function createTerminalOperationRegistry(
 								},
 							]
 						: compactInitialEvents(attachment.initialEvents).map((event) =>
-								terminalEventPayload(event, attachment.attachmentId, clientId),
+								terminalEventPayload(event, attachment.attachmentId, clientId, routesQueryReplies),
 							)),
 			],
 			...(checkpoint === undefined
@@ -1414,7 +1432,7 @@ export function createTerminalOperationRegistry(
 							},
 						]),
 				...compactInitialEvents(attachment.initialEvents).map((event) =>
-					terminalEventPayload(event, attachment.attachmentId, clientId),
+					terminalEventPayload(event, attachment.attachmentId, clientId, routesQueryReplies),
 				),
 			],
 			presentation: presentationPayload(
@@ -2314,18 +2332,11 @@ function terminalEventPayload(
 	event: TerminalEvent,
 	attachmentId: string,
 	clientId: string,
+	routesQueryReplies: boolean,
 ): JsonValue {
 	if (event.type === 'output')
 		return {
-			clientId,
-			attachmentId,
-			type: 'output',
-			serverId: event.serverId,
-			projectId: event.projectId,
-			sessionId: event.sessionId,
-			position: event.position,
-			nextPosition: event.nextPosition,
-			replay: event.replay,
+			...terminalOutputMetadataPayload(event, attachmentId, clientId, routesQueryReplies),
 			bytes: encodeBase64(event.bytes),
 		};
 	if (event.type === 'exit')
@@ -2358,7 +2369,8 @@ function terminalOutputMetadataPayload(
 	event: Extract<TerminalEvent, { readonly type: 'output' }>,
 	attachmentId: string,
 	clientId: string,
-): JsonValue {
+	routesQueryReplies: boolean,
+): Record<string, JsonValue> {
 	return {
 		clientId,
 		attachmentId,
@@ -2369,6 +2381,9 @@ function terminalOutputMetadataPayload(
 		position: event.position,
 		nextPosition: event.nextPosition,
 		replay: event.replay,
+		...(routesQueryReplies
+			? { allowQueryReply: event.replyAttachment === attachmentId }
+			: {}),
 	};
 }
 

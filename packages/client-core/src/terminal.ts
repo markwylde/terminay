@@ -262,6 +262,7 @@ export interface TerminalWireOutputEvent extends TerminalClientIdentity {
 	readonly position: number;
 	readonly nextPosition: number;
 	readonly replay?: boolean;
+	readonly allowQueryReply?: boolean;
 	/** Base64 bytes when the event has no binary frame body. */
 	readonly bytes?: string;
 }
@@ -289,6 +290,8 @@ export interface TerminalStreamOutputEvent extends TerminalClientIdentity {
 	readonly nextPosition: number;
 	readonly bytes: Uint8Array;
 	readonly replay: boolean;
+	/** Absent when the server leaves query routing to the renderer's lease. */
+	readonly allowQueryReply?: boolean;
 }
 
 export interface TerminalStreamExitEvent extends TerminalClientIdentity {
@@ -1802,7 +1805,7 @@ function decodeCheckpointTail(
 	if (typeof value !== 'object' || value === null || Array.isArray(value)) {
 		throw new TypeError('terminal checkpoint response metadata is invalid');
 	}
-	const tail = (value as Record<string, unknown>).tail;
+	const { tail, allowQueryReply } = value as Record<string, unknown>;
 	if (!Array.isArray(tail)) throw new TypeError('terminal checkpoint tail is invalid');
 	const result: TerminalStreamEvent[] = [];
 	let position = checkpoint.position;
@@ -1828,6 +1831,7 @@ function decodeCheckpointTail(
 				nextPosition,
 				bytes: bytes.slice(offset, offset + byteLength),
 				replay: true,
+				...(allowQueryReply === false ? { allowQueryReply } : {}),
 			}));
 			position = nextPosition;
 			offset += byteLength;
@@ -2029,6 +2033,9 @@ function decodeEvent(
 			nextPosition,
 			bytes,
 			replay: candidate.replay === true,
+			...(typeof candidate.allowQueryReply === 'boolean'
+				? { allowQueryReply: candidate.allowQueryReply }
+				: {}),
 		});
 	}
 	if (type === 'exit') {
