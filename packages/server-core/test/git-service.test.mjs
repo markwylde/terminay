@@ -67,6 +67,136 @@ test("GitService returns normalized bounded diffs and rejects path escapes", asy
   }
 });
 
+// @covers git-worktrees-and-quick-push: Identity-bound read-only Git queries
+test("GitService preserves quoted paths in structured diffs", async (t) => {
+  const { GitService } = await import("../dist/gitService/index.js");
+  const { root, main } = await createRepository("terminay-server-git-quoted-diff-");
+  const service = new GitService();
+  t.after(async () => {
+    service.close();
+    await rm(root, { recursive: true, force: true });
+  });
+
+  await git(["config", "core.quotePath", "true"], main);
+  await git(["config", "diff.renames", "copies"], main);
+  // Git normally sets this on macOS when it creates the repository.
+  await git(["config", "core.precomposeUnicode", "true"], main);
+
+  const plain = "plain.ts";
+  const unicode = "résumé.md";
+  const quoted = 'say "hello".txt';
+  const embeddedSeparator = "directory b/file.txt";
+  const trailingBackslash = "backslash\\";
+  const quotedAdd = "ajouté.txt";
+  const quotedDelete = "supprimé.txt";
+  const copySource = "copié.txt";
+  const copyDestination = "copié encore.txt";
+  const renames = [
+    ["préface.txt", "renamed preface.txt"],
+    ["chapter.txt", "chapître.txt"],
+    ["ancien été.txt", "nouvel été.txt"],
+  ];
+  const quoteSupported = process.platform !== "win32";
+  const edited = [plain, unicode, embeddedSeparator, copySource];
+  if (quoteSupported) edited.push(quoted, trailingBackslash);
+  await mkdir(join(main, "directory b"));
+  for (const path of [...edited, quotedDelete, ...renames.map(([source]) => source)]) {
+    await writeFile(join(main, path), `${path}\n`);
+  }
+  await git(["add", "."], main);
+  await git(["commit", "-m", "add filenames"], main);
+
+  for (const [source, destination] of renames) {
+    await git(["mv", "--", source, destination], main);
+  }
+  await rm(join(main, quotedDelete));
+  await writeFile(join(main, quotedAdd), "new file\n");
+  await writeFile(join(main, copyDestination), `${copySource}\n`);
+  await git(["add", "--", quotedAdd, copyDestination], main);
+  for (const path of edited) {
+    await writeFile(join(main, path), `${path}\nafter\n`);
+  }
+
+  const { worktreeId } = await service.bindProject("project", main);
+  const target = { projectId: "project", worktreeId };
+  const status = await service.status(target);
+  assert.equal(status.state, "ready");
+
+  const checkEdit = async (path) => {
+    const entry = status.entries.find((entry) => entry.path === path);
+    assert.ok(entry, "status reports the modified file");
+    const diff = await service.diff({ ...target, path });
+    assert.equal(diff.state, "ready");
+    assert.deepEqual(diff.files, [{
+      path: entry.path,
+      previousPath: null,
+      additions: 1,
+      deletions: 0,
+      binary: false,
+    }]);
+    assert.ok(diff.hunks[0].lines.some((line) => line.type === "add" && line.value === "after"));
+  };
+
+  await t.test("plain control", () => checkEdit(plain));
+  await t.test("UTF-8 filename", () => checkEdit(unicode));
+  await t.test("filename with a double quote", { skip: !quoteSupported }, () => checkEdit(quoted));
+  await t.test("unquoted path containing the header separator", () => checkEdit(embeddedSeparator));
+
+  const diff = await service.diff(target);
+  assert.equal(diff.state, "ready");
+
+  for (const [source, destination] of renames) {
+    await t.test(`rename ${source} to ${destination}`, () => {
+      const entry = status.entries.find((entry) => entry.path === destination);
+      assert.equal(entry?.previousPath, source);
+      assert.equal(entry.kind, "renamed");
+      assert.deepEqual(diff.files.find((file) => file.path === destination), {
+        path: entry.path,
+        previousPath: entry.previousPath,
+        additions: 0,
+        deletions: 0,
+        binary: false,
+      });
+    });
+  }
+
+  await t.test("quoted copy", () => {
+    assert.ok(diff.patch.includes("\ncopy from "));
+    assert.deepEqual(diff.files.find((file) => file.path === copyDestination), {
+      path: copyDestination,
+      previousPath: copySource,
+      additions: 0,
+      deletions: 0,
+      binary: false,
+    });
+  });
+
+  await t.test("quoted additions and deletions", () => {
+    for (const [path, kind] of [[quotedAdd, "added"], [quotedDelete, "deleted"]]) {
+      const entry = status.entries.find((entry) => entry.path === path);
+      assert.equal(entry?.kind, kind);
+      assert.deepEqual(diff.files.find((file) => file.path === path), {
+        path: entry.path,
+        previousPath: null,
+        additions: kind === "added" ? 1 : 0,
+        deletions: kind === "deleted" ? 1 : 0,
+        binary: false,
+      });
+    }
+  });
+
+  await t.test("filename ending with a backslash", { skip: !quoteSupported }, () => {
+    assert.ok(status.entries.some((entry) => entry.path === trailingBackslash));
+    assert.deepEqual(diff.files.find((file) => file.path === trailingBackslash), {
+      path: trailingBackslash,
+      previousPath: null,
+      additions: 1,
+      deletions: 0,
+      binary: false,
+    });
+  });
+});
+
 test("GitService keeps read-only worktree listing project-bound", async () => {
   const { GitService, GitServiceError } = await import("../dist/gitService/index.js");
   const root = await mkdtemp(join(tmpdir(), "terminay-server-git-worktrees-"));

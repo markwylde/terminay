@@ -294,12 +294,11 @@ export function parseDiff(
 			binary = true;
 			continue;
 		}
-		if (line.startsWith('rename from ')) {
-			currentFile.previousPath = line.slice('rename from '.length);
-			continue;
-		}
-		if (line.startsWith('rename to ')) {
-			currentFile.path = line.slice('rename to '.length);
+		const move = /^(?:rename|copy) (from|to) (.+)$/su.exec(line);
+		if (move?.[2] !== undefined) {
+			const path = unquoteGitPath(move[2]);
+			if (move[1] === 'from') currentFile.previousPath = path;
+			else currentFile.path = path;
 			continue;
 		}
 		if (line.startsWith('@@')) {
@@ -365,15 +364,88 @@ function parseDiffNames(value: string): {
 	path: string;
 	previousPath: string | null;
 } {
-	const separator = value.indexOf(' b/');
+	const separator = diffHeaderSeparator(value);
 	if (separator < 0)
-		return { path: value.replace(/^b\//u, ''), previousPath: null };
-	const previousPath = value.slice(2, separator);
-	const path = value.slice(separator + 3);
+		return {
+			path: unquoteGitPath(value).replace(/^b\//u, ''),
+			previousPath: null,
+		};
+	const previousPath = unquoteGitPath(value.slice(0, separator)).replace(
+		/^a\//u,
+		'',
+	);
+	const path = unquoteGitPath(value.slice(separator + 1)).replace(/^b\//u, '');
 	return {
 		previousPath: previousPath === path ? null : previousPath,
 		path,
 	};
+}
+
+function diffHeaderSeparator(header: string): number {
+	if (header.startsWith('"')) {
+		// Escaped quotes and backslashes are consumed as pairs.
+		const source = /^"(?:[^"\\]|\\.)*"(?= )/u.exec(header);
+		return source?.[0].length ?? -1;
+	}
+	// An unquoted path cannot contain a double quote.
+	const quotedDestination = header.indexOf(' "b/');
+	if (quotedDestination !== -1) return quotedDestination;
+
+	// Git leaves spaces unquoted. For matching names, use the split between
+	// the two copies even when the path itself contains " b/".
+	const middle = Math.floor(header.length / 2);
+	if (
+		header.startsWith('a/') &&
+		header.startsWith(' b/', middle) &&
+		header.slice(2, middle) === header.slice(middle + 3)
+	)
+		return middle;
+
+	// Extended rename and copy headers supply the names when they differ.
+	return header.indexOf(' b/');
+}
+
+/**
+ * Undo Git's C-style path quoting (`core.quotePath`): a path containing a
+ * double quote, backslash or control character is printed in double quotes
+ * with backslash escapes and octal bytes.
+ */
+export function unquoteGitPath(line: string): string {
+	if (line.length < 2 || !line.startsWith('"') || !line.endsWith('"'))
+		return line;
+	const body = line.slice(1, -1);
+	const escapes: Readonly<Record<string, number>> = {
+		a: 7,
+		b: 8,
+		t: 9,
+		n: 10,
+		v: 11,
+		f: 12,
+		r: 13,
+		'"': 34,
+		'\\': 92,
+	};
+	const bytes: number[] = [];
+	let run = 0;
+	const flush = (end: number) => {
+		if (end > run) bytes.push(...Buffer.from(body.slice(run, end), 'utf8'));
+	};
+	for (let index = 0; index < body.length; index++) {
+		if (body[index] !== '\\') continue;
+		flush(index);
+		const octal = /^[0-3][0-7]{2}/u.exec(body.slice(index + 1, index + 4));
+		const next = body[index + 1] ?? '';
+		if (octal !== null) {
+			bytes.push(Number.parseInt(octal[0], 8));
+			index += 3;
+		} else if (escapes[next] !== undefined) {
+			bytes.push(escapes[next]);
+			index += 1;
+		} else bytes.push(92);
+		run = index + 1;
+	}
+	flush(body.length);
+	return Buffer.from(bytes).toString('utf8');
 }
 
 export function worktreeState(
