@@ -64,6 +64,9 @@ function attempt(overrides = {}) {
 			log.push('connect');
 			return { launch: 'launch' };
 		},
+		discard: async (remote) => {
+			hooks.discarded = remote;
+		},
 		mount: async () => {
 			log.push('mount');
 		},
@@ -118,9 +121,14 @@ test('the enrolled profile stays saved when the first reconnect fails, and the l
 	]);
 });
 
-test('the enrolled profile stays saved when the workspace bundle fails to mount', async () => {
+test('a mount failure after attempt retirement reports connection loss and keeps the saved profile', async () => {
+	const attempts = new DesktopPairingAttempts();
+	const signal = attempts.begin('pair-1');
 	const { log, run } = attempt({
+		abort: signal,
 		mount: async () => {
+			attempts.end('pair-1', signal);
+			assert.equal(attempts.cancel('pair-1'), false);
 			throw new Error('bundle integrity check failed');
 		},
 	});
@@ -235,6 +243,79 @@ test('a cancel that loses the race with approval keeps the saved server but does
 	assert.deepEqual(log, ['remember:remote:1']);
 });
 
+// @covers connections-and-client-hosts: Desktop pairing presents actionable progress and failures
+test('cancelling while connecting keeps the saved server and prevents the workspace switch', async () => {
+	const started = deferred();
+	const connected = deferred();
+	const { controller, hooks, log, run } = attempt({
+		connect: () => {
+			started.resolve();
+			return connected.promise;
+		},
+	});
+	await started.promise;
+	controller.abort();
+	const remote = { launch: 'launch' };
+	connected.resolve(remote);
+
+	const result = await run.catch((error) => error);
+	assert.deepEqual(log, ['enroll', 'remember:remote:1', 'progress:connecting']);
+	assert.equal(result?.message, DESKTOP_PAIRING_ATTEMPT_CANCELLED_MESSAGE);
+	assert.equal(hooks.discarded, remote);
+});
+
+test('the connect signal interrupts reconnect without publishing disconnect notices', async () => {
+	const started = deferred();
+	const { controller, log, run } = attempt({
+		connect: (_profile, hooks) =>
+			new Promise((_resolve, reject) => {
+				hooks.abort.addEventListener(
+					'abort',
+					() => {
+						hooks.onConnectionFailure();
+						reject(new Error('transport closed during reconnect'));
+					},
+					{ once: true },
+				);
+				started.resolve(hooks);
+			}),
+	});
+	const connect = await started.promise;
+	assert.equal(connect.abort, controller.signal);
+	controller.abort();
+	await assert.rejects(run, {
+		message: DESKTOP_PAIRING_ATTEMPT_CANCELLED_MESSAGE,
+	});
+	connect.onConnectionStatus('degraded');
+	connect.onConnectionStatus('recovered');
+	connect.onConnectionFailure();
+	assert.deepEqual(log, ['enroll', 'remember:remote:1', 'progress:connecting']);
+});
+
+test('retiring the attempt before mount protects the live connection from a late cancel', async () => {
+	const attempts = new DesktopPairingAttempts();
+	const signal = attempts.begin('pair-1');
+	const mounting = deferred();
+	const loaded = deferred();
+	const { hooks, log, run } = attempt({
+		abort: signal,
+		mount: () => {
+			attempts.end('pair-1', signal);
+			mounting.resolve();
+			return loaded.promise;
+		},
+	});
+	await mounting.promise;
+	assert.equal(attempts.cancel('pair-1'), false);
+	attempts.cancelAll();
+	assert.equal(signal.aborted, false);
+
+	loaded.resolve();
+	await run;
+	assert.equal(hooks.discarded, undefined);
+	assert.equal(log.at(-1), 'progress:connected');
+});
+
 test('a cancellation aborts only the attempt it names', () => {
 	const attempts = new DesktopPairingAttempts();
 	const first = attempts.begin('pair-1');
@@ -247,6 +328,10 @@ test('a cancellation aborts only the attempt it names', () => {
 	attempts.end('pair-2', second);
 	assert.equal(attempts.cancel('pair-2'), false);
 	assert.equal(second.aborted, false);
+	const replacement = attempts.begin('pair-1');
+	attempts.end('pair-1', first);
+	assert.equal(attempts.cancel('pair-1'), true);
+	assert.equal(replacement.aborted, true);
 	const third = attempts.begin('pair-3');
 	// Ending with a stale signal must not forget the attempt that replaced it.
 	attempts.end('pair-3', first);

@@ -5559,7 +5559,13 @@ function createWindow(options?: {
 						desktopWindowIds.for(target.window.webContents.id),
 						hooks.onConnectionFailure,
 						hooks.onConnectionStatus,
+						hooks.abort,
 					);
+				},
+				discard: async (remote) => {
+					await remote?.transport
+						.close({ code: 'normal' })
+						.catch(() => undefined);
 				},
 				mount: async (profile, remote) => {
 					if (remote === undefined) return;
@@ -5570,6 +5576,9 @@ function createWindow(options?: {
 							.catch(() => undefined);
 						return;
 					}
+					// The workspace now takes ownership of this transport. A late
+					// cancel or pairing-window close must not abort it during load.
+					desktopPairingAttempts.end(attemptId, abort);
 					// Remote Control stays Remote Control; the workspace window's
 					// other auxiliary windows presented the server it is leaving.
 					for (const child of target.window.getChildWindows())
@@ -5821,11 +5830,12 @@ async function readRemoteServerIdentity(
 async function prepareCanonicalRemoteLaunch(
 	profile: RememberedRemoteConnection,
 	lanes: DesktopRemoteLanes,
+	abort?: AbortSignal,
 ): Promise<DesktopBundleLaunch> {
 	const serverId =
 		lanes.serverId ??
 		profile.serverId ??
-		(await readRemoteServerIdentity(profile.origin));
+		(await readRemoteServerIdentity(profile.origin, abort));
 	return remoteServerUiBundleHost.prepareLocal({
 		artifact: { rootDirectory: SERVER_UI_DIST },
 		origin: profile.origin,
@@ -6062,6 +6072,7 @@ async function prepareCanonicalDesktopRemoteConnection(
 	windowId: string,
 	onConnectionFailure?: () => void,
 	onConnectionStatus?: (status: 'degraded' | 'recovered') => void,
+	abort?: AbortSignal,
 ): Promise<
 	Readonly<{ launch: DesktopBundleLaunch; transport: ByteTransport }>
 > {
@@ -6070,12 +6081,13 @@ async function prepareCanonicalDesktopRemoteConnection(
 		windowId,
 		onConnectionFailure,
 		onConnectionStatus,
+		abort,
 	);
 	try {
-		return Object.freeze({
-			launch: await prepareCanonicalRemoteLaunch(profile, lanes),
-			transport: lanes.transport,
-		});
+		abort?.throwIfAborted();
+		const launch = await prepareCanonicalRemoteLaunch(profile, lanes, abort);
+		abort?.throwIfAborted();
+		return Object.freeze({ launch, transport: lanes.transport });
 	} catch (error) {
 		await lanes.transport.close({ code: 'normal' }).catch(() => undefined);
 		throw error;

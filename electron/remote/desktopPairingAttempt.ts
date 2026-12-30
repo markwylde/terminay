@@ -37,10 +37,13 @@ export async function runDesktopPairingAttempt<Profile, Remote>(
 		connect: (
 			profile: Profile,
 			hooks: Readonly<{
+				abort: AbortSignal;
 				onConnectionFailure: () => void;
 				onConnectionStatus: (status: ConnectionStatus) => void;
 			}>,
 		) => Promise<Remote>;
+		/** Release a connection that finished after cancellation. */
+		discard: (remote: Remote) => Promise<void>;
 		mount: (profile: Profile, remote: Remote) => Promise<void>;
 		/** Undo whatever `mount` bound when the first load fails. */
 		onLoadFailed?: (profile: Profile) => void;
@@ -51,12 +54,12 @@ export async function runDesktopPairingAttempt<Profile, Remote>(
 	let phase: 'enrolling' | 'connecting' | 'connected' = 'enrolling';
 	let lost = false;
 	const reportLost = () => {
-		if (lost) return;
+		if (lost || options.abort.aborted) return;
 		lost = true;
 		options.emitProgress('connection-lost');
 	};
 	const reportStatus = (status: ConnectionStatus) => {
-		if (lost) return;
+		if (lost || options.abort.aborted) return;
 		if (status === 'degraded') {
 			options.emitProgress('connection-degraded');
 			return;
@@ -86,13 +89,20 @@ export async function runDesktopPairingAttempt<Profile, Remote>(
 	options.emitProgress('connecting');
 	try {
 		const remote = await options.connect(profile, {
+			abort: options.abort,
 			onConnectionFailure: reportLost,
 			onConnectionStatus: reportStatus,
 		});
+		if (options.abort.aborted) {
+			await options.discard(remote);
+			options.abort.throwIfAborted();
+		}
 		await options.mount(profile, remote);
 		phase = 'connected';
 		if (!lost) options.emitProgress('connected');
 	} catch (error) {
+		if (options.abort.aborted)
+			throw new Error(DESKTOP_PAIRING_ATTEMPT_CANCELLED_MESSAGE);
 		options.onLoadFailed?.(profile);
 		reportLost();
 		throw error;
