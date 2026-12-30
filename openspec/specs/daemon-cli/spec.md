@@ -7,13 +7,15 @@ Define the Terminay daemon command line: its flags, status output, packaging, ve
 
 ### Requirement: Advertised ICE address flag
 
-`daemon install` and `daemon upgrade` SHALL accept `--advertise-address <host>:<port>`, validate it as a literal IPv4 or IPv6 address with a port before writing anything, record it in the install record, and write it into the service environment so the server offers it as an additional ICE candidate. `upgrade` with no `--advertise-address` SHALL keep the recorded value, because an upgrade is not the moment to change how a server is reached. `--advertise-address ''` SHALL remove it.
+`daemon install` and `daemon upgrade` SHALL accept `--advertise-address <host>:<port>`, validate it as a literal IPv4 or IPv6 address with a port before writing anything, record it in the install record, and write it into the service environment so the server offers it as an additional ICE candidate. `upgrade` with neither `--advertise-address` nor `--public-host` SHALL keep the recorded value, because an upgrade is not the moment to change how a server is reached. `--advertise-address ''` SHALL remove it.
 
 The CLI SHALL refuse a value whose host is not an IPv4 or IPv6 address, and SHALL refuse the unspecified address: `0.0.0.0` and the all-zero IPv6 address in every spelling, including `::` and the IPv4-mapped `::ffff:0.0.0.0`. An unspecified address names no peer, so it can never be a working candidate; refusing it while the operator can still see the value is the only place the mistake and its cause are close enough together. Every IPv4 literal the CLI accepts today stays accepted, and the IPv4 refusal keeps its message.
 
 The CLI SHALL refuse a loopback host, naming the machine's routable address as the value to use instead. A browser is not obliged to send connectivity checks to a remote loopback candidate and Firefox does not, so a loopback address produces a server that pairs from one browser family and hangs with no diagnosis from the other. The routable address is reachable by every browser and is the address a published container port already answers on.
 
 The CLI SHALL print, after an install that supplied one, the UDP port that must be reachable for the advertised candidate to work, because forwarding that port is a step the CLI cannot take on the operator's behalf.
+
+When a systemd install is already on the selected release, `daemon upgrade` SHALL apply supplied address flags to the service environment and install record, restart the service once, and report the settings applied or cleared. A public host updates the direct origin and derives an advertised address if the host is a routable literal. A name or loopback host keeps the recorded candidate unless an explicit advertised address is supplied. An explicit advertised address, including an empty value, takes precedence. The active release stays the same.
 
 #### Scenario: Install with an advertised address
 
@@ -51,13 +53,28 @@ The CLI SHALL print, after an install that supplied one, the UDP port that must 
 
 #### Scenario: Upgrade keeps the advertised address
 
-- **WHEN** `daemon upgrade` runs with no `--advertise-address` on a server installed with one
+- **WHEN** `daemon upgrade` runs with neither `--advertise-address` nor `--public-host` on a server installed with one
 - **THEN** the upgraded service keeps the recorded advertised address
 
 #### Scenario: Clearing the advertised address
 
 - **WHEN** `daemon upgrade --advertise-address ''` runs
 - **THEN** the recorded advertised address is removed and the server returns to gathered candidates only
+
+#### Scenario: An already-current upgrade clears the advertised address
+
+- **WHEN** a systemd install is already on the selected release and the operator runs `daemon upgrade --advertise-address ''`
+- **THEN** the environment and install record omit the advertised address, the service restarts once, and the output confirms the clear
+
+#### Scenario: An already-current upgrade changes the public host
+
+- **WHEN** a systemd install is already on the selected release and the operator runs `daemon upgrade --public-host 10.0.0.9`
+- **THEN** the environment and install record carry the new public host, direct origin and advertised address, the service restarts once, and the output reports the settings
+
+#### Scenario: An explicit advertised address overrides what a public host derives
+
+- **WHEN** both flags are supplied on an already-current systemd install
+- **THEN** the public host determines the direct origin and the explicit candidate is recorded and used, including removal when its value is empty
 
 ### Requirement: Status reports the advertised address
 
