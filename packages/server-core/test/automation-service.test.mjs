@@ -234,6 +234,43 @@ test("the run log keeps 100 runs per automation, oldest dropped first", async ()
   await assert.rejects(() => log.record({ runId: "bad" }), (error) => error.code === "invalid_automation");
 });
 
+// @covers automations: Run log
+test("a rejected running insert restores the finished entry it would evict", { timeout: 5_000 }, async () => {
+  const stored = memoryBackend();
+  const committing = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  let rejectNext = false;
+  const log = new AutomationRunLog({
+    load: stored.load,
+    async commit(state) {
+      if (rejectNext) {
+        rejectNext = false;
+        committing.resolve();
+        await release.promise;
+        throw new Error("ENOSPC");
+      }
+      await stored.commit(state);
+    },
+  }, { limit: 1 });
+  await log.load();
+  const finished = await log.record(run("hourly", 0));
+  const changes = [];
+  log.subscribe((change) => changes.push(change));
+
+  rejectNext = true;
+  const pending = run("hourly", 1, { status: "running", outcome: undefined, exitCode: undefined, finishedAt: undefined });
+  const rejected = assert.rejects(log.record(pending), /ENOSPC/);
+  await committing.promise;
+  const nextWrite = log.recordMissed("hourly", 1, 2_000);
+  release.resolve();
+
+  await rejected;
+  assert.deepEqual(log.list("hourly"), [finished]);
+  await nextWrite;
+  assert.deepEqual(changes.map(({ type }) => type), ["missed"]);
+  assert.deepEqual(stored.persisted.runs.hourly, [finished]);
+});
+
 test("the run log preserves every live run even if an injected limit is smaller", async () => {
   const log = new AutomationRunLog(memoryBackend(), { limit: 1 });
   await log.load();

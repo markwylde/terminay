@@ -1122,10 +1122,12 @@ for (const startedBy of ["user", "trigger", "mcp"]) {
 }
 
 // @covers automations: Schedule trigger
+// @covers automations: Run log
 test("a failed initial history commit frees its automation for the next scheduled occurrence", { skip: !posix, timeout: 20_000 }, async (t) => {
   const released = Promise.withResolvers();
+  const backend = faultyBackend({ failing: [1], hold: { commit: 1, released: released.promise } });
   const h = await harness(t, {
-    backend: faultyBackend({ failing: [1], hold: { commit: 1, released: released.promise } }),
+    backend,
     maxConcurrentRuns: 1,
   });
   t.after(() => released.resolve());
@@ -1141,10 +1143,18 @@ test("a failed initial history commit frees its automation for the next schedule
   assert.equal(h.executor.isRunning(automation.id), false, "a failed commit releases the pending start without a log change event");
   assert.equal(h.executor.runningCount, 0);
   assert.deepEqual(h.marks, [], "the failed start never spawned a terminal");
+  const afterRejection = h.runLog.list(automation.id).map(({ runId, status }) => ({ runId, status }));
   const next = await h.executor.start({ automation, startedBy: "trigger", firedAt: 120_000 });
   assert.equal(next.status, "running", "both the automation reservation and the global slot were released");
+  const afterNextWrite = h.runLog.list(automation.id).map(({ runId }) => runId);
+  const persistedAfterNextWrite = (await backend.load()).runs[automation.id].map(({ runId }) => runId);
   await stopAll(h, [next]);
   assert.equal(h.executor.isRunning(automation.id), false);
+  assert.deepEqual(
+    { afterRejection, afterNextWrite, persistedAfterNextWrite },
+    { afterRejection: [], afterNextWrite: [next.runId], persistedAfterNextWrite: [next.runId] },
+    "the rejected start must be absent from history and must not be saved by the next successful write",
+  );
 });
 
 // @covers automations: Schedule trigger

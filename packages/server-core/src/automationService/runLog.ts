@@ -176,7 +176,9 @@ export class AutomationRunLog {
 					'invalid_automation',
 					'automation run entry is invalid',
 				);
-			const entries = this.runs.get(normalized.automationId) ?? [];
+			const { automationId } = normalized;
+			const previous = this.runs.get(automationId);
+			const entries = [...(previous ?? [])];
 			const index = entries.findIndex(
 				(candidate) => candidate.runId === normalized.runId,
 			);
@@ -205,10 +207,19 @@ export class AutomationRunLog {
 				if (oldestFinished === -1) break;
 				entries.splice(oldestFinished, 1);
 			}
-			this.runs.set(normalized.automationId, entries);
+			this.runs.set(automationId, entries);
 			return {
 				result: structuredClone(merged),
 				change: { type: 'run', run: structuredClone(merged) },
+				// A new running entry is provisional until the write admits its run.
+				// Restore any history it displaced before the next queued mutation.
+				onCommitFailure:
+					index === -1 && merged.status === 'running'
+						? () => {
+								if (previous === undefined) this.runs.delete(automationId);
+								else this.runs.set(automationId, previous);
+							}
+						: undefined,
 			};
 		});
 	}
@@ -597,17 +608,23 @@ export class AutomationRunLog {
 			readonly change: AutomationRunLogChange | undefined;
 			/** Commit even without a change to announce. */
 			readonly dirty?: boolean;
+			readonly onCommitFailure?: (() => void) | undefined;
 		},
 	): Promise<T> {
 		const run = async () => {
 			if (!this.loaded) await this.load();
-			const { result, change, dirty } = operation();
+			const { result, change, dirty, onCommitFailure } = operation();
 			const changes = [
 				...(change === undefined ? [] : [change]),
 				...this.purgeExpired(),
 			];
 			if (changes.length > 0 || dirty === true) {
-				await this.backend.commit(this.snapshot());
+				try {
+					await this.backend.commit(this.snapshot());
+				} catch (error) {
+					onCommitFailure?.();
+					throw error;
+				}
 				for (const listener of [...this.listeners])
 					for (const each of changes) {
 						try {
