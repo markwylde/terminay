@@ -3,6 +3,7 @@ import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
+import { deviceInstallLatest } from '../src/components/settings/updatesPageModel.ts';
 import {
 	canInstallInPlace,
 	compareVersions,
@@ -1314,4 +1315,358 @@ test('changing channel re-resolves the channel latest on the new channel', async
 	h.updater.onCheck = async () => null;
 	const status = await h.appUpdater.setChannel('canary');
 	assert.deepEqual(status.channelLatest, { version: '6.3.0-main.3400.canary', source: 'canary', order: 'newer' });
+});
+
+// @covers settings-shortcuts-and-desktop-integration: Update channel setting
+// @covers settings-shortcuts-and-desktop-integration: Install the latest build on the selected channel
+// @covers settings-shortcuts-and-desktop-integration: Desktop update downloads follow the selected channel
+test('switching channels cancels the Nightly download and Install latest downloads Stable', async () => {
+	const { AppUpdater } = require('electron-updater/out/AppUpdater');
+	const nightly = '1.6.0-main.500.nightly';
+	const stable = '1.5.0';
+	const currentVersion = '1.6.0-main.499.nightly';
+	const restarts = [];
+	const downloads = [];
+	const finishNightly = Promise.withResolvers();
+
+	// Keep electron-updater's availability checks, cancellation tokens, and
+	// single shared download promise. Only substitute the feed and payload I/O.
+	const updater = new AppUpdater(null, { version: currentVersion, isPackaged: true });
+	updater.logger = { info() {}, warn() {}, error() {} };
+	updater.isUserWithinRollout = () => true;
+	updater.setFeedURL = (options) => {
+		updater.feedVersion = options.provider === 'github' ? stable : nightly;
+	};
+	updater.getUpdateInfoAndProvider = async () => ({
+		info: { version: updater.feedVersion, files: [] },
+		provider: {},
+	});
+	updater.doDownloadUpdate = async ({ cancellationToken, updateInfoAndProvider: { info } }) => {
+		downloads.push(info.version);
+		if (info.version === nightly) {
+			await cancellationToken.createPromise((resolve, reject, onCancel) => {
+				onCancel(() => {});
+				void finishNightly.promise.then(resolve, reject);
+			});
+		}
+		updater.dispatchUpdateDownloaded(info);
+		return { updateFile: info.version };
+	};
+
+	const { appUpdater } = trackHarness({
+		currentVersion,
+		nightly,
+		stable,
+		loadUpdater: async () => updater,
+		onRestartRequested: () => restarts.push(appUpdater.getStatus().latestVersion),
+	});
+	assert.equal((await appUpdater.check()).state, 'downloading');
+
+	const switched = await appUpdater.setChannel('stable');
+	assert.equal(switched.channel, 'stable');
+	assert.equal(switched.hasUpdate, false);
+	assert.equal(deviceInstallLatest(switched, 'stable').enabled, true);
+	await appUpdater.installLatest(stable);
+	finishNightly.resolve();
+	await new Promise((resolve) => setImmediate(resolve));
+
+	assert.deepEqual(downloads, [nightly, stable], 'Stable must start its own download');
+	const ready = appUpdater.getStatus();
+	assert.equal(ready.state, 'ready');
+	assert.equal(ready.latestVersion, stable);
+	assert.equal(ready.releaseUrl, 'https://github.com/markwylde/terminay/releases/tag/v1.5.0');
+	assert.equal(ready.installingLatest, null);
+	assert.deepEqual(restarts, [stable]);
+});
+
+// @covers settings-shortcuts-and-desktop-integration: Install the latest build on the selected channel
+// @covers settings-shortcuts-and-desktop-integration: Desktop update downloads follow the selected channel
+test('a different completed version clears Install latest without requesting a restart', async () => {
+	const restarts = [];
+	const h = trackHarness({
+		channel: 'stable',
+		currentVersion: '1.6.0-main.499.nightly',
+		stable: '1.5.0',
+		onRestartRequested: () => restarts.push('restart'),
+	});
+	// The provider can change between probing metadata and checking the feed.
+	h.updater.onCheck = downloadsVersion('1.6.0');
+	const status = await h.appUpdater.installLatest('1.5.0');
+	assert.equal(status.installingLatest, null);
+	assert.equal(status.state, 'ready');
+	assert.equal(deviceInstallLatest(status, 'stable').enabled, true);
+	assert.deepEqual(restarts, []);
+});
+
+// @covers settings-shortcuts-and-desktop-integration: Desktop update downloads follow the selected channel
+test('a late stale completion cannot replace a ready update during rapid channel switches', async () => {
+	const h = trackHarness({ stable: '1.2.0', nightly: '1.4.0-main.500.nightly' });
+	const previous = '1.3.0-main.499.nightly';
+	const stale = '1.4.0-main.499.nightly';
+	const current = '1.4.0-main.500.nightly';
+	const oldTransfer = Promise.withResolvers();
+	const newTransfer = Promise.withResolvers();
+	let cancellations = 0;
+
+	h.updater.onCheck = downloadsVersion(previous);
+	await h.appUpdater.check();
+	assert.equal(h.appUpdater.getStatus().state, 'ready');
+
+	h.updater.onCheck = async (updater) => {
+		updater.emit('update-available', { version: stale });
+		return {
+			cancellationToken: { cancel: () => { cancellations += 1; } },
+			downloadPromise: oldTransfer.promise,
+		};
+	};
+	await h.appUpdater.check({ manual: true });
+
+	const stable = h.appUpdater.setChannel('stable');
+	const nightly = h.appUpdater.setChannel('nightly');
+	await h.appUpdater.check({ manual: true });
+	assert.equal(h.updater.checks, 2, 'the previous download still owns the slot');
+	assert.ok(cancellations > 0);
+	assert.equal(h.updater.autoInstallOnAppQuit, false);
+	assert.equal(h.appUpdater.requestRestartToUpdate(), false);
+
+	// A cached completion may arrive even after cancellation, before the
+	// download promise is settled.
+	h.updater.emit('download-progress', { percent: 75 });
+	h.updater.emit('error', new Error('obsolete transfer failed'));
+	h.updater.emit('update-downloaded', { version: stale });
+	assert.equal(h.appUpdater.getStatus().downloadPercent, null);
+	assert.equal(h.appUpdater.getStatus().errorMessage, null);
+	assert.equal(h.appUpdater.getStatus().hasUpdate, false);
+	assert.equal(h.updater.autoInstallOnAppQuit, false);
+
+	h.updater.onCheck = async (updater) => {
+		updater.emit('update-available', { version: current });
+		return { downloadPromise: newTransfer.promise };
+	};
+	oldTransfer.resolve([]);
+	await Promise.all([stable, nightly]);
+	assert.deepEqual(h.updater.feeds, [NIGHTLY_FEED, NIGHTLY_FEED, NIGHTLY_FEED]);
+	assert.equal(h.appUpdater.getStatus().latestVersion, current);
+	assert.equal(h.appUpdater.getStatus().state, 'downloading');
+	h.updater.emit('update-downloaded', { version: current });
+	newTransfer.resolve([]);
+	assert.equal(h.appUpdater.getStatus().state, 'ready');
+	assert.equal(h.updater.autoInstallOnAppQuit, true);
+});
+
+for (const action of ['a background check', 'Install latest']) {
+	test(`switching channels while ${action} awaits metadata skips the old download`, async () => {
+		const nightly = '1.4.0-main.500.nightly';
+		const stable = '1.2.0';
+		const h = trackHarness({ nightly, stable });
+		const checking = Promise.withResolvers();
+		const release = Promise.withResolvers();
+		const downloads = [];
+		h.updater.onCheck = async (updater) => {
+			if (updater.feeds.at(-1).provider === 'github') {
+				updater.emit('update-not-available', { version: stable });
+				return null;
+			}
+			checking.resolve();
+			await release.promise;
+			updater.emit('update-available', { version: nightly });
+			if (updater.autoDownload) downloads.push(nightly);
+			return null;
+		};
+
+		const oldCheck = action === 'Install latest'
+			? h.appUpdater.installLatest(nightly)
+			: h.appUpdater.check();
+		await checking.promise;
+		const switchChannel = h.appUpdater.setChannel('stable');
+		assert.equal(h.appUpdater.getStatus().installingLatest, null);
+		assert.deepEqual(h.updater.feeds, [NIGHTLY_FEED]);
+		release.resolve();
+		await oldCheck;
+		const switched = await switchChannel;
+		assert.deepEqual(h.updater.feeds, [NIGHTLY_FEED, STABLE_FEED]);
+		assert.deepEqual(downloads, [], 'the obsolete check must not start a download');
+		assert.equal(switched.channelLatest.version, stable);
+		assert.equal(switched.hasUpdate, false);
+		assert.equal(switched.errorMessage, null);
+	});
+}
+
+for (const nativeEvent of ['update-downloaded', 'error']) {
+	// @covers settings-shortcuts-and-desktop-integration: Desktop update downloads follow the selected channel
+	test(`switching channels during native preparation ignores the old Install latest ${nativeEvent}`, async () => {
+		const nativeMacUpdater = new EventEmitter();
+		const restarts = [];
+		const nightly = '1.4.0-main.500.nightly';
+		const h = trackHarness({
+			nightly,
+			stable: '1.2.0',
+			nativeMacUpdater,
+			onRestartRequested: () => restarts.push('restart'),
+		});
+		h.updater.onCheck = downloadsVersion(nightly);
+		await h.appUpdater.installLatest(nightly);
+		assert.equal(h.appUpdater.getStatus().installingLatest, nightly);
+
+		h.updater.onCheck = downgradeAware('1.2.0');
+		await h.appUpdater.setChannel('stable');
+		assert.equal(h.updater.checks, 1, 'the native handoff still owns the updater');
+		// MacUpdater forwards native preparation errors through its wrapper.
+		nativeMacUpdater.on('error', (error) => h.updater.emit('error', error));
+		if (nativeEvent === 'error') nativeMacUpdater.emit('error', new Error('obsolete native preparation failed'));
+		else nativeMacUpdater.emit(nativeEvent);
+		await new Promise((resolve) => setImmediate(resolve));
+		assert.deepEqual(h.updater.feeds, [NIGHTLY_FEED, STABLE_FEED]);
+		const status = h.appUpdater.getStatus();
+		assert.equal(status.installingLatest, null);
+		assert.equal(status.hasUpdate, false);
+		assert.equal(status.errorMessage, null);
+		assert.deepEqual(restarts, []);
+		assert.equal(h.appUpdater.requestRestartToUpdate(), false);
+	});
+}
+
+test('a completed update keeps its release link and quit installation across a channel change', async () => {
+	const nightly = '1.4.0-main.500.nightly';
+	const h = trackHarness({ nightly, stable: '1.2.0' });
+	h.updater.onCheck = downloadsVersion(nightly);
+	await h.appUpdater.check();
+	h.updater.onCheck = downgradeAware('1.2.0');
+
+	const status = await h.appUpdater.setChannel('stable');
+	assert.equal(status.state, 'ready');
+	assert.equal(status.latestVersion, nightly);
+	assert.equal(status.releaseUrl, 'https://github.com/markwylde/terminay/releases/tag/main-latest');
+	assert.equal(h.updater.autoInstallOnAppQuit, true);
+	assert.equal(h.appUpdater.requestRestartToUpdate(), true);
+});
+
+// @covers settings-shortcuts-and-desktop-integration: Install the latest build on the selected channel
+test('Install latest with a changed feed does not download an unconfirmed downgrade', async () => {
+	const h = trackHarness({
+		channel: 'stable',
+		currentVersion: '1.6.0-main.499.nightly',
+		stable: '1.5.0',
+	});
+	const downloads = [];
+	h.updater.onCheck = async (updater) => {
+		updater.emit('update-available', { version: '1.5.1' });
+		if (updater.autoDownload) downloads.push('1.5.1');
+		return { downloadPromise: null };
+	};
+	await assert.rejects(h.appUpdater.installLatest('1.5.0'), /could not be fetched/u);
+	assert.deepEqual(downloads, []);
+	assert.equal(h.appUpdater.getStatus().installingLatest, null);
+	assert.equal(h.appUpdater.getStatus().hasUpdate, false);
+	assert.equal(h.appUpdater.getStatus().state, 'idle');
+});
+
+test('a rejected Install latest during cancellation does not interrupt the channel check', async () => {
+	const nightly = '1.4.0-main.500.nightly';
+	const stable = '1.2.0';
+	const h = trackHarness({ nightly, stable });
+	const transfer = Promise.withResolvers();
+	h.updater.onCheck = async (updater) => {
+		updater.emit('update-available', { version: nightly });
+		return { downloadPromise: transfer.promise };
+	};
+	await h.appUpdater.check();
+
+	const switched = h.appUpdater.setChannel('stable');
+	const refused = assert.rejects(h.appUpdater.installLatest('1.1.0'), /now publishes 1\.2\.0/u);
+	h.updater.onCheck = downgradeAware(stable);
+	transfer.resolve([]);
+	await refused;
+	const status = await switched;
+	assert.deepEqual(h.updater.feeds, [NIGHTLY_FEED, STABLE_FEED]);
+	assert.equal(status.channelLatest.version, stable);
+	assert.equal(status.state, 'idle');
+});
+
+test('an unexpected completion revokes stale quit eligibility and clears Install latest', async () => {
+	const target = '1.5.0';
+	const h = trackHarness({ channel: 'stable', stable: target });
+	h.updater.onCheck = downloadsVersion('1.4.0');
+	await h.appUpdater.check();
+
+	const transfer = Promise.withResolvers();
+	h.updater.onCheck = async (updater) => {
+		updater.emit('update-available', { version: target });
+		return { downloadPromise: transfer.promise };
+	};
+	await h.appUpdater.installLatest(target);
+	h.updater.emit('update-downloaded', { version: '1.5.1' });
+	transfer.resolve([]);
+	const status = h.appUpdater.getStatus();
+	assert.equal(status.installingLatest, null);
+	assert.notEqual(status.state, 'downloading');
+	assert.equal(h.updater.autoInstallOnAppQuit, false);
+	assert.equal(h.appUpdater.requestRestartToUpdate(), false);
+});
+
+test('a channel switch cancels a macOS ZIP before handoff and keeps a prepared update ready', async () => {
+	const nativeMacUpdater = new EventEmitter();
+	const previous = '1.3.0-main.499.nightly';
+	const nightly = '1.4.0-main.500.nightly';
+	const h = trackHarness({ nightly, stable: '1.2.0', nativeMacUpdater });
+	const transfer = Promise.withResolvers();
+	h.updater.onCheck = downloadsVersion(previous);
+	await h.appUpdater.check();
+	nativeMacUpdater.emit('update-downloaded');
+
+	h.updater.onCheck = async (updater) => {
+		updater.emit('update-available', { version: nightly });
+		return { downloadPromise: transfer.promise };
+	};
+	await h.appUpdater.check({ manual: true });
+
+	const switched = h.appUpdater.setChannel('stable');
+	h.updater.emit('update-downloaded', { version: nightly });
+	assert.equal(h.updater.autoInstallOnAppQuit, false, 'the cancelled ZIP must not reach Squirrel');
+	h.updater.onCheck = downgradeAware('1.2.0');
+	transfer.resolve([]);
+	const status = await switched;
+	assert.deepEqual(h.updater.feeds, [NIGHTLY_FEED, NIGHTLY_FEED, STABLE_FEED]);
+	assert.equal(status.state, 'ready');
+	assert.equal(status.latestVersion, previous);
+	assert.equal(h.appUpdater.requestRestartToUpdate(), true);
+});
+
+test('cancelling a transfer whose token arrives late withdraws the old ready status', async () => {
+	const nightly = '1.4.0-main.500.nightly';
+	const advertised = Promise.withResolvers();
+	const result = Promise.withResolvers();
+	const transfer = Promise.withResolvers();
+	const statuses = [];
+	const h = trackHarness({
+		nightly,
+		stable: '1.2.0',
+		onStatusChanged: () => statuses.push(h.appUpdater.getStatus()),
+	});
+	h.updater.onCheck = downloadsVersion('1.3.0-main.499.nightly');
+	await h.appUpdater.check();
+
+	let cancelled = false;
+	h.updater.onCheck = async (updater) => {
+		updater.emit('update-available', { version: nightly });
+		advertised.resolve();
+		await result.promise;
+		return {
+			cancellationToken: { cancel: () => { cancelled = true; } },
+			downloadPromise: transfer.promise,
+		};
+	};
+	const checking = h.appUpdater.check({ manual: true });
+	await advertised.promise;
+	const switched = h.appUpdater.setChannel('stable');
+	result.resolve();
+	await checking;
+	assert.equal(cancelled, true);
+	assert.equal(statuses.at(-1).state, 'idle');
+	assert.equal(statuses.at(-1).hasUpdate, false);
+	assert.equal(h.appUpdater.requestRestartToUpdate(), false);
+
+	h.updater.onCheck = downgradeAware('1.2.0');
+	transfer.resolve([]);
+	await switched;
 });
