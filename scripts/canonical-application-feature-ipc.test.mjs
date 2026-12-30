@@ -81,6 +81,33 @@ test('Desktop pairing runs through the tested attempt sequence with the durable 
 	assert.match(pairingFlow, /rememberProfile: \(profile\) => \{\s*rememberRemoteConnection\(profile\);/u);
 	assert.doesNotMatch(pairingFlow, /rememberedRemoteConnections\.(?:set|delete)\(/u);
 	assert.match(main, /case 'connection\.pair-cancel':/u);
+	assert.match(
+		pairingFlow,
+		/prepareCanonicalDesktopRemoteConnection\([^;]+hooks\.abort,\s*\)/u,
+	);
+	assert.match(
+		pairingFlow,
+		/discard: async \(remote\) => \{\s*await remote\?\.transport\s*\.close/u,
+	);
+	assert.match(
+		pairingFlow,
+		/desktopPairingAttempts\.end\(attemptId, abort\);[^}]+child\.close\(\);\s*await target\.mountRemote/u,
+	);
+
+	const preparationStart = main.indexOf(
+		'async function prepareCanonicalDesktopRemoteConnection(',
+	);
+	const preparation = main.slice(
+		preparationStart,
+		main.indexOf('async function reconnectCanonicalDesktopRemoteTransport(', preparationStart),
+	);
+	assert.match(preparation, /openDesktopRemoteLanes\([^;]+\babort,\s*\)/u);
+	assert.match(
+		preparation,
+		/prepareCanonicalRemoteLaunch\(profile, lanes, abort\);\s*abort\?\.throwIfAborted\(\)/u,
+	);
+	assert.match(preparation, /catch \(error\) \{\s*await lanes\.transport\.close/u);
+	assert.match(main, /await readRemoteServerIdentity\(profile\.origin, abort\)/u);
 });
 
 test('canonical host routes retain server-owned application operations', () => {
