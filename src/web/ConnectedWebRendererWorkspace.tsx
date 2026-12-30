@@ -34,7 +34,13 @@ import type { TerminalPanelClientContextValue } from '../components/TerminalPane
 import {
 	createServerTerminalSettingsClient,
 	TerminalSettingsClientProvider,
+	useTerminalSettings,
 } from '../hooks/useTerminalSettings';
+import {
+	formatAccelerator,
+	formatAriaAccelerator,
+	getCommandShortcut,
+} from '../keyboardShortcuts';
 import type { RemoteAccessStatusClient } from '../services/remoteAccessStatusClient';
 import { createServerRemoteAccessClients } from '../services/serverApplicationFeatureClients';
 import { aboutWindowDocumentHtml } from '../shared/aboutWindowDocument';
@@ -190,16 +196,18 @@ function nativeAuxiliaryRoute(request: AuxiliaryRouteRequest): string | null {
 
 type BrowserMenuId = 'terminay' | 'edit' | 'view' | 'help';
 
-type BrowserMenuItem = Readonly<{
-	id: string;
-	label: string;
-	onSelect: () => void;
-	startsGroup?: boolean;
-	/** Present only on items that toggle; renders and announces as a check. */
-	checked?: boolean;
-	/** The keystroke that already runs this command, shown as a hint. */
-	shortcut?: Readonly<{ key: string; shift?: boolean }>;
-}>;
+type BrowserMenuItem = Readonly<
+	{
+		id: string;
+		label: string;
+		startsGroup?: boolean;
+		/** Present only on items that toggle; renders and announces as a check. */
+		checked?: boolean;
+	} & (
+		| { command: AppCommand; onSelect?: never; accelerator?: never }
+		| { command?: never; onSelect: () => void; accelerator?: string }
+	)
+>;
 
 const menuOrder: readonly BrowserMenuId[] = [
 	'terminay',
@@ -974,25 +982,10 @@ function ConnectedBrowserMenuBar({
 	);
 	useEffect(() => subscribeStatusBarVisibility(setStatusBarVisible), []);
 
-	const dispatchShortcut = useCallback(
-		(key: string, options: KeyboardEventInit = {}) => {
-			window.dispatchEvent(
-				new KeyboardEvent('keydown', {
-					bubbles: true,
-					cancelable: true,
-					ctrlKey: !isMac,
-					key,
-					metaKey: isMac,
-					...options,
-				}),
-			);
-		},
-		[isMac],
-	);
+	const {
+		settings: { keyboardShortcuts },
+	} = useTerminalSettings();
 
-	// Commands that ship unbound cannot be reached by synthesising a keystroke,
-	// so the menu names the command itself. Both routes end at the same
-	// dispatch the Desktop native menu uses.
 	const dispatchCommand = useCallback((command: AppCommand) => {
 		window.dispatchEvent(
 			new CustomEvent('terminay-app-command', { detail: { command } }),
@@ -1006,37 +999,38 @@ function ConnectedBrowserMenuBar({
 			edit: [
 				{
 					id: 'undo',
-					shortcut: { key: 'Z' },
+					accelerator: 'CmdOrCtrl+Z',
 					label: 'Undo',
 					onSelect: () => document.execCommand('undo'),
 				},
 				{
 					id: 'redo',
-					shortcut: { key: 'Z', shift: true },
+					// Preserve the Edit menu's existing modifier order on macOS.
+					accelerator: isMac ? 'Shift+CmdOrCtrl+Z' : 'CmdOrCtrl+Shift+Z',
 					label: 'Redo',
 					onSelect: () => document.execCommand('redo'),
 				},
 				{
 					id: 'cut',
-					shortcut: { key: 'X' },
+					accelerator: 'CmdOrCtrl+X',
 					label: 'Cut',
 					onSelect: () => document.execCommand('cut'),
 				},
 				{
 					id: 'copy',
-					shortcut: { key: 'C' },
+					accelerator: 'CmdOrCtrl+C',
 					label: 'Copy',
 					onSelect: () => document.execCommand('copy'),
 				},
 				{
 					id: 'paste',
-					shortcut: { key: 'V' },
+					accelerator: 'CmdOrCtrl+V',
 					label: 'Paste',
 					onSelect: () => document.execCommand('paste'),
 				},
 				{
 					id: 'select-all',
-					shortcut: { key: 'A' },
+					accelerator: 'CmdOrCtrl+A',
 					label: 'Select all',
 					onSelect: () => document.execCommand('selectAll'),
 				},
@@ -1051,15 +1045,13 @@ function ConnectedBrowserMenuBar({
 			terminay: [
 				{
 					id: 'new-terminal',
-					shortcut: { key: 'T' },
 					label: 'New terminal tab',
-					onSelect: () => dispatchShortcut('t'),
+					command: 'new-terminal',
 				},
 				{
 					id: 'new-project',
-					shortcut: { key: 'P' },
 					label: 'New project',
-					onSelect: () => dispatchShortcut('p'),
+					command: 'new-project',
 				},
 				{
 					id: 'settings',
@@ -1089,50 +1081,46 @@ function ConnectedBrowserMenuBar({
 			view: [
 				{
 					id: 'show-dashboard',
-					shortcut: { key: '0' },
 					label: 'Show tabs',
-					onSelect: () => dispatchCommand('show-dashboard'),
+					command: 'show-dashboard',
 				},
 				{
 					id: 'toggle-status-bar',
 					label: 'Show status bar',
 					checked: statusBarVisible,
-					onSelect: () => dispatchCommand('toggle-status-bar'),
+					command: 'toggle-status-bar',
 				},
 				{
 					id: 'open-command-bar',
 					label: 'Open command bar',
 					startsGroup: true,
-					onSelect: () => dispatchCommand('open-command-bar'),
+					command: 'open-command-bar',
 				},
 				{
 					id: 'edit-active-tab',
 					label: 'Edit active tab…',
-					onSelect: () => dispatchCommand('edit-active-tab'),
+					command: 'edit-active-tab',
 				},
 				{
 					id: 'edit-active-project',
 					label: 'Edit active project…',
-					onSelect: () => dispatchCommand('edit-active-project'),
+					command: 'edit-active-project',
 				},
 				{
 					id: 'set-project-root',
-					shortcut: { key: 'R' },
 					startsGroup: true,
 					label: 'Set project root to working directory',
-					onSelect: () => dispatchShortcut('r'),
+					command: 'set-project-root-folder-to-working-directory',
 				},
 				{
 					id: 'toggle-file-explorer',
-					shortcut: { key: 'O' },
 					label: 'Toggle file explorer sidebar',
-					onSelect: () => dispatchShortcut('o'),
+					command: 'toggle-file-explorer-sidebar',
 				},
 			],
 		}),
 		[
-			dispatchCommand,
-			dispatchShortcut,
+			isMac,
 			onBack,
 			onOpenAuxiliaryRoute,
 			statusBarVisible,
@@ -1169,9 +1157,10 @@ function ConnectedBrowserMenuBar({
 			setOpenMenu(null);
 			if (onCommand === undefined) menuButtonRefs.current.get(menuId)?.focus();
 			else onCommand();
-			item.onSelect();
+			if (item.command === undefined) item.onSelect();
+			else dispatchCommand(item.command);
 		},
-		[onCommand],
+		[dispatchCommand, onCommand],
 	);
 
 	const onMenuButtonKeyDown = useCallback(
@@ -1263,27 +1252,34 @@ function ConnectedBrowserMenuBar({
 	);
 
 	const renderMenuItems = (menuId: BrowserMenuId) =>
-		menuItems[menuId].map((item, index) => (
-			<button
-				ref={(node) => {
-					const key = `${menuId}:${item.id}`;
-					if (node) itemRefs.current.set(key, node);
-					else itemRefs.current.delete(key);
-				}}
-				key={item.id}
-				type="button"
-				className={`connected-web-menu__item${item.startsGroup === true ? ' connected-web-menu__item--group' : ''}${item.checked === undefined ? '' : ' connected-web-menu__item--checkable'}`}
-				role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
-				{...(item.checked === undefined ? {} : { 'aria-checked': item.checked })}
-				{...(item.shortcut === undefined
-					? {}
-					: { 'aria-keyshortcuts': ariaKeyShortcut(item.shortcut, isMac) })}
-				onClick={() => activateItem(menuId, item)}
-				onKeyDown={(event) => onMenuItemKeyDown(event, menuId, index)}
-			>
-				<BrowserMenuItemContent item={item} isMac={isMac} />
-			</button>
-		));
+		menuItems[menuId].map((item, index) => {
+			const accelerator =
+				item.command === undefined
+					? (item.accelerator ?? '')
+					: getCommandShortcut(keyboardShortcuts, item.command);
+			return (
+				<button
+					ref={(node) => {
+						const key = `${menuId}:${item.id}`;
+						if (node) itemRefs.current.set(key, node);
+						else itemRefs.current.delete(key);
+					}}
+					key={item.id}
+					type="button"
+					className={`connected-web-menu__item${item.startsGroup === true ? ' connected-web-menu__item--group' : ''}${item.checked === undefined ? '' : ' connected-web-menu__item--checkable'}`}
+					role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+					{...(item.checked === undefined ? {} : { 'aria-checked': item.checked })}
+					aria-keyshortcuts={formatAriaAccelerator(accelerator, isMac)}
+					onClick={() => activateItem(menuId, item)}
+					onKeyDown={(event) => onMenuItemKeyDown(event, menuId, index)}
+				>
+					<BrowserMenuItemContent
+						item={item}
+						shortcutLabel={formatAccelerator(accelerator, isMac)}
+					/>
+				</button>
+			);
+		});
 
 	const renderMenuButton = (menuId: BrowserMenuId) => (
 		<button
@@ -1506,8 +1502,8 @@ function createUnavailableRemoteAccessClient(): RemoteAccessStatusClient {
 
 function BrowserMenuItemContent({
 	item,
-	isMac,
-}: Readonly<{ item: BrowserMenuItem; isMac: boolean }>) {
+	shortcutLabel,
+}: Readonly<{ item: BrowserMenuItem; shortcutLabel: string }>) {
 	return (
 		<>
 			{item.checked === undefined ? null : (
@@ -1516,32 +1512,13 @@ function BrowserMenuItemContent({
 				</span>
 			)}
 			<span className="connected-web-menu__label">{item.label}</span>
-			{item.shortcut === undefined ? null : (
+			{shortcutLabel === '' ? null : (
 				// The keystroke is announced through aria-keyshortcuts, so the
 				// visible hint stays out of the item's accessible name.
 				<span className="connected-web-menu__shortcut" aria-hidden="true">
-					{formatShortcut(item.shortcut, isMac)}
+					{shortcutLabel}
 				</span>
 			)}
 		</>
 	);
-}
-
-function formatShortcut(
-	shortcut: NonNullable<BrowserMenuItem['shortcut']>,
-	isMac: boolean,
-): string {
-	if (isMac) return `${shortcut.shift === true ? '⇧' : ''}⌘${shortcut.key}`;
-	return `Ctrl+${shortcut.shift === true ? 'Shift+' : ''}${shortcut.key}`;
-}
-
-function ariaKeyShortcut(
-	shortcut: NonNullable<BrowserMenuItem['shortcut']>,
-	isMac: boolean,
-): string {
-	return [
-		isMac ? 'Meta' : 'Control',
-		...(shortcut.shift === true ? ['Shift'] : []),
-		shortcut.key,
-	].join('+');
 }

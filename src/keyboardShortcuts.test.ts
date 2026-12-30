@@ -4,6 +4,7 @@ import {
   acceleratorFromKeyboardEvent,
   eventMatchesAccelerator,
   findCommandForKeyboardEvent,
+  formatAriaAccelerator,
   getCommandShortcutLabel,
   isReservedSystemAccelerator,
 } from './keyboardShortcuts.ts'
@@ -296,4 +297,19 @@ test('Desktop window input dispatch forwards the key position', async () => {
   assert.notEqual(start, -1, 'bindAppShortcuts must exist')
   const source = main.slice(start, main.indexOf('\nfunction ', start + 1))
   assert.match(source, /findCommandForKeyboardEvent\(\s*\{[^}]*\bcode:\s*input\.code\b/u)
+})
+
+test('formats accessibility shortcut names on macOS and Windows/Linux', () => {
+  assert.equal(formatAriaAccelerator('CmdOrCtrl+Alt+T', false), 'Control+Alt+T')
+  assert.equal(formatAriaAccelerator('CmdOrCtrl+Alt+T', true), 'Meta+Alt+T')
+  assert.equal(formatAriaAccelerator('CmdOrCtrl+Ctrl+Shift+T', true), 'Meta+Control+Shift+T')
+  assert.equal(formatAriaAccelerator('CmdOrCtrl+Meta+T', false), 'Control+Meta+T')
+  assert.equal(formatAriaAccelerator('CmdOrCtrl+Esc', false), 'Control+Escape')
+  assert.equal(formatAriaAccelerator('CmdOrCtrl++', true), 'Meta+Plus')
+  assert.equal(formatAriaAccelerator('Alt+Space', true), 'Alt+Space')
+  assert.equal(formatAriaAccelerator('Alt+ArrowUp', false), 'Alt+ArrowUp')
+  assert.equal(formatAriaAccelerator('Ctrl+Return', true), 'Control+Enter')
+  assert.equal(formatAriaAccelerator('CmdOrCtrl+Ctrl+T', false), 'Control+T')
+  assert.equal(formatAriaAccelerator('CmdOrCtrl+Meta+T', true), 'Meta+T')
+  assert.equal(formatAriaAccelerator('', false), undefined)
 })

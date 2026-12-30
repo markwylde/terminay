@@ -8,12 +8,20 @@ const [
 	sharedWorkspace,
 	browserAdapters,
 	remoteEntry,
+	shortcuts,
+	protocol,
+	desktopMain,
+	appShell,
 ] = await Promise.all([
 	readFile('src/web/main.tsx', 'utf8'),
 	readFile('src/web/ConnectedWebRendererWorkspace.tsx', 'utf8'),
 	readFile('src/shared/ConnectedRendererWorkspace.tsx', 'utf8'),
 	readFile('src/web/browserRendererHostAdapters.ts', 'utf8'),
 	readFile('src/remote/main.tsx', 'utf8'),
+	readFile('src/keyboardShortcuts.ts', 'utf8'),
+	readFile('packages/protocol/src/host.ts', 'utf8'),
+	readFile('electron/main.ts', 'utf8'),
+	readFile('src/App.tsx', 'utf8'),
 ]);
 
 test('browser mounts the real App with the exact authenticated client context', () => {
@@ -126,13 +134,6 @@ test('the compact menu keeps every wide-menu command and its capability gating',
 	);
 });
 
-const [shortcuts, protocol, desktopMain, appShell] = await Promise.all([
-	readFile('src/keyboardShortcuts.ts', 'utf8'),
-	readFile('packages/protocol/src/host.ts', 'utf8'),
-	readFile('electron/main.ts', 'utf8'),
-	readFile('src/App.tsx', 'utf8'),
-]);
-
 const menuCommandsBlock = () => {
 	const start = protocol.indexOf('TERMINAY_HOST_MENU_COMMANDS = [');
 	return protocol.slice(start, protocol.indexOf('] as const;', start));
@@ -178,16 +179,9 @@ test('the browser menu carries every Desktop command it has the capability for',
 			...desktopMain.matchAll(/sendCommandToFocusedWindow\('([a-z-]+)'\)/gu),
 		].map((match) => match[1]),
 	);
-	const browserCommands = new Set([
-		...[...webWorkspace.matchAll(/dispatchCommand\('([a-z-]+)'\)/gu)].map(
-			(match) => match[1],
-		),
-		// The older entries synthesise the command's accelerator instead.
-		'new-terminal',
-		'new-project',
-		'set-project-root-folder-to-working-directory',
-		'toggle-file-explorer-sidebar',
-	]);
+	const browserCommands = new Set(
+		[...webWorkspace.matchAll(/command: '([a-z-]+)'/gu)].map((match) => match[1]),
+	);
 	// Native-only on the browser, or reachable in the in-page menu by its own
 	// route rather than as a command.
 	const nativeOnlyOrRouted = new Set([
@@ -219,8 +213,7 @@ test('the browser menu carries every Desktop command it has the capability for',
 
 // @covers settings-shortcuts-and-desktop-integration: Show tabs command
 test('a command whose binding may be missing is named, not keystroke-synthesised', () => {
-	// dispatchShortcut fabricates a keydown, which only reaches a command that is
-	// bound. An unbound command named that way would silently do nothing.
+	assert.doesNotMatch(webWorkspace, /new KeyboardEvent\('keydown'/u);
 	for (const command of [
 		'show-dashboard',
 		'open-command-bar',
@@ -229,7 +222,7 @@ test('a command whose binding may be missing is named, not keystroke-synthesised
 	]) {
 		assert.match(
 			webWorkspace,
-			new RegExp(`dispatchCommand\\('${command}'\\)`, 'u'),
+			new RegExp(`command: '${command}'`, 'u'),
 		);
 	}
 	assert.match(
