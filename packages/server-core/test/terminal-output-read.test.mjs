@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import test from "node:test";
 import {
   TerminalPresentationCheckpointAuthority,
@@ -8,6 +9,7 @@ import {
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
+const { Terminal } = createRequire(import.meta.url)("@xterm/headless");
 
 function createPtyFactory() {
   const processes = [];
@@ -120,17 +122,120 @@ test("presentation text applies row and UTF-8 payload bounds from the newest vis
 
 test("presentation ANSI serializes bounded canonical scrollback and remains byte bounded", async () => {
   const { pty, service, handle, authorization } = await fixture({ cols: 20, rows: 2 });
-  pty.processes[0].emit("\x1b[31mred\x1b[0m\r\nolder\r\nnewest");
-  const full = await service.readPresentation(handle.snapshot(), { authorization, format: "ansi", maxBytes: 4_096 });
+  pty.processes[0].emit("\x1b[31mred\x1b[0m\r\nolder\r\nnewest\r\n");
+  const options = { authorization, format: "ansi" };
+  const full = await service.readPresentation(handle.snapshot(), { ...options, maxBytes: 4_096 });
   assert.match(full.ansi, /red/u);
   assert.ok(full.ansi.includes(`${String.fromCharCode(27)}[31m`));
   assert.deepEqual(full.dimensions, { cols: 20, rows: 2 });
   assert.match(full.ansi, /older/u, "the default ANSI read retains configured scrollback");
-  const bounded = await service.readPresentation(handle.snapshot(), { authorization, format: "ansi", maxBytes: 4 });
-  assert.equal(encoder.encode(bounded.ansi).byteLength <= 4, true);
+  const screenOnly = await service.readPresentation(handle.snapshot(), { ...options, maxBytes: 4_096, maxRows: 2 });
+  assert.match(screenOnly.ansi, /newest/u);
+  assert.doesNotMatch(screenOnly.ansi, /older/u);
+  assert.equal(screenOnly.droppedRows, 2);
+  assert.equal(screenOnly.truncated, true);
+  const bounded = await service.readPresentation(handle.snapshot(), { ...options, maxBytes: 4 });
+  assert.equal(bounded.ansi, "west", "the tiny budget must return the newest text instead of an incomplete SGR");
   assert.equal(bounded.truncated, true);
   assert.equal(bounded.droppedBytes > 0, true);
+  await assert.rejects(
+    service.readPresentation(handle.snapshot(), { ...options, maxBytes: 0 }),
+    RangeError,
+  );
   await service.shutdown();
+});
+
+// @covers mcp-server: Truncation boundaries
+test("a 16 KiB ANSI read keeps the newest rows and replays the current screen", async (t) => {
+  const dimensions = { cols: 80, rows: 4 };
+  const { pty, service, handle, authorization } = await fixture({
+    ...dimensions,
+    checkpointOptions: { maxScrollback: 600 },
+  });
+  t.after(() => service.shutdown());
+  const history = Array.from({ length: 600 }, (_, index) =>
+    `history-${String(index).padStart(4, "0")} ${"α".repeat(24)}`,
+  );
+  pty.processes[0].emit(`\x1b[31m${history.join("\r\n")}\r\n\x1b[0mready> `);
+  const options = { authorization, format: "ansi" };
+  const full = await service.readPresentation(handle.snapshot(), { ...options, maxBytes: 65_536 });
+  const maxBytes = 16_384;
+  const shortened = await service.readPresentation(handle.snapshot(), { ...options, maxBytes });
+
+  assert.equal(full.truncated, false);
+  assert.match(full.ansi, /history-0000/u);
+  const exact = await service.readPresentation(handle.snapshot(), {
+    ...options,
+    maxBytes: encoder.encode(full.ansi).byteLength,
+  });
+  assert.equal(exact.ansi, full.ansi);
+  assert.equal(exact.truncated, false);
+  assert.equal(exact.droppedBytes, 0);
+  assert.equal(exact.droppedRows, 0);
+  assert.match(shortened.ansi, /ready> /u, "a shortened ANSI read must include the current prompt");
+  assert.doesNotMatch(shortened.ansi, /history-0000/u);
+  assert.ok(encoder.encode(shortened.ansi).byteLength <= maxBytes);
+  assert.equal(shortened.truncated, true);
+  assert.equal(shortened.droppedBytes, encoder.encode(full.ansi).byteLength - encoder.encode(shortened.ansi).byteLength);
+  assert.equal(shortened.droppedRows, history.length - [...shortened.ansi.matchAll(/history-\d{4}/gu)].length);
+  assert.equal(shortened.outputPosition, full.outputPosition);
+
+  const restored = new Terminal({ ...dimensions, allowProposedApi: true });
+  t.after(() => restored.dispose());
+  await new Promise((resolve) => restored.write(`${shortened.ansi}!`, resolve));
+  const buffer = restored.buffer.active;
+  assert.deepEqual(
+    Array.from({ length: dimensions.rows }, (_, index) =>
+      buffer.getLine(buffer.baseY + index).translateToString(true),
+    ),
+    [...history.slice(-3), "ready> !"],
+  );
+  assert.equal(buffer.getLine(0).getCell(0).getFgColor(), 1, "the first retained row keeps its inherited style");
+});
+
+test("bounded ANSI reads preserve the alternate screen and fall back to its newest display text", async (t) => {
+  const dimensions = { cols: 80, rows: 5 };
+  const { pty, service, handle, authorization } = await fixture(dimensions);
+  t.after(() => service.shutdown());
+  const history = Array.from({ length: 25 }, (_, index) => `normal-${index} ${"x".repeat(35)}`);
+  pty.processes[0].emit(
+    `${history.join("\r\n")}\x1b[?1049h\x1b[Halt-before\r\n\x1b[31mready:終🙂\x1b[0m`,
+  );
+  const read = (maxBytes) => service.readPresentation(handle.snapshot(), {
+    authorization, format: "ansi", maxBytes,
+  });
+  const full = await read(65_536);
+  const shortened = await read(400);
+  assert.equal(shortened.truncated, true);
+  assert.ok(encoder.encode(shortened.ansi).byteLength <= 400);
+  assert.doesNotMatch(shortened.ansi, /normal-0 /u);
+
+  const restored = new Terminal({ ...dimensions, allowProposedApi: true });
+  t.after(() => restored.dispose());
+  await new Promise((resolve) => restored.write(shortened.ansi, resolve));
+  assert.equal(restored.buffer.active.type, "alternate");
+  assert.equal(restored.buffer.active.getLine(1).translateToString(true), "ready:終🙂");
+  assert.equal(restored.buffer.active.getLine(1).getCell(0).getFgColor(), 1);
+
+  const fragment = await read(25);
+  assert.equal(fragment.ansi, "alt-before\r\nready:終🙂");
+  assert.equal(fragment.truncated, true);
+  assert.equal(fragment.droppedBytes, encoder.encode(full.ansi).byteLength - 25);
+  assert.equal(fragment.droppedRows, history.length - dimensions.rows);
+  assert.equal(fragment.outputPosition, full.outputPosition);
+  restored.reset();
+  await new Promise((resolve) => restored.write(fragment.ansi, resolve));
+  assert.equal(restored.buffer.active.type, "normal");
+  assert.equal(restored.buffer.active.getLine(0).translateToString(true), "alt-before");
+  assert.equal(restored.buffer.active.getLine(1).translateToString(true), "ready:終🙂");
+  assert.equal((await read(7)).ansi, "終🙂");
+  const partial = await read(4);
+  assert.equal(partial.ansi, "🙂");
+  assert.equal(partial.droppedRows, fragment.droppedRows + 1);
+  const empty = await read(3);
+  assert.equal(empty.ansi, "");
+  assert.equal(empty.truncated, true);
+  assert.equal(empty.droppedRows, fragment.droppedRows + 2);
 });
 
 test("presentation reads fail explicitly when no canonical emulator is composed", async () => {

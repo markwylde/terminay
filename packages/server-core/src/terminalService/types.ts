@@ -381,9 +381,9 @@ export interface TerminalPresentationRead extends TerminalIdentity {
 	readonly outputPosition: number;
 	/** Returned payload was shortened to satisfy maxBytes or maxRows. */
 	readonly truncated: boolean;
-	/** Omitted UTF-8 payload bytes. */
+	/** Reduction in UTF-8 payload bytes from the full retained presentation. */
 	readonly droppedBytes: number;
-	/** Omitted visual rows (text reads only). */
+	/** Wholly omitted visual rows. */
 	readonly droppedRows: number;
 	readonly rows?: readonly string[];
 	readonly ansi?: string;

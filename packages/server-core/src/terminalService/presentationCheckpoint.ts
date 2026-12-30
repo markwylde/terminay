@@ -734,25 +734,13 @@ export class TerminalPresentationCheckpointAuthority {
 				'terminal checkpoint state is unavailable',
 			);
 		if (format === 'ansi') {
-			// SerializeAddon always includes the active screen. Retain only the
-			// newest requested scrollback above it, so ANSI reads preserve useful
-			// context without serializing the authority's entire retained history.
-			const retainedRows = Math.max(session.dimensions.rows, maxRows);
-			const serialized = session.serializer.serialize({
-				scrollback: retainedRows - session.dimensions.rows,
-			});
-			const bounded = truncateUtf8(serialized, maxBytes);
-			const availableRows = presentationRows(session.terminal).length;
 			return Object.freeze({
 				...session.identity,
 				format,
 				dimensions: Object.freeze({ ...session.dimensions }),
 				position: session.processedPosition,
 				outputPosition: session.outputPosition,
-				truncated: bounded.droppedBytes > 0,
-				droppedBytes: bounded.droppedBytes,
-				droppedRows: Math.max(0, availableRows - retainedRows),
-				ansi: bounded.value,
+				...boundedAnsiPresentation(session, maxBytes, maxRows),
 			});
 		}
 		const rows = presentationRows(session.terminal);
@@ -1156,13 +1144,109 @@ function writeTerminal(
 	});
 }
 
-function presentationRows(terminal: HeadlessTerminal): string[] {
+function boundedAnsiPresentation(
+	{ terminal, serializer }: MutableSession,
+	maxBytes: number,
+	maxRows: number,
+): {
+	readonly ansi: string;
+	readonly truncated: boolean;
+	readonly droppedBytes: number;
+	readonly droppedRows: number;
+} {
+	const availableScrollback = Math.max(
+		0,
+		terminal.buffer.normal.length - terminal.rows,
+	);
+	const full = serializer.serialize({ scrollback: availableScrollback });
+	let keptScrollback = Math.min(
+		availableScrollback,
+		Math.max(0, maxRows - terminal.rows),
+	);
+	let ansi =
+		keptScrollback === availableScrollback
+			? full
+			: serializer.serialize({ scrollback: keptScrollback });
+	let droppedScreenRows = 0;
+
+	if (byteLength(ansi) > maxBytes) {
+		if (keptScrollback > 0) ansi = serializer.serialize({ scrollback: 0 });
+		let high = keptScrollback - 1;
+		keptScrollback = 0;
+		if (byteLength(ansi) > maxBytes) {
+			const fragment = ansiScreenFragment(terminal, maxBytes);
+			ansi = fragment.ansi;
+			droppedScreenRows = fragment.droppedRows;
+		} else {
+			// Keep the longest fitting suffix we probe. Serializing from a new
+			// starting row can change style setup bytes, so measure each candidate.
+			let low = 1;
+			while (low <= high) {
+				const scrollback = Math.floor((low + high) / 2);
+				const candidate = serializer.serialize({ scrollback });
+				if (byteLength(candidate) <= maxBytes) {
+					ansi = candidate;
+					keptScrollback = scrollback;
+					low = scrollback + 1;
+				} else {
+					high = scrollback - 1;
+				}
+			}
+		}
+	}
+
+	const droppedBytes = Math.max(0, byteLength(full) - byteLength(ansi));
+	const droppedRows = availableScrollback - keptScrollback + droppedScreenRows;
+	return {
+		ansi,
+		droppedBytes,
+		droppedRows,
+		truncated: droppedBytes > 0 || droppedRows > 0,
+	};
+}
+
+function ansiScreenFragment(
+	terminal: HeadlessTerminal,
+	maxBytes: number,
+): { readonly ansi: string; readonly droppedRows: number } {
+	const rows = presentationRows(terminal, terminal.buffer.active.baseY);
+	const selected: string[] = [];
+	let remaining = maxBytes;
+	for (let index = rows.length - 1; index >= 0; index -= 1) {
+		const row = rows[index]!;
+		const bytes = byteLength(row) + (selected.length > 0 ? 2 : 0);
+		if (bytes > remaining) break;
+		selected.push(row);
+		remaining -= bytes;
+	}
+
+	const newest = rows.at(-1);
+	if (selected.length === 0 && newest !== undefined) {
+		const bytes = new TextEncoder().encode(newest);
+		let start = bytes.length - maxBytes;
+		// Advance past UTF-8 continuation bytes to keep the newest whole characters.
+		while (start < bytes.length && (bytes[start]! & 0xc0) === 0x80) start += 1;
+		if (start < bytes.length) {
+			selected.push(
+				new TextDecoder('utf-8', { ignoreBOM: true }).decode(
+					bytes.subarray(start),
+				),
+			);
+		}
+	}
+	return {
+		ansi: selected.reverse().join('\r\n'),
+		droppedRows: rows.length - selected.length,
+	};
+}
+
+function presentationRows(terminal: HeadlessTerminal, start = 0): string[] {
 	const buffer = terminal.buffer.active;
 	const rows: string[] = [];
 	// xterm stores every cell in the active scrollback buffer. trimRight avoids
 	// exposing its unused column padding as agent context while preserving empty
 	// visual rows and wrapping as individual rows.
-	for (let index = 0; index < buffer.length; index += 1) {
+	for (let index = start; index < buffer.length; index += 1) {
 		rows.push(buffer.getLine(index)?.translateToString(true) ?? '');
 	}
 	// The active buffer includes unused rows below the cursor. They carry no
