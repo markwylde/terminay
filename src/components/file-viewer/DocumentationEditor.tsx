@@ -16,6 +16,10 @@ import {
 	useState,
 } from 'react';
 import { openExternalUrl, savePreviewDownload } from '../../host/nativeActions';
+import {
+	loadLivePreview,
+	type LoadedLivePreview,
+} from '../mdx-preview/loadLivePreview';
 import { fetchPreviewDownload } from '../mdx-preview/previewDownload';
 import { MdxPreview } from '../mdx-preview/MdxPreview';
 import {
@@ -116,9 +120,16 @@ function DocumentationEditorSurface({
 		'idle' | 'dirty' | 'saving' | 'saved' | 'conflict' | 'failed'
 	>('idle');
 	const [message, setMessage] = useState<string | undefined>(undefined);
-	const [compiled, setCompiled] = useState<
-		{ runtimeId: string; code: Uint8Array } | undefined
-	>(undefined);
+	const previewScope = useMemo(
+		() => ({ runtimeClient, projectId, serverId, path }),
+		[runtimeClient, projectId, serverId, path],
+	);
+	const [compilation, setCompilation] = useState<{
+		scope: typeof previewScope;
+		loaded: LoadedLivePreview;
+	}>();
+	const compiled =
+		compilation?.scope === previewScope ? compilation.loaded : undefined;
 	const [previewHeight, setPreviewHeight] = useState<number | undefined>(
 		undefined,
 	);
@@ -135,9 +146,7 @@ function DocumentationEditorSurface({
 	const autosaveRef = useRef<DocumentationAutosaveController | undefined>(
 		undefined,
 	);
-	const runtimeRef = useRef<string | undefined>(undefined);
 	const downloadAbortRef = useRef<AbortController | undefined>(undefined);
-	const resourceUrlsRef = useRef<string[]>([]);
 	const loadImageRef = useRef(loadImage);
 	loadImageRef.current = loadImage;
 	const imageUrlsRef = useRef(new Map<string, Promise<string>>());
@@ -321,6 +330,8 @@ function DocumentationEditorSurface({
 			window.removeEventListener('terminay-documentation-change', listener);
 	}, [projectId]);
 	useEffect(() => {
+		setCompilation((current) => current?.scope === previewScope ? current : undefined);
+		const { runtimeClient, projectId, path } = previewScope;
 		if (
 			!runtimeClient ||
 			!/\.mdx$/iu.test(path) ||
@@ -329,55 +340,15 @@ function DocumentationEditorSurface({
 		)
 			return;
 		let cancelled = false;
-		void within(
-			runtimeClient.compile(projectId, path),
-			15_000,
-			'MDX compilation',
-		)
-			.then(async (result) => {
+		let runtimeId: string | undefined;
+		void loadLivePreview({ client: runtimeClient, projectId, path })
+			.then(async (loaded) => {
 				if (cancelled) {
-					await runtimeClient.dispose(projectId, result.runtimeId);
+					await runtimeClient.dispose(projectId, loaded.runtimeId).catch(() => {});
 					return;
 				}
-				const objectUrls: string[] = [];
-				let source = new TextDecoder().decode(result.code);
-				for (const resource of result.resources) {
-					const bytes = await readResource(
-						runtimeClient,
-						projectId,
-						result.runtimeId,
-						resource.resourceId,
-						resource.totalLength,
-					);
-					const copy = bytes.buffer.slice(
-						bytes.byteOffset,
-						bytes.byteOffset + bytes.byteLength,
-					) as ArrayBuffer;
-					const url = URL.createObjectURL(
-						new Blob([copy], { type: resource.mimeType }),
-					);
-					objectUrls.push(url);
-					source = source.replaceAll(
-						`__terminay_resource_${resource.resourceId}__`,
-						url,
-					);
-				}
-				if (cancelled) {
-					objectUrls.forEach((url) => {
-						URL.revokeObjectURL(url);
-					});
-					await runtimeClient.dispose(projectId, result.runtimeId);
-					return;
-				}
-				resourceUrlsRef.current.forEach((url) => {
-					URL.revokeObjectURL(url);
-				});
-				resourceUrlsRef.current = objectUrls;
-				runtimeRef.current = result.runtimeId;
-				setCompiled({
-					runtimeId: result.runtimeId,
-					code: new TextEncoder().encode(source),
-				});
+				runtimeId = loaded.runtimeId;
+				setCompilation({ scope: previewScope, loaded });
 			})
 			.catch((error: unknown) => {
 				if (!cancelled)
@@ -387,16 +358,10 @@ function DocumentationEditorSurface({
 			});
 		return () => {
 			cancelled = true;
-			resourceUrlsRef.current.forEach((url) => {
-				URL.revokeObjectURL(url);
-			});
-			resourceUrlsRef.current = [];
-			if (runtimeRef.current) {
-				void runtimeClient.dispose(projectId, runtimeRef.current);
-				runtimeRef.current = undefined;
-			}
+			if (runtimeId)
+				void runtimeClient.dispose(projectId, runtimeId).catch(() => {});
 		};
-	}, [path, previewGeneration, projectId, runtimeClient, state]);
+	}, [previewScope, previewGeneration, state]);
 	const startDownload = useCallback((url: string, filename?: string) => {
 		downloadAbortRef.current?.abort();
 		const controller = new AbortController();
@@ -423,6 +388,7 @@ function DocumentationEditorSurface({
 				<MdxPreview
 					runtimeId={compiled.runtimeId}
 					bundle={compiled.code}
+					resources={compiled.resources}
 					storageKey={`${serverId}:${projectId}`}
 					onExternalUrl={(url) => {
 						void openExternalUrl(url);
@@ -549,65 +515,4 @@ async function downloadPreview(
 	await savePreviewDownload(
 		await fetchPreviewDownload(url, requestedFilename, signal),
 	);
-}
-
-async function readResource(
-	client: MdxRuntimeClient,
-	projectId: string,
-	runtimeId: string,
-	resourceId: string,
-	totalLength: number,
-): Promise<Uint8Array> {
-	const chunks: Uint8Array[] = [];
-	let offset = 0;
-	while (offset < totalLength) {
-		const part = await within(
-			client.resource(
-				projectId,
-				runtimeId,
-				resourceId,
-				offset,
-				Math.min(1024 * 1024, totalLength - offset),
-			),
-			15_000,
-			'MDX resource transfer',
-		);
-		if (
-			part.offset !== offset ||
-			part.totalLength !== totalLength ||
-			part.bytes.byteLength === 0
-		)
-			throw new Error('MDX resource transfer is incomplete.');
-		chunks.push(part.bytes);
-		offset += part.bytes.byteLength;
-	}
-	const output = new Uint8Array(totalLength);
-	let cursor = 0;
-	for (const chunk of chunks) {
-		output.set(chunk, cursor);
-		cursor += chunk.byteLength;
-	}
-	return output;
-}
-function within<T>(
-	value: Promise<T>,
-	timeoutMs: number,
-	operation: string,
-): Promise<T> {
-	return new Promise<T>((resolve, reject) => {
-		const timeout = window.setTimeout(
-			() => reject(new Error(`${operation} timed out.`)),
-			timeoutMs,
-		);
-		void value.then(
-			(result) => {
-				window.clearTimeout(timeout);
-				resolve(result);
-			},
-			(error: unknown) => {
-				window.clearTimeout(timeout);
-				reject(error);
-			},
-		);
-	});
 }

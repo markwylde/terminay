@@ -3,9 +3,12 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { previewAcceptsFilesystemPath } from './previewRuntime.ts';
 
-test('preview host accepts compiled bytes and opaque callbacks, never a host path', async () => {
+test('preview host accepts compiled bytes and in-memory resource blobs', async () => {
 	assert.equal(
-		previewAcceptsFilesystemPath({ bundle: new Uint8Array(), fetchResource() {} }),
+		previewAcceptsFilesystemPath({
+			bundle: new Uint8Array(),
+			resources: [{ resourceId: 'asset-1', blob: new Blob() }],
+		}),
 		false,
 	);
 	assert.equal(previewAcceptsFilesystemPath({ path: '/tmp/page.mdx' }), true);
@@ -15,6 +18,7 @@ test('preview host accepts compiled bytes and opaque callbacks, never a host pat
 	);
 	assert.match(editor, /<MdxPreview/);
 	assert.match(editor, /bundle=\{compiled\.code\}/);
+	assert.match(editor, /resources=\{compiled\.resources\}/);
 	assert.doesNotMatch(editor, /bundle=\{[^}]*path/);
 	assert.match(editor, /kind === 'open-document'/);
 	assert.match(editor, /kind === 'download'/);

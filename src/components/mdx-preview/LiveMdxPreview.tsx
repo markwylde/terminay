@@ -1,8 +1,8 @@
 import type { MdxRuntimeClient } from '@terminay/client-core';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { openExternalUrl, savePreviewDownload } from '../../host/nativeActions';
 import { fetchPreviewDownload } from './previewDownload';
-import { loadLivePreview } from './loadLivePreview';
+import { loadLivePreview, type LoadedLivePreview } from './loadLivePreview';
 import { MdxPreview } from './MdxPreview';
 
 export function LiveMdxPreview({
@@ -20,12 +20,17 @@ export function LiveMdxPreview({
 	readonly paused?: boolean;
 	readonly generation?: number;
 }) {
-	const [compiled, setCompiled] = useState<
-		{ runtimeId: string; code: Uint8Array } | undefined
-	>(undefined);
-	const runtimeRef = useRef<string | undefined>(undefined);
+	const previewScope = useMemo(
+		() => ({ runtimeClient, projectId, serverId, path, paused }),
+		[runtimeClient, projectId, serverId, path, paused],
+	);
+	const [compilation, setCompilation] = useState<{
+		scope: typeof previewScope;
+		loaded: LoadedLivePreview;
+	}>();
+	const compiled =
+		compilation?.scope === previewScope ? compilation.loaded : undefined;
 	const downloadAbortRef = useRef<AbortController | undefined>(undefined);
-	const resourceUrlsRef = useRef<string[]>([]);
 	useEffect(
 		() => () => {
 			downloadAbortRef.current?.abort();
@@ -33,42 +38,33 @@ export function LiveMdxPreview({
 		[],
 	);
 	useEffect(() => {
+		setCompilation((current) =>
+			current?.scope === previewScope ? current : undefined,
+		);
+		const { runtimeClient, projectId, path, paused } = previewScope;
 		if (!runtimeClient || !/\.mdx$/iu.test(path) || paused) return;
 		let cancelled = false;
+		let runtimeId: string | undefined;
 		void loadLivePreview({ client: runtimeClient, projectId, path })
 			.then(async (loaded) => {
 				if (cancelled) {
-					loaded.objectUrls.forEach((url) => {
-						URL.revokeObjectURL(url);
-					});
-					await runtimeClient.dispose(projectId, loaded.runtimeId);
+					await runtimeClient
+						.dispose(projectId, loaded.runtimeId)
+						.catch(() => {});
 					return;
 				}
-				resourceUrlsRef.current.forEach((url) => {
-					URL.revokeObjectURL(url);
-				});
-				resourceUrlsRef.current = [...loaded.objectUrls];
-				runtimeRef.current = loaded.runtimeId;
-				setCompiled({
-					runtimeId: loaded.runtimeId,
-					code: new TextEncoder().encode(loaded.source),
-				});
+				runtimeId = loaded.runtimeId;
+				setCompilation({ scope: previewScope, loaded });
 			})
 			.catch(() => {
-				if (!cancelled) setCompiled(undefined);
+				if (!cancelled) setCompilation(undefined);
 			});
 		return () => {
 			cancelled = true;
-			resourceUrlsRef.current.forEach((url) => {
-				URL.revokeObjectURL(url);
-			});
-			resourceUrlsRef.current = [];
-			if (runtimeRef.current) {
-				void runtimeClient.dispose(projectId, runtimeRef.current);
-				runtimeRef.current = undefined;
-			}
+			if (runtimeId)
+				void runtimeClient.dispose(projectId, runtimeId).catch(() => {});
 		};
-	}, [generation, path, paused, projectId, runtimeClient]);
+	}, [previewScope, generation]);
 	const startDownload = useCallback((url: string, filename?: string) => {
 		downloadAbortRef.current?.abort();
 		const controller = new AbortController();
@@ -83,7 +79,7 @@ export function LiveMdxPreview({
 					downloadAbortRef.current = undefined;
 			});
 	}, []);
-	if (!compiled) {
+	if (paused || !compiled) {
 		return (
 			<div className="mdx-live-preview">
 				<iframe
@@ -99,6 +95,7 @@ export function LiveMdxPreview({
 			<MdxPreview
 				runtimeId={compiled.runtimeId}
 				bundle={compiled.code}
+				resources={compiled.resources}
 				storageKey={`${serverId}:${projectId}`}
 				onExternalUrl={(url) => {
 					void openExternalUrl(url);

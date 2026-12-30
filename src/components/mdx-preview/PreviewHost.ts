@@ -13,6 +13,11 @@ export interface PreviewHost {
 	destroy(): void;
 }
 
+type PreviewFrame = {
+	src: string;
+	removeAttribute?(name: 'srcdoc'): void;
+};
+
 export function previewCapabilityForOrigin(
 	origin: string | null,
 ): PreviewHostCapability {
@@ -65,13 +70,14 @@ export function previewCombinesScriptsAndSameOriginOn(
 export class SandboxedWebPreviewHost implements PreviewHost {
 	readonly kind = 'web' as const;
 	readonly capability: PreviewHostCapability;
-	private readonly frame: { src: string };
-	constructor(frame: { src: string }, origin: string | null = null) {
+	private readonly frame: PreviewFrame;
+	constructor(frame: PreviewFrame, origin: string | null = null) {
 		this.frame = frame;
 		this.capability = previewCapabilityForOrigin(origin);
 	}
 	destroy(): void {
 		this.frame.src = 'about:blank';
+		this.frame.removeAttribute?.('srcdoc');
 	}
 }
 
@@ -82,13 +88,14 @@ export class SandboxedWebPreviewHost implements PreviewHost {
 export class DesktopPreviewHost implements PreviewHost {
 	readonly kind = 'desktop' as const;
 	readonly capability: PreviewHostCapability;
-	private readonly frame: { src: string };
-	constructor(frame: { src: string }, origin: string | null = null) {
+	private readonly frame: PreviewFrame;
+	constructor(frame: PreviewFrame, origin: string | null = null) {
 		this.frame = frame;
 		this.capability = previewCapabilityForOrigin(origin);
 	}
 	destroy(): void {
 		this.frame.src = 'about:blank';
+		this.frame.removeAttribute?.('srcdoc');
 	}
 }
 

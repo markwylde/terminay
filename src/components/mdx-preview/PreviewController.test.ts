@@ -16,9 +16,9 @@ import { PreviewController } from './PreviewController.ts';
 import { isPreviewMessage } from './previewMessages.ts';
 import { previewGuestDocument } from './previewGuest.ts';
 
-test('3.2 preview interface accepts compiled bytes and resource callbacks, not filesystem paths', () => {
+test('3.2 preview interface accepts compiled bytes and in-memory resources exclude filesystem paths', () => {
 	assert.equal(
-		previewAcceptsFilesystemPath({ bundle: new Uint8Array(), fetchResource() {} }),
+		previewAcceptsFilesystemPath({ bundle: new Uint8Array(), resources: [{ resourceId: "asset-1", blob: new Blob() }] }),
 		false,
 	);
 	assert.equal(previewAcceptsFilesystemPath({ path: '/tmp/page.mdx' }), true);
@@ -296,4 +296,98 @@ test('#1016 one gesture lets an MDX preview take one action, not one a second', 
 		now += 1_001;
 	}
 	assert.deepEqual(opened, ['https://attacker.example/0', 'https://attacker.example/6']);
+});
+
+test('preloaded assets are offered once to the active attachment', () => {
+	const frame = { src: '', srcdoc: '', setAttribute() {} };
+	const resources = [
+		{
+			resourceId: 'asset-1',
+			blob: new Blob(['sample'], { type: 'image/svg+xml' }),
+		},
+	];
+	const cleared: number[] = [];
+	let timer = 0;
+	const build = () =>
+		new PreviewController({
+			runtimeId: 'r1',
+			bundle: new Uint8Array(),
+			storageKey: 'server:project',
+			host: new SandboxedWebPreviewHost(frame),
+			storage: { snapshot: () => ({ entries: {}, cookie: '' }) } as never,
+			resources,
+			setTimeout: () => ++timer,
+			clearTimeout: (id) => cleared.push(id),
+		});
+	const attachmentToken = () => {
+		const token = /const token=("(?:[^"\\]|\\.)*");/u.exec(frame.srcdoc)?.[1];
+		assert.ok(token);
+		return JSON.parse(token) as string;
+	};
+	const sent: unknown[] = [];
+	let closed = 0;
+	const port = {
+		postMessage: (value: unknown) => sent.push(value),
+		close: () => {
+			closed += 1;
+		},
+	} as unknown as MessagePort;
+	const request = (token: string | undefined) => ({
+		source: guest,
+		data: { version: 1, kind: 'resources', runtimeId: 'r1', token },
+		ports: [port],
+	});
+
+	const first = build();
+	first.attach(frame);
+	const oldToken = attachmentToken();
+	first.dispose();
+	first.handleMessage(request(oldToken), guest);
+	assert.deepEqual(sent, []);
+
+	const second = build();
+	second.attach(frame);
+	const token = attachmentToken();
+	const current = request(token);
+	second.handleMessage(request(oldToken), guest);
+	second.handleMessage(request(undefined), guest);
+	second.handleMessage(current, {});
+	second.handleMessage(
+		{ ...current, data: { ...current.data, runtimeId: 'wrong' } },
+		guest,
+	);
+	second.handleMessage({ ...current, ports: [] }, guest);
+	second.handleMessage({ ...current, ports: [port, port] }, guest);
+	assert.deepEqual(sent, []);
+
+	assert.equal(closed, 0);
+	second.handleMessage(current, guest);
+	second.handleMessage(current, guest);
+	assert.deepEqual(sent, [resources]);
+	assert.equal(closed, 1);
+	assert.deepEqual(cleared, [1], 'handoff leaves the readiness timer armed');
+	second.handleMessage(
+		{ source: guest, data: { version: 1, kind: 'ready', runtimeId: 'r1' } },
+		guest,
+	);
+	assert.deepEqual(cleared, [1, 2]);
+	second.dispose();
+
+	const third = build();
+	third.attach(frame);
+	const late = request(attachmentToken());
+	const failingPort = {
+		...port,
+		postMessage: () => {
+			throw new Error('port failed');
+		},
+	};
+	assert.throws(
+		() => third.handleMessage({ ...late, ports: [failingPort] }, guest),
+		/port failed/u,
+	);
+	third.handleMessage(late, guest);
+	assert.deepEqual(sent, [resources]);
+	assert.equal(closed, 2, 'a failed transfer consumes the token and closes the port');
+	third.dispose();
 });

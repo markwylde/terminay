@@ -103,3 +103,18 @@ export function isPreviewExternalUrl(
 		/^https?:/iu.test(item.url)
 	);
 }
+
+export function isPreviewResourceRequest(
+	value: unknown,
+	runtimeId: string,
+	token: string,
+): boolean {
+	if (typeof value !== 'object' || value === null) return false;
+	const item = value as Record<string, unknown>;
+	return (
+		item.version === 1 &&
+		item.kind === 'resources' &&
+		item.runtimeId === runtimeId &&
+		item.token === token
+	);
+}

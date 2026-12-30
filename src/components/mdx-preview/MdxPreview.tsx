@@ -5,11 +5,7 @@ import {
 	UnavailablePreviewHost,
 	type PreviewHost,
 } from './PreviewHost';
-import {
-	PreviewController,
-	type PreviewControllerOptions,
-	type PreviewResource,
-} from './PreviewController';
+import { PreviewController } from './PreviewController';
 import { PreviewStorageBroker } from './PreviewStorageBroker';
 import type { MdxPreviewMessage } from './previewMessages';
 import type { PreviewLinkState } from '../file-viewer/preview/htmlPreviewLinks';
@@ -19,7 +15,10 @@ import {
 	previewGestureInFrame,
 	watchHostInput,
 } from './previewGesture';
-import { previewAcceptsFilesystemPath } from './previewRuntime';
+import {
+	previewAcceptsFilesystemPath,
+	type PreviewResource,
+} from './previewRuntime';
 
 export type { MdxPreviewMessage } from './previewMessages';
 export { previewAcceptsFilesystemPath };
@@ -29,7 +28,6 @@ export function MdxPreview({
 	bundle,
 	storageKey,
 	resources,
-	fetchResource,
 	onMessage,
 	onExternalUrl,
 }: {
@@ -37,7 +35,6 @@ export function MdxPreview({
 	readonly bundle: Uint8Array;
 	readonly storageKey: string;
 	readonly resources?: readonly PreviewResource[];
-	readonly fetchResource?: PreviewControllerOptions['fetchResource'];
 	readonly onMessage?: (message: MdxPreviewMessage) => void;
 	readonly onExternalUrl?: (url: string) => void;
 }) {
@@ -84,7 +81,6 @@ export function MdxPreview({
 			host,
 			storage: new PreviewStorageBroker(window.localStorage),
 			resources,
-			fetchResource,
 			onMessage,
 			onExternalUrl,
 			linkState: linkState.current,
@@ -134,19 +130,11 @@ export function MdxPreview({
 		});
 		window.addEventListener('message', listener);
 		controller.track(() => window.removeEventListener('message', listener));
-		void controller.attach(element);
+		controller.attach(element);
 		return () => {
 			controller.dispose();
 		};
-	}, [
-		bundle,
-		fetchResource,
-		onExternalUrl,
-		onMessage,
-		resources,
-		runtimeId,
-		storageKey,
-	]);
+	}, [bundle, onExternalUrl, onMessage, resources, runtimeId, storageKey]);
 	return (
 		<iframe
 			ref={frame}

@@ -199,7 +199,6 @@
 		"Stored credentials stay with their destination"
 	],
 	"mdx-browser-runtime": [
-		"Authorized project resource identities",
 		"Watch-driven invalidation",
 		"Ordinary browser capabilities",
 		"Withheld application authority",

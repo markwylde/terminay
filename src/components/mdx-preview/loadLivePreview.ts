@@ -1,9 +1,10 @@
 import type { MdxRuntimeClient } from '@terminay/client-core';
+import type { PreviewResource } from './previewRuntime.ts';
 
 export interface LoadedLivePreview {
 	readonly runtimeId: string;
-	readonly source: string;
-	readonly objectUrls: readonly string[];
+	readonly code: Uint8Array;
+	readonly resources: readonly PreviewResource[];
 }
 
 export interface LoadLivePreviewOptions {
@@ -11,8 +12,6 @@ export interface LoadLivePreviewOptions {
 	readonly projectId: string;
 	readonly path: string;
 	readonly timeoutMs?: number;
-	readonly createObjectURL?: (blob: Blob) => string;
-	readonly revokeObjectURL?: (url: string) => void;
 	readonly setTimeout?: (handler: () => void, ms: number) => unknown;
 	readonly clearTimeout?: (id: unknown) => void;
 }
@@ -20,21 +19,14 @@ export interface LoadLivePreviewOptions {
 const DEFAULT_TIMEOUT_MS = 15_000;
 const RESOURCE_CHUNK_BYTES = 1024 * 1024;
 
-/**
- * Compile a document and materialize its imported resources as object URLs.
- * A failure part-way through owns its cleanup: the object URLs already made
- * are revoked and the server runtime is disposed, including one whose compile
- * finishes only after the client gave up waiting for it.
+/** Compile and read authorized assets for the sandbox bootstrap. A partial
+ * failure disposes the server runtime, including a compile that arrives late.
  */
 export async function loadLivePreview(
 	options: LoadLivePreviewOptions,
 ): Promise<LoadedLivePreview> {
 	const { client, projectId } = options;
 	const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-	const createObjectURL =
-		options.createObjectURL ?? ((blob: Blob) => URL.createObjectURL(blob));
-	const revokeObjectURL =
-		options.revokeObjectURL ?? ((url: string) => URL.revokeObjectURL(url));
 	const within = <T>(value: Promise<T>, operation: string) =>
 		withTimeout(value, timeoutMs, operation, options);
 	const compiling = client.compile(projectId, options.path);
@@ -50,32 +42,20 @@ export async function loadLivePreview(
 		);
 		throw error;
 	}
-	const objectUrls: string[] = [];
+	const resources: PreviewResource[] = [];
 	try {
-		let source = new TextDecoder().decode(result.code);
 		for (const resource of result.resources) {
-			const bytes = await readResource(
+			const blob = await readResource(
 				client,
 				projectId,
 				result.runtimeId,
-				resource.resourceId,
-				resource.totalLength,
+				resource,
 				within,
 			);
-			const copy = bytes.buffer.slice(
-				bytes.byteOffset,
-				bytes.byteOffset + bytes.byteLength,
-			) as ArrayBuffer;
-			const url = createObjectURL(new Blob([copy], { type: resource.mimeType }));
-			objectUrls.push(url);
-			source = source.replaceAll(
-				`__terminay_resource_${resource.resourceId}__`,
-				url,
-			);
+			resources.push({ resourceId: resource.resourceId, blob });
 		}
-		return { runtimeId: result.runtimeId, source, objectUrls };
+		return { runtimeId: result.runtimeId, code: result.code, resources };
 	} catch (error) {
-		for (const url of objectUrls) revokeObjectURL(url);
 		await client.dispose(projectId, result.runtimeId).catch(() => {});
 		throw error;
 	}
@@ -85,39 +65,36 @@ async function readResource(
 	client: Pick<MdxRuntimeClient, 'resource'>,
 	projectId: string,
 	runtimeId: string,
-	resourceId: string,
-	totalLength: number,
+	resource: { resourceId: string; totalLength: number; mimeType: string },
 	within: <T>(value: Promise<T>, operation: string) => Promise<T>,
-): Promise<Uint8Array> {
-	const chunks: Uint8Array[] = [];
+): Promise<Blob> {
+	const { resourceId, totalLength, mimeType } = resource;
+	if (!Number.isSafeInteger(totalLength) || totalLength < 0)
+		throw new Error('MDX resource transfer is incomplete.');
+	const chunks: BlobPart[] = [];
 	let offset = 0;
 	while (offset < totalLength) {
+		const length = Math.min(RESOURCE_CHUNK_BYTES, totalLength - offset);
 		const part = await within(
-			client.resource(
-				projectId,
-				runtimeId,
-				resourceId,
-				offset,
-				Math.min(RESOURCE_CHUNK_BYTES, totalLength - offset),
-			),
+			client.resource(projectId, runtimeId, resourceId, offset, length),
 			'MDX resource transfer',
 		);
 		if (
 			part.offset !== offset ||
 			part.totalLength !== totalLength ||
-			part.bytes.byteLength === 0
+			part.bytes.byteLength === 0 ||
+			part.bytes.byteLength > length
 		)
 			throw new Error('MDX resource transfer is incomplete.');
-		chunks.push(part.bytes);
+		chunks.push(part.bytes.slice());
 		offset += part.bytes.byteLength;
 	}
-	const output = new Uint8Array(totalLength);
-	let cursor = 0;
-	for (const chunk of chunks) {
-		output.set(chunk, cursor);
-		cursor += chunk.byteLength;
-	}
-	return output;
+	// Asset MIME types are plain type/subtype values. They also become part of
+	// the font data URLs substituted into the compiled bundle.
+	const type = /^[\w.+-]+\/[\w.+-]+$/u.test(mimeType)
+		? mimeType
+		: 'application/octet-stream';
+	return new Blob(chunks, { type });
 }
 
 function withTimeout<T>(

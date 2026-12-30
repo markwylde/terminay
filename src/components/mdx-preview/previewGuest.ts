@@ -4,15 +4,18 @@ export type PreviewNavigation =
 	| { readonly kind: 'fragment'; readonly hash: string }
 	| { readonly kind: 'document'; readonly path: string }
 	| { readonly kind: 'external'; readonly url: string }
-	| { readonly kind: 'download'; readonly url: string; readonly filename?: string }
+	| {
+			readonly kind: 'download';
+			readonly url: string;
+			readonly filename?: string;
+	  }
 	| { readonly kind: 'blocked' };
 
 export function classifyPreviewNavigation(
 	href: string,
 	download?: string | null,
 ): PreviewNavigation {
-	if (typeof href !== 'string' || href.length === 0)
-		return { kind: 'blocked' };
+	if (typeof href !== 'string' || href.length === 0) return { kind: 'blocked' };
 	if (href.startsWith('#')) return { kind: 'fragment', hash: href };
 	if (/^https?:\/\//iu.test(href)) {
 		if (typeof download === 'string')
@@ -44,7 +47,7 @@ function inlineScriptJson(value: unknown): string {
 		.replaceAll('\u2029', '\\u2029');
 }
 
-/** The guest receives the compiled bundle as text and mints its own blob URL.
+/** The guest mints its own blob URLs from the compiled bundle and asset blobs.
  * A blob URL minted by the host belongs to the host's origin, and a Desktop
  * host served from `file://` hands the opaque sandbox a `blob:file:` URL that
  * Chromium refuses to load as a local resource. */
@@ -52,6 +55,7 @@ export function previewGuestDocument(
 	runtimeId: string,
 	bundleSource: string,
 	storage: PreviewStorageSnapshot,
+	resourceToken?: string,
 ): string {
 	const id = inlineScriptJson(runtimeId);
 	const bundle = inlineScriptJson(bundleSource);
@@ -99,13 +103,57 @@ document.addEventListener('submit',(event)=>{
 window.addEventListener('beforeunload',(event)=>{event.preventDefault();event.returnValue='';});
 const frame=document.createElement('iframe');
 frame.addEventListener('load',()=>{try{frame.contentWindow.location.replace('about:blank')}catch{}});
-send('ready');
-const script=document.createElement('script');
-script.src=URL.createObjectURL(new Blob([${bundle}],{type:'text/javascript'}));
-script.type='text/javascript';
-script.onload=()=>URL.revokeObjectURL(script.src);
-script.onerror=()=>{URL.revokeObjectURL(script.src);send('diagnostic',{message:'Preview bundle failed to load.'});};
-document.body.append(script);
-new ResizeObserver(()=>send('resize',{height:document.documentElement.scrollHeight||0})).observe(document.documentElement);
+{
+  function startBundle(source) {
+    send('ready');
+    const script=document.createElement('script');
+    script.src=URL.createObjectURL(new Blob([source],{type:'text/javascript'}));
+    script.type='text/javascript';
+    script.onload=()=>URL.revokeObjectURL(script.src);
+    script.onerror=()=>{URL.revokeObjectURL(script.src);send('diagnostic',{message:'Preview bundle failed to load.'});};
+    document.body.append(script);
+    new ResizeObserver(()=>send('resize',{height:document.documentElement.scrollHeight||0})).observe(document.documentElement);
+  }
+  function fontDataUrl(blob) {
+    return new Promise((resolve,reject)=>{
+      const reader=new FileReader();
+      reader.onload=()=>resolve(reader.result);
+      reader.onerror=()=>reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  }
+  const bundleSource=${bundle};
+  const token=${inlineScriptJson(resourceToken ?? null)};
+  if (token===null) startBundle(bundleSource);
+  else {
+    const channel=new MessageChannel();
+    const reportResourceFailure=()=>send('diagnostic',{message:'Preview resources failed to load.'});
+    channel.port1.onmessageerror=()=>{
+      channel.port1.close();
+      reportResourceFailure();
+    };
+    channel.port1.onmessage=async ({data:resources})=>{
+      channel.port1.close();
+      const objectUrls=[];
+      let source=bundleSource;
+      try {
+        for (const {resourceId,blob} of resources) {
+          let url;
+          if (blob.type.startsWith('font/')) url=await fontDataUrl(blob);
+          else {
+            url=URL.createObjectURL(blob);
+            objectUrls.push(url);
+          }
+          source=source.replaceAll('__terminay_resource_'+resourceId+'__',()=>url);
+        }
+        startBundle(source);
+      } catch {
+        for (const url of objectUrls) URL.revokeObjectURL(url);
+        reportResourceFailure();
+      }
+    };
+    parent.postMessage({version:1,kind:'resources',runtimeId:id,token},'*',[channel.port2]);
+  }
+}
 </script>`;
 }
