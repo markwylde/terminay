@@ -565,7 +565,7 @@ Diff mode SHALL be a read-only, lazy, virtualized HTML viewer supporting unified
 
 ### Requirement: Server-generated diff contract
 
-The server SHALL determine repository membership, obtain the working tree versus `HEAD` diff, normalize hunks into bounded structured rows, and report missing Git, non-repository, binary, too-large, and no-diff states. Clients SHALL NOT receive raw Git command output as the rendering contract.
+The server SHALL determine repository membership, obtain the working tree versus `HEAD` diff for the requested file, normalize hunks into bounded structured rows, and report missing Git, non-repository, binary, too-large, and no-diff states. The server SHALL interpret the selected file path literally when obtaining that diff. Clients SHALL NOT receive raw Git command output as the rendering contract.
 
 #### Scenario: File in a repository
 
@@ -581,6 +581,16 @@ The server SHALL determine repository membership, obtain the working tree versus
 
 - **WHEN** a bounded Git diff exceeds its limit
 - **THEN** the server reports its explicit too-large state rather than disabling Diff mode
+
+#### Scenario: An unchanged bracketed file has edited neighbors
+
+- **WHEN** `[id].ts` matches `HEAD` and `i.ts` and `d.ts` have edits
+- **THEN** the server reports no changes and returns no hunks for `[id].ts`
+
+#### Scenario: A bracketed file and its neighbors are edited
+
+- **WHEN** `[id].ts`, `i.ts` and `d.ts` all have edits
+- **THEN** the server returns only the hunks for `[id].ts`
 
 ### Requirement: Large-file engine choice
 
