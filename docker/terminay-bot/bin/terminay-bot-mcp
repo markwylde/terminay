@@ -17,6 +17,33 @@ def exit_status(error):
         return EXIT_LASTING
     return 1
 
+def encode_frame(value):
+    # Keep Unicode in UTF-8 and escape isolated surrogate code units as JSON.
+    return (json.dumps(value, ensure_ascii=False, separators=(',', ':')) + '\n').encode(
+        'utf-8', errors='backslashreplace'
+    )
+
+def write_stdout(frame):
+    sys.stdout.buffer.write(frame)
+    sys.stdout.buffer.flush()
+
+def forward_input(peer, token, message):
+    frame = encode_frame({'token': token, 'message': message})
+    if len(frame) <= MAX_LINE:
+        peer.sendall(frame)
+        return
+    if not isinstance(message, dict) or not isinstance(message.get('method'), str):
+        return
+    request_id = message.get('id')
+    if type(request_id) not in (str, int):
+        return
+    error = encode_frame({
+        'jsonrpc': '2.0', 'id': request_id,
+        'error': {'code': -32600, 'message': 'MCP request exceeds relay limit'},
+    })
+    if len(error) <= MAX_LINE:
+        write_stdout(error)
+
 def main():
     # Arguments are parsed before any socket is opened. --terminay-mcp selects
     # the Terminay MCP relay's own pair; there is never a fallback to the other.
@@ -39,7 +66,7 @@ def main():
             message = {'jsonrpc':'2.0','id':1,'method':'runtime/check-work'} if args == ['--check-work'] else {
                 'jsonrpc':'2.0','id':1,'method':'initialize',
                 'params':{'protocolVersion':'2025-03-26','capabilities':{},'clientInfo':{'name':'terminay-bot-mcp-check','version':'1'}}}
-            peer.sendall((json.dumps({'token': token, 'message': message})+'\n').encode())
+            peer.sendall(encode_frame({'token': token, 'message': message}))
             data = b''
             while b'\n' not in data and len(data) <= MAX_LINE:
                 chunk = peer.recv(65536)
@@ -63,11 +90,9 @@ def main():
                     if len(line)>MAX_LINE: raise ValueError('MCP frame exceeds limit')
                     if not line.strip(): continue
                     if key.data == 'input':
-                        message = json.loads(line)
-                        peer.sendall((json.dumps({'token':token,'message':message},separators=(',',':'))+'\n').encode())
+                        forward_input(peer, token, json.loads(line))
                     else:
-                        sys.stdout.buffer.write(line+b'\n')
-                        sys.stdout.buffer.flush()
+                        write_stdout(line + b'\n')
                 if len(buffers[key.data])>MAX_LINE: raise ValueError('MCP frame exceeds limit')
 
 if __name__ == '__main__':
