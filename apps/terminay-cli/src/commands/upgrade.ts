@@ -1,6 +1,17 @@
 import { execFile } from 'node:child_process';
-import { chmod, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import type { Stats } from 'node:fs';
+import {
+	chmod,
+	chown,
+	readFile,
+	realpath,
+	rename,
+	rm,
+	stat,
+	writeFile,
+} from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { ensureLoginShell } from '../account.js';
 import { derivePublicHost, PUBLIC_HOST_NEEDS_LITERAL } from '../address.js';
@@ -27,7 +38,12 @@ import {
 } from '../helper.js';
 import { activate, activeVersion, installArchive, retain } from '../install.js';
 import { installLauncher } from '../launcher.js';
-import { stagedName, versionDirectory, writeInstallRecord } from '../layout.js';
+import {
+	type InstallRecord,
+	stagedName,
+	versionDirectory,
+	writeInstallRecord,
+} from '../layout.js';
 import { readArchiveManifest, releaseSharesTmpSafely } from '../manifest.js';
 import { releaseLabel, UpgradeRun } from '../outcome.js';
 import {
@@ -99,6 +115,12 @@ export interface UpgradeResult {
 	readonly upToDate: boolean;
 }
 
+interface CurrentRelease {
+	readonly currentMessage: string;
+	readonly version: string;
+	readonly publishedAt?: string;
+}
+
 export class UpgradeError extends Error {}
 
 /**
@@ -166,16 +188,28 @@ function reasonOf(error: unknown): string {
 }
 
 /**
- * Write the service unit through a temporary file and a rename, so a write
- * that fails (a full disk) leaves the unit that was there whole rather than
- * truncated.
+ * Replace a service file through a temporary file so a failed write leaves
+ * the original intact.
  */
-async function writeUnit(path: string, contents: string): Promise<void> {
-	const temporary = `${path}.tmp`;
+async function writeServiceFile(
+	path: string,
+	contents: string,
+	original?: Stats,
+): Promise<void> {
+	const mode = original === undefined ? 0o644 : original.mode & 0o777;
+	const temporary =
+		original === undefined
+			? `${path}.tmp`
+			: join(dirname(path), `.terminay-${randomUUID()}.tmp`);
 	try {
-		await writeFile(temporary, contents, { mode: 0o644 });
+		await writeFile(temporary, contents, { mode });
+		if (original !== undefined) {
+			const { uid, gid } = await stat(temporary);
+			if (uid !== original.uid || gid !== original.gid)
+				await chown(temporary, original.uid, original.gid);
+		}
 		// The mode given to writeFile is masked by the umask.
-		await chmod(temporary, 0o644);
+		await chmod(temporary, mode);
 		await rename(temporary, path);
 	} catch (error) {
 		await rm(temporary, { force: true }).catch(() => undefined);
@@ -196,8 +230,7 @@ async function activeReleaseSharesTmp(
 }
 
 /**
- * Put the unit's temporary-directory setting right for the release that is
- * already running, and restart it once so the running service has it.
+ * Put the unit settings right for the release that is already running.
  *
  * This is the path for every run that does not move to another release:
  * already current, nothing to follow, offline, or a release that could not be
@@ -209,12 +242,25 @@ async function repairUnitInPlace(
 	context: CommandContext,
 	unit: string,
 	sharedTmpSafe: boolean,
-	dependencies: UpgradeDependencies,
 ): Promise<void> {
-	const { layout, record, systemd, write } = context;
+	const { layout, systemd, write } = context;
 	const safety = withUnitSafety(unit, layout.scope);
-	await writeUnit(layout.unitPath, unitForRelease(safety.unit, sharedTmpSafe));
-	await systemd.daemonReload();
+	await writeServiceFile(
+		layout.unitPath,
+		unitForRelease(safety.unit, sharedTmpSafe),
+	);
+	try {
+		await systemd.daemonReload();
+	} catch (error) {
+		// Keep the repair detectable on the next run if systemd did not load it.
+		await writeServiceFile(layout.unitPath, unit).catch(
+			(restoreError: unknown) =>
+				write(
+					`Warning: could not restore the service unit (${reasonOf(restoreError)}).`,
+				),
+		);
+		throw error;
+	}
 	for (const message of unitSafetyMessages(safety)) write(message);
 	if (!unitMatchesRelease(safety.unit, sharedTmpSafe))
 		write(
@@ -222,9 +268,13 @@ async function repairUnitInPlace(
 				? 'Updated the service unit so terminals keep a working /tmp across restarts.'
 				: 'Updated the service unit to give this release a private /tmp.',
 		);
+}
+
+async function restartInstalledService(
+	{ systemd, record, write }: CommandContext,
+	dependencies: UpgradeDependencies,
+): Promise<void> {
 	await systemd.restart();
-	// Not an upgrade, so no upgrade outcome is written: the server sees the
-	// repair for itself, by starting with the host's /tmp.
 	if (
 		(await waitForReady(record.healthPort, dependencies.readinessTimeoutMs)) ===
 		undefined
@@ -245,12 +295,19 @@ export async function runUpgrade(
 	const activeSafe = await activeReleaseSharesTmp(context.layout);
 	// So is one without the kill mode or the isolation directives (ADR-0194):
 	// the server asks for exactly this when an older CLI upgraded it.
-	const repair =
+	let repair =
 		unit !== '' &&
 		(!unitMatchesRelease(unit, activeSafe) ||
 			withUnitSafety(unit, context.layout.scope).unit !== unit);
 	const progress = { switched: false };
-	const { record } = context;
+	let addressesSaved = false;
+	const { layout, record, write } = context;
+	const repairIfNeeded = async () => {
+		if (!repair || progress.switched) return false;
+		repair = false;
+		await repairUnitInPlace(context, unit, activeSafe);
+		return true;
+	};
 	const run = await UpgradeRun.begin({
 		resultPath: context.layout.resultPath,
 		from: {
@@ -263,7 +320,7 @@ export async function runUpgrade(
 			: { isRunning: dependencies.isRunning }),
 	});
 	try {
-		const result = await upgradeRelease(
+		const release = await upgradeRelease(
 			ref,
 			options,
 			context,
@@ -271,25 +328,51 @@ export async function runUpgrade(
 			progress,
 			run,
 		);
-		if (repair && !progress.switched)
-			await repairUnitInPlace(context, unit, activeSafe, dependencies);
-		// Already current: the one path that returns without an ending.
-		await run.end(result.upToDate ? 'unchanged' : 'succeeded');
-		return result;
+		if (!('currentMessage' in release)) return release;
+
+		const addresses = requestedAddresses(options, record.port);
+		const currentRecord =
+			release.publishedAt === undefined
+				? record
+				: { ...record, publishedAt: release.publishedAt };
+		if (addresses !== undefined || currentRecord !== record) {
+			await saveUpgradeRecord(layout, currentRecord, addresses);
+			addressesSaved = addresses !== undefined;
+		}
+		const repaired = await repairIfNeeded();
+		if (repaired || addressesSaved)
+			await restartInstalledService(context, dependencies);
+		if (addresses === undefined) {
+			write(`${release.currentMessage} Nothing to do.`);
+		} else {
+			write(`${release.currentMessage} Updated the service addresses.`);
+			reportAddresses(addresses, record.advertiseAddress, write);
+		}
+		await run.end('unchanged');
+		return Object.freeze({
+			from: record.version,
+			to: release.version,
+			rolledBack: false,
+			upToDate: true,
+		});
 	} catch (error) {
 		// The run's ending is recorded whatever the repair does.
-		if (repair && !progress.switched)
-			await repairUnitInPlace(context, unit, activeSafe, dependencies).catch(
-				(repairError: unknown) =>
-					context.write(
-						`Warning: the service unit could not be repaired (${reasonOf(repairError)}).`,
-					),
+		await repairIfNeeded()
+			.then(async (repaired) => {
+				if (repaired) await restartInstalledService(context, dependencies);
+			})
+			.catch((repairError: unknown) =>
+				write(
+					`Warning: the service unit could not be repaired (${reasonOf(repairError)}).`,
+				),
 			);
 		await run
 			.end('failed', {
 				reason: progress.switched
 					? `the upgrade stopped part-way: ${reasonOf(error)}`
-					: `nothing was changed: ${reasonOf(error)}`,
+					: addressesSaved
+						? `the address settings were saved, but the service update failed: ${reasonOf(error)}`
+						: `nothing was changed: ${reasonOf(error)}`,
 			})
 			.catch(() => undefined);
 		throw error;
@@ -305,7 +388,7 @@ async function upgradeRelease(
 	dependencies: UpgradeDependencies,
 	progress: { switched: boolean },
 	run: UpgradeRun,
-): Promise<UpgradeResult> {
+): Promise<UpgradeResult | CurrentRelease> {
 	const { layout, record, systemd, write } = context;
 
 	// A system-scope service cannot upgrade itself, so root leaves it the
@@ -394,17 +477,13 @@ async function upgradeRelease(
 
 	const order = orderAgainstInstalled(resolved, record);
 	if (order === 'same') {
-		write(
-			resolved.channel === 'tag'
-				? `Already on ${record.version}. Nothing to do.`
-				: `Already on the newest ${record.channel} build. Nothing to do.`,
-		);
-		return Object.freeze({
-			from: record.version,
-			to: record.version,
-			rolledBack: false,
-			upToDate: true,
-		});
+		return {
+			version: record.version,
+			currentMessage:
+				resolved.channel === 'tag'
+					? `Already on ${record.version}.`
+					: `Already on the newest ${record.channel} build.`,
+		};
 	}
 	if (order === 'older' && !options.allowDowngrade) {
 		throw new UpgradeError(
@@ -478,26 +557,18 @@ async function upgradeRelease(
 	};
 
 	if (installed.name === previous) {
-		write(`Already running ${installed.manifest.version}. Nothing to do.`);
 		// The build is the one already running, but the record may not have
 		// known when it was published. Learning it here is what lets the next
 		// check answer from the release metadata alone.
-		if (
+		const learnedBuildTime =
 			resolved.publishedAt !== undefined &&
 			resolved.publishedAt !== record.publishedAt &&
-			resolved.channel === record.channel
-		) {
-			await writeInstallRecord(layout, {
-				...record,
-				publishedAt: resolved.publishedAt,
-			});
-		}
-		return Object.freeze({
-			from: record.version,
-			to: installed.manifest.version,
-			rolledBack: false,
-			upToDate: true,
-		});
+			resolved.channel === record.channel;
+		return {
+			version: installed.manifest.version,
+			currentMessage: `Already running ${installed.manifest.version}.`,
+			...(learnedBuildTime ? { publishedAt: resolved.publishedAt } : {}),
+		};
 	}
 
 	write(`Upgrading ${record.version} → ${installed.manifest.version} …`);
@@ -510,7 +581,7 @@ async function upgradeRelease(
 	const safety = withUnitSafety(unitBefore, layout.scope);
 	const unitAfter = safety.unit;
 	if (unitAfter !== unitBefore) {
-		await writeUnit(layout.unitPath, unitAfter);
+		await writeServiceFile(layout.unitPath, unitAfter);
 		await systemd.daemonReload();
 		for (const message of unitSafetyMessages(safety)) write(message);
 	}
@@ -536,7 +607,7 @@ async function upgradeRelease(
 		await activate(layout, installed.name);
 		if (unitForNew !== unitAfter) {
 			step = 'rewriting the service unit';
-			await writeUnit(layout.unitPath, unitForNew);
+			await writeServiceFile(layout.unitPath, unitForNew);
 			unitRewritten = true;
 			step = 'reloading the service manager';
 			await systemd.daemonReload();
@@ -618,11 +689,12 @@ async function upgradeRelease(
 			// The forward reload was attempted whenever the unit was rewritten,
 			// and one that reported failure (a D-Bus timeout) may still have
 			// loaded the new unit: the restore must reload before any start.
-			await writeUnit(layout.unitPath, unitAfter).catch((error: unknown) =>
-				leaveStopped(
-					`putting back the unit ${record.version} ran under`,
-					error,
-				),
+			await writeServiceFile(layout.unitPath, unitAfter).catch(
+				(error: unknown) =>
+					leaveStopped(
+						`putting back the unit ${record.version} ran under`,
+						error,
+					),
 			);
 			await systemd
 				.daemonReload()
@@ -690,101 +762,34 @@ async function upgradeRelease(
 		}
 	}
 
-	// A public host given here stands for both routes, exactly as at install.
-	// An advertised address given beside it still wins for that one setting,
-	// and a host that is a name or loopback leaves the advertised address as it
-	// was. Absent, the recorded host and what it derived carry forward untouched.
-	const derived =
-		options.publicHost === undefined
-			? undefined
-			: derivePublicHost(options.publicHost, record.port);
-	const advertiseAddress =
-		options.advertiseAddress ?? derived?.advertiseAddress;
-
-	// How the server is reached lives in the environment file rather than in the
-	// version that was staged. Absent, the recorded values carry forward with
-	// the rest of the record.
-	if (derived !== undefined || advertiseAddress !== undefined) {
-		let environment = await readFile(layout.environmentFile, 'utf8').catch(
-			() => '',
-		);
-		if (derived !== undefined) {
-			environment = withEnvironmentValue(
-				withEnvironmentValue(
-					environment,
-					'TERMINAY_PUBLIC_HOST',
-					options.publicHost,
-				),
-				'TERMINAY_DIRECT_ORIGIN',
-				derived.directOrigin,
-			);
-		}
-		if (advertiseAddress !== undefined) {
-			environment = withEnvironmentValue(
-				environment,
-				'TERMINAY_WEBRTC_ADVERTISE_ADDRESS',
-				advertiseAddress === '' ? undefined : advertiseAddress,
-			);
-		}
-		await writeFile(layout.environmentFile, environment, { mode: 0o640 });
-		// The upgraded service was started against the previous environment, and
-		// a public host is only worth recording if the server is serving it.
-		if (derived !== undefined) {
-			await systemd.restart();
-			await waitForReady(record.healthPort, dependencies.readinessTimeoutMs);
-		}
+	const addresses = requestedAddresses(options, record.port);
+	await saveUpgradeRecord(
+		layout,
+		{
+			...record,
+			channel: resolved.channel,
+			version: installed.manifest.version,
+			revision: installed.manifest.revision,
+			...(resolved.publishedAt === undefined
+				? {}
+				: { publishedAt: resolved.publishedAt }),
+			installedAt: new Date().toISOString(),
+		},
+		addresses,
+	);
+	// The upgraded service started with the previous environment.
+	if (addresses?.host !== undefined) {
+		await systemd.restart();
+		await waitForReady(record.healthPort, dependencies.readinessTimeoutMs);
 	}
-
-	// Cleared means the key is absent, not present and undefined, so the record
-	// is rebuilt without it rather than assigned over.
-	const { advertiseAddress: recorded, ...withoutAdvertised } = record;
-	const advertisedFields =
-		advertiseAddress === undefined
-			? recorded === undefined
-				? {}
-				: { advertiseAddress: recorded }
-			: advertiseAddress === ''
-				? {}
-				: { advertiseAddress };
-
-	await writeInstallRecord(layout, {
-		...withoutAdvertised,
-		...advertisedFields,
-		...(derived === undefined
-			? {}
-			: {
-					publicHost: options.publicHost as string,
-					directOrigin: derived.directOrigin,
-				}),
-		channel: resolved.channel,
-		version: installed.manifest.version,
-		revision: installed.manifest.revision,
-		...(resolved.publishedAt === undefined
-			? {}
-			: { publishedAt: resolved.publishedAt }),
-		installedAt: new Date().toISOString(),
-	});
 	const removed = await retain(layout, [installed.name, previous]);
 	write(
 		`Upgraded to ${installed.manifest.version}. Kept ${previous} to roll back to.`,
 	);
 	if (removed.length > 0)
 		write(`Removed older versions: ${removed.join(', ')}.`);
-	if (derived !== undefined) {
-		const advertised = advertisedFields.advertiseAddress;
-		write(`  public host  ${options.publicHost}`);
-		write(`  direct URL   ${derived.directOrigin}`);
-		if (advertised !== undefined) {
-			const first = Number(advertised.slice(advertised.lastIndexOf(':') + 1));
-			const last = first + ADVERTISED_PORT_SPAN - 1;
-			write(`  advertised   ${advertised}`);
-			write(
-				`UDP ports ${first}-${last} must reach this machine for that address to work.`,
-			);
-		}
-		if (derived.advertiseAddress === undefined)
-			write(PUBLIC_HOST_NEEDS_LITERAL);
-	}
+	if (addresses?.host !== undefined)
+		reportAddresses(addresses, record.advertiseAddress, write);
 
 	return Object.freeze({
 		from: record.version,
@@ -792,4 +797,109 @@ async function upgradeRelease(
 		rolledBack: false,
 		upToDate: false,
 	});
+}
+
+function requestedAddresses(options: DaemonOptions, port: number) {
+	const { publicHost } = options;
+	const host =
+		publicHost === undefined
+			? undefined
+			: { name: publicHost, ...derivePublicHost(publicHost, port) };
+	// The explicit flag wins, including an empty value that clears the candidate.
+	const advertised = options.advertiseAddress ?? host?.advertiseAddress;
+	if (host === undefined && advertised === undefined) return undefined;
+	return { host, advertised };
+}
+
+type AddressUpdate = NonNullable<ReturnType<typeof requestedAddresses>>;
+
+async function saveUpgradeRecord(
+	layout: CommandContext['layout'],
+	record: InstallRecord,
+	addresses: AddressUpdate | undefined,
+): Promise<void> {
+	if (addresses === undefined) {
+		await writeInstallRecord(layout, record);
+		return;
+	}
+
+	const { host, advertised } = addresses;
+	// Preserve operator-managed environment files, including a symlink and its
+	// target's ownership and permissions when the file is replaced.
+	const path = await realpath(layout.environmentFile).catch(
+		(error: NodeJS.ErrnoException) => {
+			if (error.code === 'ENOENT')
+				throw new UpgradeError(
+					`Restore the service environment at ${layout.environmentFile} before updating addresses.`,
+				);
+			throw error;
+		},
+	);
+	const original = await stat(path);
+	const before = await readFile(path, 'utf8');
+	let environment = before;
+	const updated = { ...record };
+	if (host !== undefined) {
+		updated.publicHost = host.name;
+		updated.directOrigin = host.directOrigin;
+		environment = withEnvironmentValue(
+			environment,
+			'TERMINAY_PUBLIC_HOST',
+			host.name,
+		);
+		environment = withEnvironmentValue(
+			environment,
+			'TERMINAY_DIRECT_ORIGIN',
+			host.directOrigin,
+		);
+	}
+	if (advertised !== undefined) {
+		if (advertised === '') delete updated.advertiseAddress;
+		else updated.advertiseAddress = advertised;
+		environment = withEnvironmentValue(
+			environment,
+			'TERMINAY_WEBRTC_ADVERTISE_ADDRESS',
+			updated.advertiseAddress,
+		);
+	}
+
+	if (environment !== before)
+		await writeServiceFile(path, environment, original);
+	try {
+		await writeInstallRecord(layout, updated);
+	} catch (error) {
+		if (environment !== before)
+			await writeServiceFile(path, before, original).catch(
+				(restoreError: unknown) => {
+					throw new UpgradeError(
+						`could not save the install record (${reasonOf(error)}) or restore the service environment (${reasonOf(restoreError)})`,
+					);
+				},
+			);
+		throw error;
+	}
+}
+
+function reportAddresses(
+	{ host, advertised }: AddressUpdate,
+	recordedAddress: string | undefined,
+	write: CommandContext['write'],
+): void {
+	if (host !== undefined) {
+		write(`  public host  ${host.name}`);
+		write(`  direct URL   ${host.directOrigin}`);
+	}
+	const candidate = advertised ?? recordedAddress;
+	if (candidate === '') {
+		write('  Advertised ICE address cleared.');
+	} else if (candidate !== undefined) {
+		const first = Number(candidate.slice(candidate.lastIndexOf(':') + 1));
+		const last = first + ADVERTISED_PORT_SPAN - 1;
+		write(`  advertised   ${candidate}`);
+		write(
+			`UDP ports ${first}-${last} must reach this machine for that address to work.`,
+		);
+	}
+	if (host !== undefined && advertised === undefined)
+		write(PUBLIC_HOST_NEEDS_LITERAL);
 }
