@@ -94,6 +94,7 @@ test('the standalone server answers file Git diff, mutation revision and sparse 
 		await git(projectRoot, 'add', 'tracked.txt');
 		await git(projectRoot, 'commit', '--quiet', '-m', 'initial');
 		await writeFile(join(projectRoot, 'tracked.txt'), 'one\nTWO\nthree\n');
+		await writeFile(join(projectRoot, 'new.ts'), 'export const untracked = true;\n');
 
 		server = await startServer(t, root, projectRoot);
 		const canonicalRoot = await realpath(projectRoot);
@@ -105,6 +106,12 @@ test('the standalone server answers file Git diff, mutation revision and sparse 
 		assert.equal(diff.relativePath, 'tracked.txt');
 		assert.equal(diff.repoRoot, canonicalRoot);
 		assert.equal(diff.hunks.length, 1);
+
+		const untracked = await server.files.getGitDiff('new.ts', 'default');
+		assert.equal(untracked.gitAvailable, true);
+		assert.equal(untracked.isTracked, false);
+		assert.equal(untracked.hasDiff, false);
+		assert.deepEqual(untracked.hunks, []);
 
 		await assert.rejects(
 			server.files.getGitDiff(join(root, 'outside.txt'), 'default'),

@@ -19,6 +19,7 @@ import {
 	CanonicalProjectPathResolver,
 	FILE_GIT_OPERATIONS,
 	GitService,
+	NodeGitCommandRunner,
 	ServerFileGitAdapter,
 } from '../dist/index.js';
 
@@ -113,7 +114,109 @@ test('the diff answers for a file in the named project', async (t) => {
 		),
 	);
 	assert.equal(diffJson(answer).isTracked, true);
-	assert.deepEqual(diffs, [{ projectId: 'project-a', path: 'file.txt' }]);
+	assert.deepEqual(diffs, [
+		{ projectId: 'project-a', path: 'file.txt', checkTracking: true },
+	]);
+});
+
+// @covers file-viewer: Server-generated diff contract
+test('the file diff distinguishes untracked, unchanged, staged and bounded files', async (t) => {
+	const root = await realpath(
+		await mkdtemp(join(tmpdir(), 'terminay-file-tracking-')),
+	);
+	const runner = new NodeGitCommandRunner();
+	let lookupFailure;
+	const git = new GitService({
+		limits: { maxDiffBytes: 1024 },
+		runner: {
+			run(args, cwd, options) {
+				return args[0] === 'ls-files' && lookupFailure !== undefined
+					? Promise.resolve(lookupFailure)
+					: runner.run(args, cwd, options);
+			},
+		},
+	});
+	t.after(async () => {
+		git.close();
+		await rm(root, { recursive: true, force: true });
+	});
+	const exec = promisify(execFile);
+	const runGit = (...args) => exec('git', args, { cwd: root });
+	await runGit('init', '-b', 'main');
+	await runGit('config', 'user.email', 'test@example.invalid');
+	await runGit('config', 'user.name', 'Terminay Test');
+	await writeFile(join(root, 'tracked.ts'), 'export const tracked = true;\n');
+	await writeFile(join(root, 'large.ts'), 'export const before = true;\n');
+	await writeFile(join(root, 'i.ts'), 'export const i = true;\n');
+	await writeFile(join(root, 'd.ts'), 'export const d = true;\n');
+	await runGit('add', '--', 'tracked.ts', 'large.ts', 'i.ts', 'd.ts');
+	await runGit('commit', '-m', 'initial');
+	await writeFile(join(root, 'new.ts'), 'export const untracked = true;\n');
+	await writeFile(join(root, '[id].ts'), 'export const id = true;\n');
+	await writeFile(join(root, 'staged.ts'), 'export const staged = true;\n');
+	await runGit('add', '--', 'staged.ts');
+	await writeFile(join(root, 'large.ts'), 'export const after = true;\n'.repeat(200));
+
+	const projectId = 'project';
+	await git.bindProject(projectId, root);
+	const adapter = new ServerFileGitAdapter({
+		projects: new Map([
+			[projectId, {
+				projectId,
+				resolver: new CanonicalProjectPathResolver(root, storage),
+			}],
+		]),
+		git,
+	});
+	const operation = FILE_GIT_OPERATIONS.gitDiff;
+	const query = adapter.operations().queries[operation];
+	const diff = async (path) =>
+		diffJson(await query(request(operation, { projectId, path })));
+
+	await t.test('an unchanged tracked file still matches HEAD', async () => {
+		const result = await diff('tracked.ts');
+		assert.equal(result.isTracked, true);
+		assert.equal(result.hasDiff, false);
+		assert.deepEqual(result.hunks, []);
+	});
+	await t.test('a staged addition has a diff', async () => {
+		const result = await diff('staged.ts');
+		assert.equal(result.isTracked, true);
+		assert.equal(result.hasDiff, true);
+		assert.equal(result.hunks[0].lines[0].type, 'add');
+		assert.equal(result.hunks[0].lines[0].value, 'export const staged = true;');
+	});
+	await t.test('a bounded diff remains available as too large', async () => {
+		const result = await diff('large.ts');
+		assert.equal(result.isTracked, true);
+		assert.equal(result.tooLarge, true);
+	});
+	await t.test('an untracked file in a repository does not match HEAD', async () => {
+		assert.equal((await runGit('status', '--short', '--', 'new.ts')).stdout.trim(), '?? new.ts');
+		const result = await diff('new.ts');
+		assert.equal(result.gitAvailable, true);
+		assert.equal(result.hasDiff, false);
+		assert.deepEqual(result.hunks, []);
+		assert.equal(result.tooLarge, false);
+		assert.equal(result.isTracked, false);
+	});
+	await t.test('a bracketed untracked path beside tracked files stays untracked', async () => {
+		const result = await diff('[id].ts');
+		assert.equal(result.isTracked, false);
+		assert.deepEqual(result.hunks, []);
+	});
+	await t.test('failed and truncated tracking lookups fail the query', async () => {
+		lookupFailure = { exitCode: 128, truncated: false, stdout: '', stderr: 'index unavailable' };
+		await assert.rejects(() => diff('new.ts'), { code: 'command-error' });
+		lookupFailure = { exitCode: null, truncated: true, stdout: '', stderr: '' };
+		await assert.rejects(() => diff('new.ts'), { code: 'output-too-large' });
+	});
+	await t.test('a Git diff without a tracking request skips the lookup', async () => {
+		const result = await git.diff({ projectId, path: 'tracked.ts' });
+		assert.equal(result.state, 'ready');
+		assert.equal(result.patch, '');
+		assert.equal(result.isTracked, undefined);
+	});
 });
 
 for (const { name, targetModified, inheritedGlobMode } of [
@@ -208,6 +311,7 @@ for (const { name, targetModified, inheritedGlobMode } of [
 }
 
 // @covers file-viewer: Server file surface registration
+// @covers file-viewer: Server-generated diff contract
 test('the linked folder diff returns hunks for a project opened at a repository subfolder', async (t) => {
 	const base = await realpath(
 		await mkdtemp(join(tmpdir(), 'terminay-linked-folder-diff-')),
@@ -220,6 +324,8 @@ test('the linked folder diff returns hunks for a project opened at a repository 
 	const worktreeRoot = join(worktreesRoot, 'linked');
 	const projectId = 'project';
 	const relativePath = 'packages/app/a.txt';
+	const mainOnlyPath = 'packages/app/main-only.ts';
+	const linkedOnlyPath = 'packages/app/linked-only.ts';
 	const exec = promisify(execFile);
 	const git = (...args) => exec('git', args, { cwd: repository });
 
@@ -235,7 +341,14 @@ test('the linked folder diff returns hunks for a project opened at a repository 
 	await symlink(worktreesRoot, alias, 'junction');
 	await git('worktree', 'add', '-b', 'linked', join(alias, 'linked'));
 	await writeFile(join(worktreeRoot, relativePath), 'linked base\n');
-	await exec('git', ['commit', '-am', 'linked base'], { cwd: worktreeRoot });
+	const linkedGit = (...args) => exec('git', args, { cwd: worktreeRoot });
+	await writeFile(join(worktreeRoot, linkedOnlyPath), 'tracked in linked\n');
+	await linkedGit('add', '--', linkedOnlyPath);
+	await linkedGit('commit', '-am', 'linked base');
+	await writeFile(join(repository, linkedOnlyPath), 'untracked in main\n');
+	await writeFile(join(repository, mainOnlyPath), 'staged in main\n');
+	await git('add', '--', mainOnlyPath);
+	await writeFile(join(worktreeRoot, mainOnlyPath), 'untracked in linked\n');
 	await writeFile(join(worktreeRoot, 'a.txt'), 'linked root change\n');
 	await symlink(
 		join(repository, relativePath),
@@ -332,6 +445,12 @@ test('the linked folder diff returns hunks for a project opened at a repository 
 		rootFile.hunks[0].lines.find(({ type }) => type === 'add')?.value,
 		'linked root change',
 	);
+	const untracked = diffJson(await diff({ folderId: 'linked', path: mainOnlyPath }));
+	assert.equal(untracked.hasDiff, false);
+	assert.equal(untracked.isTracked, false, 'the main index does not track linked files');
+	const unchanged = diffJson(await diff({ folderId: 'linked', path: linkedOnlyPath }));
+	assert.equal(unchanged.hasDiff, false);
+	assert.equal(unchanged.isTracked, true, 'the linked index tracks the unchanged file');
 	for (const path of ['../repo/packages/app/a.txt', 'outside.txt']) {
 		await assert.rejects(
 			diff({ folderId: 'linked', path }),
@@ -584,7 +703,11 @@ test('a folder-scoped sparse save lands in the folder root the server resolves',
 			path: 'other.txt',
 		}),
 	);
-	assert.deepEqual(diffs.at(-1), { projectId: 'project-a', path: 'other.txt' });
+	assert.deepEqual(diffs.at(-1), {
+		projectId: 'project-a',
+		path: 'other.txt',
+		checkTracking: true,
+	});
 });
 
 test('a terminal path grant reaches none of the three operations', async (t) => {

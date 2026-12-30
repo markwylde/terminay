@@ -219,6 +219,8 @@ export interface GitDiffResult {
 	readonly patch: string;
 	readonly binary: boolean;
 	readonly bounded: boolean;
+	/** Index membership when a file projection asks to classify an empty patch. */
+	readonly isTracked?: boolean;
 	readonly error?: GitErrorInfo;
 }
 
