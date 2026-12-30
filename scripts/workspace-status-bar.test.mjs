@@ -19,8 +19,9 @@ test('the browser View menu offers a checked Show status bar item', async () => 
 	const view = workspace.slice(workspace.indexOf('view: ['));
 	assert.match(
 		view,
-		/id: 'toggle-status-bar',\s*label: 'Show status bar',\s*checked: statusBarVisible,\s*onSelect: \(\) => dispatchCommand\('toggle-status-bar'\)/u,
+		/id: 'toggle-status-bar',\s*label: 'Show status bar',\s*checked: statusBarVisible,\s*command: 'toggle-status-bar'/u,
 	);
+	assert.match(workspace, /dispatchCommand\(item\.command\)/u);
 });
 
 test('the header connections control names the server without exposure icon or count pill', async () => {
