@@ -1949,7 +1949,8 @@ A followed attempt SHALL end on the attempt's own ending, as the server reports 
 
 The connection-level endings SHALL also end it:
 
-- no attempt arrives within the reconnect deadline, or the connection layer stops trying: **Restarting** failed, saying the server did not come back. A later return SHALL NOT reopen the card;
+- the server stays offline through the reconnect deadline, or the connection layer stops trying: **Restarting** failed, saying the server did not come back. A later return SHALL NOT reopen the card;
+- the server returns advertising attempts and no matching attempt has been received for the pending start request when the reconnect deadline expires: **Starting the upgrade** failed, saying the server did not report an upgrade attempt. The card can be closed. A later ending alone SHALL NOT reopen it. A pending attempt published after the deadline SHALL be followed as an observed attempt;
 - the server returns as one this client cannot speak to: **Running** failed with the connection's explanation.
 
 An ending of another attempt SHALL NOT end a followed attempt. The client SHALL NOT decide an ending from the version the server runs or from times. Each ending SHALL be told once in the Notifications list.
@@ -1976,8 +1977,19 @@ An ending of another attempt SHALL NOT end a followed attempt. The client SHALL 
 
 #### Scenario: Server does not come back
 
-- **WHEN** no attempt arrives from the server within the reconnect deadline
+- **WHEN** the server stays offline through the reconnect deadline
 - **THEN** **Restarting** is failed, saying the server did not come back, the Notifications list holds one entry, and the window keeps its ordinary offline presentation
+
+#### Scenario: Server comes back without the requested attempt
+
+- **WHEN** a connection drops while sending a start request, the server returns advertising attempts, and the client has received no matching attempt by the reconnect deadline
+- **THEN** **Starting the upgrade** is failed, the Notifications list holds one entry explaining that the server did not report an upgrade attempt, and the card can be closed
+- **AND** a later connection loss is not reported as part of that upgrade
+
+#### Scenario: A late attempt is reported
+
+- **WHEN** the server publishes an ending for the original request after the device has ended its wait and closed the failed card
+- **THEN** the card stays closed and the ending adds no notice
 
 #### Scenario: Back as an incompatible server
 
