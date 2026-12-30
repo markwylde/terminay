@@ -28,10 +28,10 @@ import type {
 import type { ConnectionPhase } from '../shared/connections/connectionRegistry';
 
 /**
- * How long a server may be gone after an upgrade began before the window says
- * it did not come back. The connection layer retries without a deadline of its
- * own, so this is the one the outcome is held to. It is a single deadline
- * armed when the connection drops, never a poll (ADR-0028).
+ * How long a followed upgrade may wait for the server to return and report
+ * its attempt or status. This is a one-shot deadline, armed when the
+ * connection drops, or on return for an unconfirmed request restored from
+ * memory (ADR-0028).
  */
 export const SERVER_UPGRADE_RETURN_DEADLINE_MS = 5 * 60_000;
 
@@ -817,7 +817,9 @@ export class ServerUpgradeBoard {
 	private noteReturn(record: Tracked): boolean {
 		const returned = record.dropped && record.client !== record.droppedClient;
 		if (returned) {
-			this.settleConnection(record);
+			const waitingForAttempt = unconfirmedUpgradeRequest(record) !== undefined;
+			this.settleConnection(record, waitingForAttempt);
+			if (waitingForAttempt) this.awaitOutcome(record);
 			if (record.attempt !== undefined && record.following)
 				record.attempt.returned = true;
 		}
@@ -849,6 +851,7 @@ export class ServerUpgradeBoard {
 			if (record.attemptId === undefined) {
 				record.attemptId = attempt.id;
 				record.startedAt = attempt.startedAt;
+				if (!record.dropped) this.settleConnection(record);
 				this.remember(record);
 			}
 		} else {
@@ -1100,9 +1103,10 @@ export class ServerUpgradeBoard {
 		this.remember(record);
 	}
 
-	private settleConnection(record: Tracked): void {
+	private settleConnection(record: Tracked, keepDeadline = false): void {
 		record.dropped = false;
 		record.droppedClient = undefined;
+		if (keepDeadline) return;
 		if (record.deadline !== undefined) this.clearTimer(record.deadline);
 		record.deadline = undefined;
 	}
@@ -1112,7 +1116,12 @@ export class ServerUpgradeBoard {
 	private noteConnection(record: Tracked): void {
 		if (!record.following) return;
 		const { phase } = record.source;
-		if (phase === 'ready' && record.client !== undefined) return;
+		if (phase === 'ready' && record.client !== undefined) {
+			// The server id can arrive after the client was bound and restore a
+			// request without another publication from that client.
+			if (unconfirmedUpgradeRequest(record) !== undefined) this.noteReturn(record);
+			return;
+		}
 		if (!record.dropped) {
 			record.dropped = true;
 			record.droppedClient = record.client;
@@ -1149,18 +1158,24 @@ export class ServerUpgradeBoard {
 			if (!record.following) return;
 			const connected =
 				record.source.phase === 'ready' && record.client !== undefined;
-			// A server that publishes attempts ends each one by its own
-			// deadlines; while it is connected there is nothing to hold it to.
-			if (connected && followsByAttempt(record)) return;
-			if (connected || !record.expectsRestart) {
+			if (connected && followsByAttempt(record)) {
+				// Once a matching attempt is known, the server owns its ending.
+				const requestId = unconfirmedUpgradeRequest(record);
+				if (requestId === undefined) return;
+				const text = upgradeNotDoneText(
+					record.source.label,
+					'the server did not report an upgrade attempt',
+				);
+				this.unfollow(record, { failed: 'start', detail: text });
+				this.tell(record, `request:${requestId}`, 'failure', text);
+			} else if (connected || !record.expectsRestart) {
 				this.unfollow(record, {
 					failed: 'running',
 					detail: upgradeSilentText(record.source.label),
 				});
-				this.publish();
-				return;
+			} else {
+				this.lose(record);
 			}
-			this.lose(record);
 			this.publish();
 		}, this.deadlineMs);
 	}
@@ -1272,6 +1287,13 @@ function followsByAttempt(record: Tracked): boolean {
 			record.requestId !== undefined ||
 			record.attemptId !== undefined)
 	);
+}
+
+/** A local start that the current server can still confirm by request id. */
+function unconfirmedUpgradeRequest(record: Tracked): string | undefined {
+	return record.client?.attempts !== undefined && record.attemptId === undefined
+		? record.requestId
+		: undefined;
 }
 
 function progressView(

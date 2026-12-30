@@ -1392,6 +1392,151 @@ test('a reply lost to the restart loses nothing: the attempt is found by its req
 	);
 });
 
+// @covers connections-and-client-hosts: A followed attempt ends on its own ending
+test('a lost start ends at the deadline when the server returns without an attempt', async () => {
+	const timers = fakeTimers();
+	const board = new ServerUpgradeBoard({ ...timers, randomId: () => 'req-1' });
+	const before = attemptClient();
+	board.sync([source('pop', before, { serverId: 'pop', label: 'Pop' })]);
+	before.replyWith(async () => {
+		throw Object.assign(new Error('gone'), { code: 'disconnected' });
+	});
+	await board.startUpgrade('pop', before, 'in-place', { to: '5.2.0' });
+	board.sync([
+		source('pop', undefined, {
+			serverId: 'pop',
+			label: 'Pop',
+			phase: 'reconnecting',
+		}),
+	]);
+
+	const after = attemptClient();
+	board.sync([source('pop', after, { serverId: 'pop', label: 'Pop' })]);
+	assert.equal(board.snapshot.progress[0]?.outcome, undefined);
+	timers.fire();
+	const progress = board.snapshot.progress[0];
+	assert.equal(progress?.outcome, 'failure', stepStates(board)?.join(' '));
+	assert.equal(progress?.steps[0]?.state, 'failed');
+	const notices = board.snapshot.notices.map((notice) => notice.text);
+	assert.equal(notices.length, 1);
+	assert.match(notices[0] ?? '', /did not report an upgrade attempt/u);
+
+	board.closeProgress('pop');
+	assert.deepEqual(board.snapshot.progress, []);
+	board.sync([
+		source('pop', undefined, {
+			serverId: 'pop',
+			label: 'Pop',
+			phase: 'unreachable',
+		}),
+	]);
+	timers.fire();
+	assert.deepEqual(board.snapshot.progress, []);
+	assert.deepEqual(board.snapshot.notices.map((notice) => notice.text), notices);
+});
+
+/** A start whose reply was lost before the connection published any attempt. */
+async function loseStartReply(board: ServerUpgradeBoard) {
+	const before = attemptClient();
+	board.sync([source('pop', before, { serverId: 'pop', label: 'Pop' })]);
+	before.replyWith(async () => {
+		throw Object.assign(new Error('gone'), { code: 'disconnected' });
+	});
+	await board.startUpgrade('pop', before, 'in-place', { to: '5.2.0' });
+}
+
+const reconnectingPop = () =>
+	source('pop', undefined, {
+		serverId: 'pop',
+		label: 'Pop',
+		phase: 'reconnecting',
+	});
+
+// @covers connections-and-client-hosts: A followed attempt ends on its own ending
+test('only the matching attempt clears the original reconnect deadline', async () => {
+	const timers = fakeTimers();
+	const board = new ServerUpgradeBoard({ ...timers, randomId: () => 'req-1' });
+	await loseStartReply(board);
+	board.sync([reconnectingPop()]);
+	const deadline = [...timers.pending.keys()];
+	assert.equal(deadline.length, 1);
+
+	const after = attemptClient();
+	after.attempts.attempt = undefined;
+	board.sync([source('pop', after, { serverId: 'pop', label: 'Pop' })]);
+	assert.deepEqual([...timers.pending.keys()], deadline);
+	after.publishAttempt(pendingAttempt({ id: 'other', requestId: 'req-2' }));
+	assert.deepEqual([...timers.pending.keys()], deadline);
+	assert.equal(stepStates(board)?.[0], 'start:running');
+
+	after.publishAttempt(pendingAttempt({ stage: 'installing' }));
+	assert.equal(timers.pending.size, 0);
+	timers.fire();
+	assert.equal(stepStates(board)?.[1], 'install:running');
+	assert.deepEqual(board.snapshot.notices, []);
+	after.publishAttempt(
+		endedAttempt({ kind: 'succeeded', from: '5.1.1', to: '5.2.0', at: 3_000 }),
+	);
+	assert.equal(board.snapshot.progress[0]?.outcome, 'success');
+});
+
+// @covers connections-and-client-hosts: A followed attempt ends on its own ending
+test('a ready connection can restore an unconfirmed start and time it out', async () => {
+	const memory = createServerUpgradeMemory(fakeStorage());
+	const first = new ServerUpgradeBoard({
+		...fakeTimers(),
+		memory,
+		randomId: () => 'req-1',
+	});
+	await loseStartReply(first);
+	first.dispose();
+
+	const timers = fakeTimers();
+	const board = new ServerUpgradeBoard({ ...timers, memory });
+	const after = attemptClient();
+	board.sync([source('pop', after, { label: 'Pop' })]);
+	board.sync([source('pop', after, { serverId: 'pop', label: 'Pop' })]);
+	assert.equal(timers.pending.size, 1);
+	timers.fire();
+	assert.equal(stepStates(board)?.[0], 'start:failed');
+	assert.equal(memory.read('pop')?.following, undefined);
+
+	const ending = endedAttempt({
+		kind: 'succeeded',
+		from: '5.1.1',
+		to: '5.2.0',
+		at: 3_000,
+	});
+	const failed = board.snapshot;
+	assert.equal(failed.notices.length, 1);
+	after.publishAttempt(ending);
+	assert.equal(board.snapshot, failed);
+
+	board.closeProgress('pop');
+	after.publishAttempt(ending);
+	assert.deepEqual(board.snapshot.progress, []);
+	assert.equal(board.snapshot.notices, failed.notices);
+});
+
+// @covers connections-and-client-hosts: A followed attempt ends on its own ending
+test('a second drop before the deadline ends at Restarting if the server stays offline', async () => {
+	const timers = fakeTimers();
+	const board = new ServerUpgradeBoard({ ...timers, randomId: () => 'req-1' });
+	await loseStartReply(board);
+	board.sync([reconnectingPop()]);
+	const deadline = [...timers.pending.keys()];
+	const after = attemptClient();
+	board.sync([source('pop', after, { serverId: 'pop', label: 'Pop' })]);
+	board.sync([reconnectingPop()]);
+	assert.deepEqual([...timers.pending.keys()], deadline);
+	timers.fire();
+	assert.equal(stepStates(board)?.[2], 'restart:failed');
+	assert.deepEqual(
+		board.snapshot.notices.map((notice) => notice.text),
+		['Pop did not come back after the upgrade.'],
+	);
+});
+
 // @covers connections-and-client-hosts: The progress card follows one attempt by id
 // @covers connections-and-client-hosts: The card's steps come from the attempt
 test('a reload while the restarted server finishes keeps the same attempt', () => {
