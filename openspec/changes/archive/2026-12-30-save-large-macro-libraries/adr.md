@@ -13,4 +13,4 @@
 
 ## Repository-Level ADRs Created
 
-- [ADR-0246](../../adr/0246-large-json-command-results-travel-in-the-body.md) extends body-carried results to commands with their own client opt-in.
+- [ADR-0246](../../../adr/0246-large-json-command-results-travel-in-the-body.md) extends body-carried results to commands with their own client opt-in.
