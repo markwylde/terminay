@@ -111,12 +111,15 @@ async function serverWith(sessions, { desktop = false, policies } = {}) {
 				serverId: SERVER,
 				revision: 1,
 				projects: Object.fromEntries(
-					projectIds.map((id) => [id, { id, serverId: SERVER, name: id }]),
+					projectIds.map((id) => [id, {
+						id, serverId: SERVER, name: id,
+						panelIds: Object.values(panels).filter((panel) => panel.projectId === id).map((panel) => panel.id),
+					}]),
 				),
 				terminalSessions: Object.fromEntries(
 					sessions.map(([sessionId, projectId]) => [
 						sessionId,
-						{ id: sessionId, projectId },
+						{ id: sessionId, projectId, createdAt: 12345 },
 					]),
 				),
 				panels,
@@ -254,6 +257,28 @@ test('a restored terminal with no activity record is listed idle and without att
 			assert.equal(restored.attention, false);
 			assert.equal(restored.status, 'running');
 			assert.equal(listed.result.terminals.length, 2);
+		},
+	);
+});
+
+test('the bound host lists a terminal chat reference only for a reachable workspace tab', async () => {
+	await withHost(
+		[
+			['caller', 'project-a', 'Build'],
+			['detached', 'project-a', null],
+			['orphan', 'project-a', 'Build'],
+			['other', 'project-b', 'Build'],
+		],
+		async ({ call, server }) => {
+			const project = server.workspace.state.projects['project-a'];
+			project.panelIds = project.panelIds.filter((id) => id !== 'panel-orphan');
+			const listed = await call('list_terminals');
+			assert.equal(listed.ok, true);
+			const rows = Object.fromEntries(listed.result.terminals.map((row) => [row.terminal, row]));
+			assert.equal(rows.caller.chat_reference, '<terminal id="caller@12345"/>');
+			assert.equal(rows.detached.chat_reference, undefined);
+			assert.equal(rows.orphan.chat_reference, undefined);
+			assert.equal(rows.other, undefined);
 		},
 	);
 });

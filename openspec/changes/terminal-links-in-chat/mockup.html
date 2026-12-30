@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en" data-tds-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terminal links in chat · Terminay proposal</title>
+<style>
+/* Self-contained copy of the appearance tokens used in this mockup. */
+:root {
+  color-scheme: dark;
+  --tds-font: "Open Sans", "Segoe UI", Roboto, Arial, sans-serif;
+  --tds-mono: ui-monospace, Menlo, Consolas, monospace;
+  --tds-page: #1a1c20;
+  --tds-row: #1f2227;
+  --tds-line: #2a2e35;
+  --tds-text: #dce2f0;
+  --tds-strong: #f2f5fb;
+  --tds-second: #9aa2b0;
+  --tds-chrome: #111419;
+  --tds-card-field: var(--tds-page);
+  --tds-selected: #2b3038;
+  --tds-focus: #78aaff;
+  --tds-terminal: #0f1318;
+  --tds-working: #e8b931;
+  --tds-done: #45c874;
+  --tds-radius: 6px;
+  --edge: 24px;
+  --row-height: 36px;
+}
+[data-tds-theme="light"] {
+  color-scheme: light;
+  --tds-page: #f5f6f8;
+  --tds-row: #ffffff;
+  --tds-line: #dde1e7;
+  --tds-text: #262a31;
+  --tds-strong: #101318;
+  --tds-second: #535d6d;
+  --tds-chrome: #e9ecf1;
+  --tds-card-field: var(--tds-row);
+  --tds-selected: #e0e7f2;
+  --tds-focus: #215bc8;
+  --tds-terminal: #ffffff;
+  --tds-working: #876400;
+  --tds-done: #167444;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--tds-page); color: var(--tds-text); font: 0.875rem/1.5 var(--tds-font); }
+button { color: inherit; font: inherit; cursor: pointer; }
+button:focus-visible, [tabindex="-1"]:focus-visible { outline: 2px solid var(--tds-focus); outline-offset: -2px; }
+.toolbar, .navigation, .pane-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 5px var(--edge);
+  border-bottom: 1px solid var(--tds-line);
+}
+.toolbar { background: var(--tds-chrome); justify-content: space-between; }
+.toolbar-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ui-button {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--tds-radius);
+  min-height: var(--row-height);
+  padding: 4px 9px;
+}
+.ui-button:hover, .ui-button[aria-current="page"] { background: var(--tds-selected); }
+.toolbar .ui-button { border-color: var(--tds-line); }
+.navigation { background: var(--tds-row); }
+.chat-layout { display: grid; grid-template-columns: minmax(0, 1fr); }
+.chat-layout[data-thread-open="true"] { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.pane { min-width: 0; }
+.thread { border-inline-start: 1px solid var(--tds-line); }
+.pane-header { min-height: 48px; justify-content: space-between; }
+h1, h2, p { margin: 0; }
+h1, h2 { color: var(--tds-strong); font-size: 1rem; }
+.header-detail, .muted, .timestamp { color: var(--tds-second); }
+.timestamp { font-size: 0.75rem; }
+.messages { padding: 14px var(--edge) 20px; }
+.message { display: grid; gap: 8px; margin-block: 12px; }
+.message--reader { margin-inline: -8px; padding: 8px; background: var(--tds-row); border-radius: var(--tds-radius); }
+.message-head { display: flex; gap: 8px; align-items: baseline; }
+.terminal-link, .terminal-unavailable {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--row-height);
+  padding: 4px 10px;
+  border: 1px solid var(--tds-line);
+  border-radius: var(--tds-radius);
+  background: var(--tds-card-field);
+  text-align: start;
+}
+.terminal-link:hover, .terminal-link:focus-visible { background: var(--tds-selected); }
+.terminal-icon, .chevron { flex: none; width: 16px; height: 16px; }
+.terminal-icon { color: var(--tds-text); }
+.terminal-label { display: flex; align-items: baseline; gap: 8px; flex: 1; min-width: 0; }
+.terminal-name, .terminal-project { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.terminal-name { color: var(--tds-strong); flex-shrink: 1; font-weight: 600; }
+.terminal-project { color: var(--tds-second); flex-shrink: 5; font-size: 0.75rem; }
+.activity { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 0.75rem; color: var(--tds-second); }
+.dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--tds-working); }
+[data-state="done"] .dot { background: var(--tds-done); }
+.chevron { color: var(--tds-second); }
+.terminal-unavailable { color: var(--tds-second); }
+.shell { min-height: 160px; padding: 8px; margin: 0; background: var(--tds-terminal); font: 0.875rem/1.5 var(--tds-mono); white-space: pre-wrap; }
+@media (pointer: coarse) { :root { --row-height: 48px; } }
+@media (width <= 599px) {
+  :root { --edge: 16px; }
+  .chat-layout[data-thread-open="true"] { grid-template-columns: minmax(0, 1fr); }
+  .chat-layout[data-thread-open="true"] .chat { display: none; }
+  .thread { border-inline-start: 0; }
+  .message--reader { margin-inline: calc(0px - var(--edge)); padding-inline: var(--edge); border-radius: 0; }
+}
+</style>
+</head>
+<body>
+  <header class="toolbar">
+    <strong>Terminal links in chat · UI proposal</strong>
+    <div class="toolbar-actions">
+      <button type="button" class="ui-button" id="toggle-state" aria-pressed="false">Finish API build</button>
+      <button type="button" class="ui-button" id="toggle-theme" aria-pressed="false">Light appearance</button>
+    </div>
+  </header>
+  <nav class="navigation" aria-label="Workspace">
+    <button type="button" class="ui-button" data-route="chat" aria-current="page">Bot chat</button>
+    <button type="button" class="ui-button" data-route="web">Web</button>
+    <button type="button" class="ui-button" data-route="api">API</button>
+  </nav>
+
+  <main>
+    <div class="chat-layout" id="chat-view" data-thread-open="true">
+      <section class="pane chat" aria-labelledby="chat-title">
+        <header class="pane-header"><h1 id="chat-title">Build bot</h1></header>
+        <div class="messages">
+          <article class="message">
+            <div class="message-head"><strong>Build bot</strong><span class="timestamp">10:42</span></div>
+            <p>The web build passed. You can check its output here.</p>
+            <button type="button" class="terminal-link" data-open="web" aria-label="Open terminal Build in Web" aria-describedby="web-status" title="Build · Web">
+              <svg class="terminal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 17 6-5-6-5m8 12h8"/></svg>
+              <span class="terminal-label"><span class="terminal-name">Build</span><span class="terminal-project">Web</span></span>
+              <span class="activity" id="web-status" data-state="done"><span class="dot" aria-hidden="true"></span>Done</span>
+              <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+          </article>
+          <div class="message message--reader">
+            <div class="message-head"><strong>You</strong><span class="timestamp">10:43</span></div>
+            <p>Where is the API build running?</p>
+          </div>
+          <button type="button" class="ui-button" id="open-thread" aria-controls="thread" aria-expanded="true">1 reply</button>
+        </div>
+      </section>
+      <section class="pane thread" id="thread" aria-labelledby="thread-title">
+        <header class="pane-header">
+          <h2 id="thread-title">Thread <span class="header-detail">· Build bot</span></h2>
+          <button type="button" class="ui-button" id="close-thread">Close</button>
+        </header>
+        <div class="messages">
+          <div class="message message--reader">
+            <div class="message-head"><strong>You</strong><span class="timestamp">10:43</span></div>
+            <p>Where is the API build running?</p>
+          </div>
+          <article class="message">
+            <div class="message-head"><strong>Build bot</strong><span class="timestamp">10:44</span></div>
+            <p>Open this terminal for the API build output.</p>
+            <button type="button" class="terminal-link" data-open="api" aria-label="Open terminal Build in API" aria-describedby="api-status" title="Build · API">
+              <svg class="terminal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 17 6-5-6-5m8 12h8"/></svg>
+              <span class="terminal-label"><span class="terminal-name">Build</span><span class="terminal-project">API</span></span>
+              <span class="activity" id="api-status" data-state="working"><span class="dot" aria-hidden="true"></span><span id="api-activity">Working</span></span>
+              <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+            <p>The earlier attempt was in this tab.</p>
+            <p class="terminal-unavailable">Terminal unavailable</p>
+          </article>
+        </div>
+      </section>
+    </div>
+    <section id="terminal-view" aria-labelledby="terminal-title" hidden>
+      <header class="pane-header">
+        <h2 id="terminal-title">Terminal preview</h2>
+        <button type="button" class="ui-button" id="back-to-chat">Back to chat</button>
+      </header>
+      <pre class="shell" id="terminal-output" tabindex="-1"></pre>
+    </section>
+  </main>
+<script>
+const byId = (id) => document.getElementById(id);
+const root = document.documentElement;
+const routes = document.querySelectorAll('[data-route]');
+const terminalLinks = document.querySelectorAll('[data-open]');
+let page = 'chat';
+let apiDone = false;
+
+function showRoute(next, focusTarget = false) {
+  page = next;
+  byId('chat-view').hidden = page !== 'chat';
+  byId('terminal-view').hidden = page === 'chat';
+  for (const button of routes) {
+    if (button.dataset.route === page) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  }
+  if (page === 'chat') return;
+  const project = page === 'api' ? 'API' : 'Web';
+  byId('terminal-title').textContent = project + ' / Build';
+  byId('terminal-output').textContent = '$ npm run build\n' +
+    (page === 'api' && !apiDone ? 'Building API…' : project + ' build finished.');
+  if (focusTarget) byId('terminal-output').focus();
+}
+
+function showThread(open) {
+  byId('chat-view').dataset.threadOpen = String(open);
+  byId('thread').hidden = !open;
+  byId('open-thread').setAttribute('aria-expanded', String(open));
+  byId(open ? 'close-thread' : 'open-thread').focus();
+}
+
+for (const button of routes) button.addEventListener('click', () => showRoute(button.dataset.route));
+for (const button of terminalLinks) button.addEventListener('click', () => showRoute(button.dataset.open, true));
+byId('back-to-chat').addEventListener('click', () => {
+  const previous = page;
+  showRoute('chat');
+  const link = document.querySelector('[data-open="' + previous + '"]');
+  if (link && link.getClientRects().length > 0) link.focus();
+  else document.querySelector('[data-route="chat"]').focus();
+});
+byId('open-thread').addEventListener('click', () => showThread(true));
+byId('close-thread').addEventListener('click', () => showThread(false));
+byId('toggle-state').addEventListener('click', (event) => {
+  apiDone = !apiDone;
+  byId('api-status').dataset.state = apiDone ? 'done' : 'working';
+  byId('api-activity').textContent = apiDone ? 'Done' : 'Working';
+  event.currentTarget.textContent = apiDone ? 'Restart API build' : 'Finish API build';
+  event.currentTarget.setAttribute('aria-pressed', String(apiDone));
+  if (page === 'api') showRoute(page);
+});
+byId('toggle-theme').addEventListener('click', (event) => {
+  const light = root.dataset.tdsTheme !== 'light';
+  root.dataset.tdsTheme = light ? 'light' : 'dark';
+  event.currentTarget.textContent = light ? 'Dark appearance' : 'Light appearance';
+  event.currentTarget.setAttribute('aria-pressed', String(light));
+});
+</script>
+</body>
+</html>

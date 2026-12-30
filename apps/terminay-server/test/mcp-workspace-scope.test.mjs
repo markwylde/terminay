@@ -764,3 +764,19 @@ async function request(socketPath, value) {
 		socket.destroy();
 	}
 }
+
+test('the authorized listing includes a copyable chat reference only for sessions with workspace tabs', async () => {
+	const { repository, call, workspaceContext, projectContext } = await fixture();
+	for (const [projectId, sessionId] of [['project-a', 'alpha-1'], ['project-b', 'beta-1']]) {
+		assert.equal((await repository.apply({
+			commandId: `terminal-chat-${sessionId}`,
+			command: { type: 'terminal.createPanel', sessionId, projectId, panelId: `tab-${sessionId}`, title: 'Build', createdAt: 12345 },
+		})).ok, true);
+	}
+	const { terminals } = await call(workspaceContext, 'list_terminals');
+	assert.equal(terminals.find((row) => row.terminal === 'alpha-1').chat_reference, '<terminal id="alpha-1@12345"/>');
+	assert.equal(terminals.find((row) => row.terminal === 'beta-1').chat_reference, '<terminal id="beta-1@12345"/>');
+	assert.equal(terminals.find((row) => row.terminal === 'auto-caller').chat_reference, undefined);
+	const own = await call(projectContext, 'list_terminals');
+	assert.deepEqual(own.terminals.map((row) => row.terminal), ['alpha-1']);
+});

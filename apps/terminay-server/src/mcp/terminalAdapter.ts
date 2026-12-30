@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { messageTerminalTag } from '@terminay/protocol';
 import {
 	type ActivityEvent,
 	type ActivitySnapshot,
@@ -291,6 +292,25 @@ function getMcpCapabilities(options: AdapterOptions): unknown {
 	};
 }
 
+// Called after the listing has established the caller's reach to the session.
+export function workspaceTerminalChatReference(
+	state: Pick<WorkspaceState, 'terminalSessions' | 'projects'> | undefined,
+	projectId: string,
+	sessionId: string,
+	panel: WorkspacePanel | undefined,
+): string | undefined {
+	const record = state?.terminalSessions[sessionId];
+	if (
+		panel?.type !== 'terminal' ||
+		panel.projectId !== projectId ||
+		panel.sessionId !== sessionId ||
+		!state?.projects[projectId]?.panelIds.includes(panel.id) ||
+		record?.projectId !== projectId
+	)
+		return undefined;
+	return messageTerminalTag({ sessionId, createdAt: record.createdAt });
+}
+
 async function listTerminals(
 	options: AdapterOptions,
 	context: ControlRequestContext,
@@ -300,6 +320,10 @@ async function listTerminals(
 		options.workspace === undefined
 			? undefined
 			: await options.workspace.load();
+	const panelsBySession = new Map<string, WorkspacePanel>();
+	for (const panel of Object.values(state?.panels ?? {})) {
+		if (panel.type === 'terminal') panelsBySession.set(panel.sessionId, panel);
+	}
 	const terminals = options.terminal
 		.listSessions()
 		.filter((session) =>
@@ -307,8 +331,16 @@ async function listTerminals(
 		)
 		.map((session) => {
 			const activity = activitySnapshot(options.activity, session);
+			const panel = panelsBySession.get(session.sessionId);
+			const tag = workspaceTerminalChatReference(
+				state,
+				session.projectId,
+				session.sessionId,
+				panel,
+			);
 			return {
 				terminal: session.sessionId,
+				...(tag === undefined ? {} : { chat_reference: tag }),
 				status: session.status,
 				output_position: session.outputPosition,
 				replay_from: session.replayFrom,

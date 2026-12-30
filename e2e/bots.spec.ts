@@ -42,6 +42,9 @@ import {
 	screenShot,
 	useTestDictionary,
 } from './support/spelling';
+import { submitTerminalCommand } from './support/terminal';
+import { activeTerminalSessionId, terminalPanelForSession } from './support/terminal-session';
+import { openTerminalEditWindow, submitEditWindow } from './support/ui';
 import { atWindowWidth } from './support/window-width';
 
 /**
@@ -3927,6 +3930,143 @@ test.describe('Home: Bots', () => {
 		await reviewShot(mainWindow, {
 			path: testInfo.outputPath('mention-guest-reply-thread.png'),
 			animations: 'disabled',
+		});
+	});
+
+	// @covers bot-message-log: Bot messages can reference terminal tabs
+	// @covers bot-message-log: A terminal reference follows its tab
+	// @covers bot-message-log: Opening a terminal reference focuses its exact tab
+	test('terminal links in bot chat and replies open the exact tab across projects (#1886)', async ({
+		mainWindow,
+		electronApp,
+		tempDir,
+	}, testInfo) => {
+		test.setTimeout(180_000);
+		await setEngineDown(tempDir, false);
+		await engineReady(mainWindow);
+		const prepareProject = async (name: string) => {
+			const folder = path.join(tempDir, name);
+			await mkdir(folder);
+			await createStartedProject(mainWindow, { folder });
+			const sessionId = await activeTerminalSessionId(mainWindow);
+			await openTerminalEditWindow(mainWindow);
+			const form = mainWindow.getByRole('form', { name: 'Edit terminal tab' });
+			await form.getByLabel('Name', { exact: true }).fill('Build');
+			await submitEditWindow(mainWindow);
+			return sessionId;
+		};
+		const apiSession = await prepareProject('api-build');
+		const webSession = await prepareProject('web-build');
+		expect(apiSession).not.toBe(webSession);
+		const tab = await withoutRememberRules(await createBot(mainWindow, 'Build bot'));
+		await settings(tab);
+		await tab.locator('[data-terminay-bot-config-tab="agent"]').click();
+		const access = tab.locator('[data-terminay-bot-terminay-mcp]');
+		await access.click();
+		await tab.locator('[data-terminay-bot-config-tab="sessions"]').click();
+		await tab.locator('[data-terminay-bot-config-tab="agent"]').click();
+		await expect(access).toHaveAttribute('aria-checked', 'true');
+		await chat(tab);
+		await send(tab, 'Show the web-build and api-build terminals.');
+
+		const thread = tab.locator('[data-terminay-bot-thread]');
+		const main = tab.locator('[data-terminay-bot-transcript]').first();
+		const web = main.getByRole('button', { name: 'Open terminal Build in web-build', exact: true });
+		const api = thread.getByRole('button', { name: 'Open terminal Build in api-build', exact: true });
+		const unavailable = thread.locator('[data-message-terminal="unavailable"]');
+		const replyBar = main.locator('[data-terminay-bot-thread-replies]');
+		await expect(web).toBeVisible({ timeout: 20_000 }).catch(async (error) => {
+			const trace = await readFile(path.join(fakeRoot(tempDir), 'terminay-actions.log'), 'utf8').catch(() => '');
+			throw new Error(`Terminal link did not render. Listing trace: ${trace}`, { cause: error });
+		});
+		await expect(replyBar).toHaveAttribute('data-terminay-bot-thread-replies', '1', { timeout: 30_000 });
+
+		const openThread = async () => {
+			if (!(await thread.isVisible())) await replyBar.click();
+			await expect(api).toBeVisible();
+			await expect(unavailable).toHaveText('Terminal unavailable');
+			await expect(unavailable).not.toHaveAttribute('tabindex');
+		};
+		const home = mainWindow.locator('[data-terminay-home-control="true"]');
+		const webName = await web.getAttribute('aria-label');
+		await openThread();
+		expect(await api.getAttribute('aria-label')).not.toBe(webName);
+		const expectFill = async (row: Locator) => {
+			await expect.poll(() => row.evaluate((element) => {
+				const parent = element.parentElement!;
+				return Math.abs(element.getBoundingClientRect().width - parent.getBoundingClientRect().width);
+			})).toBeLessThanOrEqual(1);
+		};
+
+		// Keyboard opens the exact API tab, then a command there changes only
+		// its own link. Returning to Chat keeps the posted message in place.
+		await api.press('Enter');
+		await expect(terminalPanelForSession(mainWindow, apiSession)).toBeVisible();
+		await expect(terminalPanelForSession(mainWindow, apiSession).locator('.xterm-helper-textarea')).toBeFocused();
+		await submitTerminalCommand(mainWindow, 'for i in $(seq 1 75); do printf "Building API…\n"; sleep 1; done');
+		await home.press('Enter');
+		await openThread();
+		await expect(api.locator('[data-agent-state="working"]')).toBeVisible();
+		await expect(web.locator('[data-agent-state="working"]')).toHaveCount(0);
+		await expectFill(api);
+		await expectFill(unavailable);
+		await atWindowWidth(electronApp, mainWindow, 960, async () => {
+			for (const scheme of ['light', 'dark'] as const) {
+				await setDeviceAppearance(mainWindow, scheme);
+				await expect(mainWindow.locator('html')).toHaveAttribute('data-tds-theme', scheme);
+				await reviewShot(mainWindow, { path: testInfo.outputPath(`terminal-links-${scheme}-960.png`), animations: 'disabled' });
+			}
+		});
+
+		// Pointer activation anywhere on the main card shows the other tab.
+		await web.click({ position: { x: 4, y: 5 } });
+		await expect(terminalPanelForSession(mainWindow, webSession)).toBeVisible();
+		await home.press('Enter');
+		await openThread();
+		await atWindowWidth(electronApp, mainWindow, 390, async () => {
+			const touch = await mainWindow.context().newCDPSession(mainWindow);
+			try {
+				await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+				await expect.poll(() => mainWindow.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+				await expectFill(api);
+				await expectFill(unavailable);
+				for (const scheme of ['light', 'dark'] as const) {
+					await setDeviceAppearance(mainWindow, scheme);
+					await expect(mainWindow.locator('html')).toHaveAttribute('data-tds-theme', scheme);
+					await reviewShot(mainWindow, { path: testInfo.outputPath(`terminal-links-${scheme}-390.png`), animations: 'disabled' });
+				}
+				const box = await api.boundingBox();
+				if (box === null) throw new Error('The terminal link has no touch target');
+				await touch.send('Input.dispatchTouchEvent', {
+					type: 'touchStart',
+					touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+				});
+				await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+				await expect(terminalPanelForSession(mainWindow, apiSession)).toBeVisible();
+			} finally {
+				await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+				await touch.detach();
+			}
+		});
+
+		await openTerminalEditWindow(mainWindow);
+		const name = 'Build API packages and verify all generated artifacts before publishing';
+		const edit = mainWindow.getByRole('form', { name: 'Edit terminal tab' });
+		await edit.getByLabel('Name', { exact: true }).fill(name);
+		await edit.getByLabel('Tab icon').fill('⚙');
+		await settingsSwitch(edit, 'Track activity').click();
+		await submitEditWindow(mainWindow);
+		await home.press('Enter');
+		if (!(await thread.isVisible())) await replyBar.click();
+		const updated = thread.getByRole('button', { name: `Open terminal ${name} in api-build` });
+		await expect(updated).toContainText('⚙');
+		await expect(updated.locator('.agent-status-indicator')).toHaveCount(0);
+		await atWindowWidth(electronApp, mainWindow, 390, async () => {
+			await expectFill(updated);
+			await expect(updated.locator('.message-terminal__title')).toHaveText(name);
+			await expect.poll(() => updated.locator('.message-terminal__title').evaluate(
+				(element) => element.scrollWidth > element.clientWidth,
+			)).toBe(true);
 		});
 	});
 

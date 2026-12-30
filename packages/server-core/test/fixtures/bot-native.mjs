@@ -58,6 +58,7 @@ async function postReply(
 	mdx = false,
 	history = false,
 	echoKey = false,
+	terminalLinks = undefined,
 ) {
 	if (
 		!process.env.TERMINAY_RUNTIME_SOCKET ||
@@ -110,6 +111,26 @@ async function postReply(
 						},
 					},
 		];
+		if (terminalLinks) {
+			const [main, reply] = terminalLinks;
+			const post = (text, key, root) => ({
+				method: 'tools/call',
+				params: {
+					name: 'chat_post',
+					arguments: { text, key, ...(root ? { threadId: root } : {}) },
+				},
+			});
+			// These are the real tags copied from the scoped listing. The stale
+			// example keeps the same handle and changes only the instance.
+			const stale = reply.replace(/@\d+"/, '@0"');
+			requests.splice(2, 1,
+				post(`The web build is in this terminal.\n\n${main}`, 'terminal-root'),
+				(root) => post(
+					`Open the API build here.\n\n${reply}\n\nThe earlier terminal was closed.\n\n${stale}`,
+					'terminal-reply', root.messageId,
+				),
+			);
+		}
 		// Populate a second page of durable history through the real chat tool.
 		if (history)
 			requests.splice(
@@ -327,6 +348,47 @@ async function terminayActions() {
 			}
 		});
 	});
+}
+async function terminalChatReferences(projects) {
+	const socket = connect(process.env.TERMINAY_MCP_SOCKET);
+	const lines = createInterface({ input: socket, crlfDelay: Infinity });
+	const replies = lines[Symbol.asyncIterator]();
+	const call = async (id, method, params) => {
+		socket.write(`${JSON.stringify({
+			token: process.env.TERMINAY_MCP_TOKEN,
+			message: { jsonrpc: '2.0', id, method, params },
+		})}\n`);
+		for (;;) {
+			const line = await replies.next();
+			if (line.done) throw Error('Terminay listing closed before it replied');
+			const response = JSON.parse(line.value);
+			if (response.id === id) return response;
+		}
+	};
+	try {
+		await call(1, 'initialize', {
+			protocolVersion: '2025-03-26',
+			clientInfo: { name: 'fixture', version: '1' },
+			capabilities: {},
+		});
+		const listed = await call(2, 'tools/call', { name: 'list_terminals', arguments: {} });
+		const text = listed.result?.content?.[0]?.text;
+		if (!text?.startsWith('list_terminals ok\n'))
+			throw Error(text ?? listed.error?.message ?? 'The terminal listing failed');
+		const { terminals } = JSON.parse(text.slice('list_terminals ok\n'.length));
+		traceActions(`terminal links: ${terminals.map((row) => `${row.terminal}=${row.chat_reference ?? 'missing'}`).join(', ')}`);
+		return projects.map((project) => {
+			const tag = terminals.find((row) => row.project_title === project && row.name === 'Build')?.chat_reference;
+			if (!tag) throw Error('Terminal listing did not include a chat reference');
+			return tag;
+		});
+	} catch (error) {
+		traceActions(`terminal links: ${error?.message ?? error}`);
+		throw error;
+	} finally {
+		lines.close();
+		socket.destroy();
+	}
 }
 let ignoreCancel = false;
 /** The task of an execution that ended its first turn without posting. */
@@ -648,6 +710,7 @@ lines.on('line', async (line) => {
 			await terminayActions().catch((error) =>
 				traceActions(`error=${error?.message ?? error}`),
 			);
+		const terminalProjects = /Show the ([\w.-]+) and ([\w.-]+) terminals\./.exec(prompt)?.slice(1);
 		await postReply(
 			prompt.includes('fixture-portal-refused'),
 			context?.mention?.rootId ?? context?.thread?.rootId,
@@ -659,6 +722,7 @@ lines.on('line', async (line) => {
 			prompt.includes('post-mdx'),
 			prompt.endsWith('fixture-history'),
 			prompt.includes('echo-key'),
+			terminalProjects ? await terminalChatReferences(terminalProjects) : undefined,
 		);
 		result();
 	}

@@ -320,7 +320,7 @@ function registerTools(
 		'list_terminals',
 		{
 			description:
-				'List sibling terminals in the calling project. From an automation terminal, list every terminal on this server, each with an opaque project handle and project title. A terminal cwd is its local launch directory and is not a remote filesystem path for an SSH session.',
+				'List sibling terminals in the calling project. From an automation terminal, list every terminal on this server, each with an opaque project handle and project title. A workspace tab includes chat_reference. Copy it into chat_post text to link the tab in a bot message. A terminal cwd is its local launch directory and is not a remote filesystem path for an SSH session.',
 			inputSchema: {},
 			annotations: READ_ONLY_TOOL_ANNOTATIONS,
 		},

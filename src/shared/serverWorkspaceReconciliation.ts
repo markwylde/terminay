@@ -115,6 +115,7 @@ export type ServerWorkspaceSnapshot = Readonly<{
 				id: string;
 				serverId: string;
 				projectId: string;
+				createdAt?: number;
 				status: 'running' | 'exited' | 'interrupted';
 			}>
 		>

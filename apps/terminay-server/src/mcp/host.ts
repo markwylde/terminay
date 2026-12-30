@@ -121,7 +121,7 @@ import {
 } from './workspaceReach.js';
 import { createWorkspaceViewAdapter } from './workspaceViewAdapter.js';
 import { type WorkspaceViewControlAdapter } from './workspaceViewTools.js';
-import { mcpActivityStatus, writeMcpTerminalInput } from './terminalAdapter.js';
+import { mcpActivityStatus, workspaceTerminalChatReference, writeMcpTerminalInput } from './terminalAdapter.js';
 
 /** The host-supplied command that starts the Terminay MCP stdio entry, the
  * same shape an install target writes into its client's configuration. */
@@ -1029,10 +1029,17 @@ export function createMcpHost(options: McpHostOptions): McpHost {
 						.filter((entry) => mcpReaches(context, entry.projectId))
 						.map((entry) => {
 							const panel = mcpPanelFor(entry.id, entry.projectId);
+							const tag = workspaceTerminalChatReference(
+								authority.workspace.state,
+								entry.projectId,
+								entry.id,
+								panel,
+							);
 							const activity = activityBySession[entry.id];
 							const snapshot = authority.service.getSession(entry.id);
 							return {
 								terminal: entry.id,
+								...(tag === undefined ? {} : { chat_reference: tag }),
 								...(workspaceReach
 									? workspaceProjectFields(
 											projectHandles,
