@@ -1,5 +1,9 @@
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
+import {
+	CancelledNotificationSchema,
+	isJSONRPCNotification,
+	type JSONRPCMessage,
+} from '@modelcontextprotocol/sdk/types.js';
 import { createTerminayMcpSession, type TerminayMcpSession } from './stdio.js';
 
 /** Most adapter connections one bot execution's relay carries at once. */
@@ -34,7 +38,7 @@ export interface BotTerminayMcpRelayOptions {
 interface Connection {
 	readonly ready: Promise<TerminayMcpSession | undefined>;
 	readonly transport: RelayTransport;
-	readonly outstanding: Set<string | number>;
+	readonly outstanding: Map<string | number, symbol>;
 }
 
 class RelayTransport implements Transport {
@@ -100,7 +104,7 @@ export function createBotTerminayMcpRelay(
 		// not report disconnects still has the oldest session evicted.
 		while (connections.size >= BOT_TERMINAY_MCP_MAX_CONNECTIONS)
 			end(connections.keys().next().value as number);
-		const outstanding = new Set<string | number>();
+		const outstanding = new Map<string | number, symbol>();
 		const transport = new RelayTransport(reply, (requestId) =>
 			outstanding.delete(requestId),
 		);
@@ -137,11 +141,35 @@ export function createBotTerminayMcpRelay(
 					return refuse('Duplicate request id');
 				if (connection.outstanding.size >= BOT_TERMINAY_MCP_MAX_OUTSTANDING)
 					return refuse('Too many outstanding requests');
-				connection.outstanding.add(value.id);
+				connection.outstanding.set(value.id, Symbol());
 			}
+			const cancellation =
+				value.method === 'notifications/cancelled' &&
+				isJSONRPCNotification(message)
+					? CancelledNotificationSchema.safeParse(message)
+					: undefined;
+			const cancelledId = cancellation?.data?.params.requestId;
+			// The SDK skips cancellation for 0 and the empty string.
+			const reservation = cancelledId
+				? connection.outstanding.get(cancelledId)
+				: undefined;
+			if (cancelledId && reservation === undefined) return;
+
 			void connection.ready.then((session) => {
-				if (session !== undefined && connections.get(id) === connection)
-					connection.transport.deliver(message as JSONRPCMessage);
+				if (session === undefined || connections.get(id) !== connection) return;
+				if (
+					cancelledId &&
+					connection.outstanding.get(cancelledId) !== reservation
+				)
+					return;
+				connection.transport.deliver(message as JSONRPCMessage);
+				if (cancelledId && reservation !== undefined) {
+					// Run after the SDK aborts the request in its notification microtask.
+					queueMicrotask(() => {
+						if (connection.outstanding.get(cancelledId) === reservation)
+							connection.outstanding.delete(cancelledId);
+					});
+				}
 			});
 		},
 		closeConnection: end,
