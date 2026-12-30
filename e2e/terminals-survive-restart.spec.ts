@@ -469,12 +469,16 @@ for (const frames of [1, 80]) {
 		const program = `
 process.stdin.setRawMode(true);process.stdin.resume();
 process.stdout.write('\\x1b[?1049h\\x1b[?1007l\\x1b[?1000h\\x1b[?1002h\\x1b[?1003h\\x1b[?1006h\\x1b[?2004h\\x1b[?1004h');
-let pending='',wheels=0,keys=0,mode=0;
-function draw(){process.stdout.write('\\x1b[H\\x1b[2Jtui-'+ 'ready wheels='+wheels+' keys='+keys+' pid='+process.pid+' mode='+mode+'\\r\\n');}
+let pending='',wheels=0,keys=0,mode=0,rendererReady=0;
+function draw(){process.stdout.write('\\x1b[H\\x1b[2Jtui-'+ 'ready wheels='+wheels+' keys='+keys+' pid='+process.pid+' mode='+mode+' renderer-ready='+rendererReady+'\\r\\n');}
+function probe(){
+ if(!rendererReady)process.stdout.write('\\x1b[?996n');
+ else if(mode!==1)process.stdout.write('\\x1b[?1003$p');
+}
 let frames=0;const timer=setInterval(()=>{
  process.stdout.write(('redraw-content-'.repeat(64)+'\\r\\n').repeat(32));
- if(++frames===${frames}){clearInterval(timer);draw();process.stdout.write('\\x1b[?1003$p');
-  const probe=setInterval(()=>{if(mode)clearInterval(probe);else process.stdout.write('\\x1b[?1003$p');},250);}
+ if(++frames===${frames}){clearInterval(timer);draw();probe();
+  const probes=setInterval(()=>{if(mode===1&&rendererReady)clearInterval(probes);else probe();},250);}
 },10);
 process.stdin.on('data',chunk=>{
  pending+=chunk.toString();
@@ -484,15 +488,17 @@ process.stdin.on('data',chunk=>{
   if(mouse){if(Number(mouse[1])===64||Number(mouse[1])===65)wheels++;pending=pending.slice(mouse[0].length);draw();continue;}
   const modeReport=/^\\x1b\\[\\?1003;(\\d)\\$y/.exec(pending);
   if(modeReport){mode=Number(modeReport[1]);pending=pending.slice(modeReport[0].length);draw();continue;}
+  const colorScheme=/^\\x1b\\[\\?997;[12]n/.exec(pending);
+  if(colorScheme){rendererReady=1;pending=pending.slice(colorScheme[0].length);draw();continue;}
   const focus=/^\\x1b\\[[IO]/.exec(pending);
   if(focus){pending=pending.slice(focus[0].length);continue;}
   if(pending[0]==='\\x1b')break;
   pending=pending.slice(1);keys++;draw();process.stdout.write('\\x1b[?1003$p');
  }
 });`;
-		// The mode query is repeated until answered: under this much output the
-		// server may skip a congested stretch and re-present from a checkpoint,
-		// and a query inside the skipped output is never seen by the display.
+		// The server can report the mouse mode during congestion recovery.
+		// Also wait for the renderer's color scheme report to see a live tab
+		// answer before sending the first wheel gesture.
 		const command = `node -e '${program.replaceAll("'", `'"'"'`)}'`;
 		try {
 			const initial = panelFor(mainWindow);
@@ -500,7 +506,10 @@ process.stdin.on('data',chunk=>{
 			await expect(initial).toContainText('tui-ready wheels=0 keys=0', {
 				timeout: 20_000,
 			});
-			await expect(initial).toContainText('mode=1');
+			await expect(initial).toContainText('mode=1 renderer-ready=1');
+			await expect(
+				initial.getByRole('status', { name: 'Loading terminal' }),
+			).toHaveCount(0);
 			const originalPid = /pid=(\d+)/.exec((await initial.textContent()) ?? '')?.[1];
 			expect(originalPid).toBeTruthy();
 			const box = await initial.locator('.xterm-screen').boundingBox();
@@ -530,6 +539,9 @@ process.stdin.on('data',chunk=>{
 			await restored.locator('.xterm-helper-textarea').focus();
 			await window.keyboard.type('x');
 			await expect(restored).toContainText('tui-ready wheels=1 keys=1');
+			await expect(
+				restored.getByRole('status', { name: 'Loading terminal' }),
+			).toHaveCount(0);
 			const restoredBox = await restored.locator('.xterm-screen').boundingBox();
 			if (!restoredBox) throw new Error('Restored terminal screen unavailable');
 			await window.mouse.move(
