@@ -2,6 +2,7 @@ import { botFailure } from './botService/failure.js';
 import { createHash } from 'node:crypto';
 import {
 	type AuthScope,
+	BRACKETED_PASTE_INTERRUPTED,
 	canonicalize,
 	type CommandResultEnvelope,
 	DEFAULT_PROTOCOL_LIMITS,
@@ -521,6 +522,13 @@ function terminalServiceError(error: TerminalServiceError): ProtocolError {
 				message: error.message,
 				retryable: false,
 				details: { reason: 'project_awaiting_start' },
+			};
+		case BRACKETED_PASTE_INTERRUPTED:
+			return {
+				code: 'conflict',
+				message: error.message,
+				retryable: false,
+				details: { reason: error.code },
 			};
 		case 'invalid_identity':
 		case 'invalid_dimensions':

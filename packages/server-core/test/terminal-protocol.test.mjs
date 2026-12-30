@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TerminayClient, TerminayClientFacade, TerminayTerminalClient } from "@terminay/client-core";
+import { decodeFrame } from "@terminay/protocol";
 import { createInMemoryTransportPair } from "@terminay/protocol-conformance";
 import {
   createOperationDispatcher,
@@ -8,6 +9,7 @@ import {
   OrderedEventJournal,
   createServerCore,
   ServerRuntime,
+  TerminalInputSourceAdapter,
   TerminalPresentationLeaseAuthority,
   TerminalService,
 } from "../dist/index.js";
@@ -388,6 +390,214 @@ test("only the explicit presentation holder can forward emulator replies", async
   assert.equal((await send(browser, "browser", "first", "browser-first-after-takeover")).ok, true);
   assert.equal(new TextDecoder().decode(pty.processes[0].writes.at(-1)), "first");
   await service.shutdown();
+});
+
+async function bracketedPasteFixture(t) {
+  const pty = createPtyFactory();
+  const service = new TerminalService({ serverId: "server-paste", ptyFactory: pty, generateSessionId: () => "session-paste" });
+  t.after(() => service.shutdown());
+  const session = await service.createSession({ projectId: "project-paste", cols: 80, rows: 24 });
+  const inputSources = new TerminalInputSourceAdapter(service);
+  const registry = createTerminalOperationRegistry({ service, inputSources, eventJournal: new OrderedEventJournal(), allowUnresolvedTestSessions: true });
+  const dispatcher = createOperationDispatcher(registry.operations);
+  const identity = { serverId: service.serverId, projectId: "project-paste", sessionId: session.sessionId };
+  const dispatch = (operation, clientId, commandId, payload = {}, scope = "write") =>
+    dispatcher.command(request(operation, { ...payload, clientId, identity }, commandId, scope, clientId));
+  const command = async (...args) => {
+    const reply = await dispatch(...args);
+    assert.equal(reply.ok, true, JSON.stringify(reply));
+    return reply.result;
+  };
+  const input = (clientId, attachment, id, data, bracketedPaste, scope) => dispatch("terminal.input", clientId, id, {
+    attachmentId: attachment.attachmentId,
+    dataBase64: Buffer.from(data).toString("base64"),
+    ...(bracketedPaste === undefined ? {} : { bracketedPaste }),
+  }, scope);
+  const send = async (...args) => {
+    const result = await input(...args);
+    assert.equal(result.ok, true, JSON.stringify(result));
+    return result.result;
+  };
+  const first = await command("terminal.attach", "desktop", "attach-desktop", { fromPosition: 0 });
+  const process = pty.processes[0];
+  const delivered = () => Buffer.concat(process.writes.map((bytes) => Buffer.from(bytes))).toString();
+  return { command, input, send, first, delivered, process, inputSources, identity, registry };
+}
+
+for (const interruption of ["overflow", "reconnect", "takeover"]) {
+  // @covers terminal-workspace: Interrupted bracketed paste closes before later input
+  test(`the first input after a bracketed paste interrupted by ${interruption} reaches the PTY outside the paste`, async (t) => {
+    const { command, send, first, delivered, registry } = await bracketedPasteFixture(t);
+    const opening = `\x1b[200~${"p".repeat(16 * 1024 - 6)}`;
+    await send("desktop", first, "paste-first-chunk", opening, { id: "paste-1", phase: "start" });
+
+    // The panel throws away the unsent chunks after overflow or a lost result.
+    // On takeover the new controller has no copy of the original panel queue.
+    let controller = first;
+    let clientId = "desktop";
+    if (interruption === "reconnect") {
+      registry.closeConnection("connection-desktop");
+      controller = await command("terminal.attach", "desktop", "reattach-desktop", { fromPosition: 0 });
+    } else if (interruption === "takeover") {
+      clientId = "browser";
+      controller = await command("terminal.attach", clientId, "attach-browser", { fromPosition: 0 });
+      await command("terminal.presentation", clientId, "take-control", { attachmentId: controller.attachmentId, mode: "takeover" });
+    }
+
+    await send(clientId, controller, "first-input-after-interruption", "ls\r");
+    assert.ok(delivered().startsWith(opening));
+    assert.equal(delivered().slice(opening.length), "\x1b[201~ls\r", "the closing marker must reach the PTY before later keystrokes");
+  });
+}
+
+test("a confirmed paste crosses a same-client attachment replacement and sends its end once", async (t) => {
+  const { command, send, first, delivered } = await bracketedPasteFixture(t);
+  await send("desktop", first, "open-paste", "\x1b[200~one", { id: "paste", phase: "start" });
+  const replacement = await command("terminal.resume", "desktop", "resume-desktop", { fromPosition: 0 });
+  assert.notEqual(replacement.attachmentId, first.attachmentId);
+  await send("desktop", replacement, "continue-paste", "two", { id: "paste", phase: "continue" });
+  await send("desktop", replacement, "finish-paste", "three\x1b[201~", { id: "paste", phase: "end" });
+
+  const stopped = await send("desktop", replacement, "already-ended", "\x1b[201~", { id: "paste", phase: "cancel" });
+  assert.equal(stopped.bytes, 0);
+  await send("desktop", replacement, "later-input", "ls\r");
+  assert.equal(delivered(), "\x1b[200~onetwothree\x1b[201~ls\r");
+});
+
+test("a reconnect after the PTY accepted the paste end does not send another close if the result was lost", async (t) => {
+  const pty = createPtyFactory();
+  const service = new TerminalService({ serverId: "server-paste", ptyFactory: pty, generateSessionId: () => "session-paste" });
+  t.after(() => service.shutdown());
+  const session = await service.createSession({ projectId: "project-paste", cols: 80, rows: 24 });
+  const identity = { serverId: service.serverId, projectId: "project-paste", sessionId: session.sessionId };
+  const journal = new OrderedEventJournal();
+  const registry = createTerminalOperationRegistry({ service, eventJournal: journal, allowUnresolvedTestSessions: true });
+  const core = createServerCore({
+    serverId: service.serverId,
+    serverVersion: "test",
+    capabilities: ["terminal"],
+    authenticate: ({ hello }) => ({ clientId: hello.clientId, authScope: "write" }),
+    eventJournal: journal,
+    ...registry.operations,
+    onConnectionClosed: (connectionId) => registry.closeConnection(connectionId),
+  });
+
+  const clientId = "desktop";
+  const connect = async (dropResultFor) => {
+    const pair = createInMemoryTransportPair();
+    if (dropResultFor !== undefined) {
+      const send = pair.server.send.bind(pair.server);
+      pair.server.send = async (frame, options) => {
+        const { envelope } = decodeFrame(frame);
+        if (envelope.type === "command_result" && envelope.commandId === dropResultFor && envelope.ok) {
+          await pair.server.close();
+          return;
+        }
+        await send(frame, options);
+      };
+    }
+
+    const serverTask = core.accept(pair.server).start();
+    const client = new TerminayClient({ transport: pair.client, clientId, capabilities: ["terminal"] });
+    t.after(async () => {
+      await client.close();
+      await serverTask;
+    });
+    await pair.open();
+    await client.connect();
+    const terminal = new TerminayTerminalClient(client);
+    return { terminal, serverTask };
+  };
+
+  const first = await connect("paste-end-result");
+  const attachment = await first.terminal.attach({ ...identity, clientId });
+  await attachment.write("\x1b[200~one", { bracketedPaste: { id: "paste", phase: "start" } });
+  await assert.rejects(
+    attachment.write("two\x1b[201~", {
+      commandId: "paste-end-result",
+      bracketedPaste: { id: "paste", phase: "end" },
+    }),
+    { code: "unknown_command_outcome" },
+  );
+  await first.serverTask;
+
+  const reconnected = await connect();
+  const replacement = await reconnected.terminal.attach({ ...identity, clientId });
+  await replacement.write("ls\r");
+  assert.deepEqual(
+    pty.processes[0].writes.map((bytes) => Buffer.from(bytes).toString()),
+    ["\x1b[200~one", "two\x1b[201~", "ls\r"],
+  );
+});
+
+test("missing starts, rejected starts, and ordinary input do not introduce a closing marker", async (t) => {
+  const { input, send, first, delivered } = await bracketedPasteFixture(t);
+  const rejected = await input("desktop", first, "bad-start", "no marker", { id: "paste", phase: "start" });
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.error.code, "validation");
+  const oversized = await input("desktop", first, "bad-id", "\x1b[200~paste", { id: "p".repeat(37), phase: "start" });
+  assert.equal(oversized.error.code, "validation");
+
+  const stopped = await send("desktop", first, "stop-unstarted", "\x1b[201~", { id: "paste", phase: "cancel" });
+  assert.equal(stopped.bytes, 0);
+  await send("desktop", first, "plain-paste", "plain text");
+  await send("desktop", first, "later-input", "ls\r");
+  assert.equal(delivered(), "plain textls\r");
+});
+
+test("ownership and framing failures leave the open paste available to its controller", async (t) => {
+  const { command, input, send, first, delivered } = await bracketedPasteFixture(t);
+  const browser = await command("terminal.attach", "browser", "attach-browser", { fromPosition: 0 });
+  await send("desktop", first, "open-paste", "\x1b[200~one", { id: "paste", phase: "start" });
+  const readOnly = await input("browser", browser, "observer-input", "ordinary input");
+  assert.equal(readOnly.error.details.reason, "presentation_owner");
+  const readScope = await input("desktop", first, "read-scope-input", "ordinary input", undefined, "read");
+  assert.equal(readScope.error.code, "forbidden");
+  const malformed = await input("desktop", first, "bad-continuation", "\x1b[201~text", { id: "paste", phase: "continue" });
+  assert.equal(malformed.error.code, "validation");
+  const duplicate = await input("desktop", first, "duplicate-start", "\x1b[200~again", { id: "paste", phase: "start" });
+  assert.equal(duplicate.error.details.reason, "bracketed_paste_interrupted");
+  await send("desktop", first, "stop-other-paste", "\x1b[201~", { id: "other", phase: "cancel" });
+  await send("desktop", first, "finish-paste", "two\x1b[201~", { id: "paste", phase: "end" });
+  assert.equal(delivered(), "\x1b[200~onetwo\x1b[201~");
+});
+
+test("a different paste and a programmatic write each close an open paste before their own input", async (t) => {
+  const { input, send, first, delivered, identity, inputSources } = await bracketedPasteFixture(t);
+  await send("desktop", first, "open-first-paste", "\x1b[200~first", { id: "first", phase: "start" });
+  await send("desktop", first, "open-second-paste", "\x1b[200~second", { id: "second", phase: "start" });
+  await inputSources.write({
+    identity,
+    clientId: "automation",
+    source: "automation",
+    data: "ls\r",
+    authorization: { ...identity, clientId: "automation", scope: "write" },
+  });
+
+  for (const [phase, data] of [["continue", "tail"], ["end", "tail\x1b[201~"]]) {
+    const stale = await input("desktop", first, `orphan-${phase}`, data, { id: "second", phase });
+    assert.equal(stale.ok, false);
+    assert.equal(stale.error.code, "conflict");
+    assert.equal(stale.error.retryable, false);
+    assert.equal(stale.error.details.reason, "bracketed_paste_interrupted");
+  }
+  assert.equal(delivered(), "\x1b[200~first\x1b[201~\x1b[200~second\x1b[201~ls\r");
+});
+
+test("a refused recovery marker blocks later input and remains pending for the next write", async (t) => {
+  const { input, send, first, delivered, process } = await bracketedPasteFixture(t);
+  await send("desktop", first, "open-paste", "\x1b[200~paste", { id: "paste", phase: "start" });
+  const write = process.write;
+  process.write = function (bytes) {
+    if (new TextDecoder().decode(bytes) === "\x1b[201~") throw new Error("PTY refused close");
+    return write.call(this, bytes);
+  };
+  const failed = await input("desktop", first, "blocked-input", "discarded\r");
+  assert.equal(failed.ok, false);
+  assert.equal(delivered(), "\x1b[200~paste");
+  process.write = write;
+  await send("desktop", first, "fresh-input", "ls\r");
+  assert.equal(delivered(), "\x1b[200~paste\x1b[201~ls\r");
 });
 
 // @covers terminal-stream-congestion-and-recovery: Input and lease handling during recovery

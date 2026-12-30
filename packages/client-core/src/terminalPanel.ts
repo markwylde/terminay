@@ -3,6 +3,7 @@ import {
   type TerminalClientAttachRequest,
   type TerminalClientAttachment,
   type TerminalDimensions,
+  type TerminalInputWriteOptions,
   type TerminalStreamEvent,
   type TerminalStreamExitEvent,
   type TerminalStreamOutputEvent,
@@ -33,7 +34,7 @@ export interface TerminalPanelAttachment {
   readonly onExit: (listener: (event: TerminalStreamExitEvent) => void) => () => void;
   readonly onSkip: (listener: (event: TerminalStreamSkipEvent) => void) => () => void;
   readonly ack: (position: number, options?: CommandOptions) => Promise<void>;
-  readonly write: (data: Uint8Array | string, options?: CommandOptions) => Promise<void>;
+  readonly write: (data: Uint8Array | string, options?: TerminalInputWriteOptions) => Promise<void>;
   readonly resize: (dimensions: TerminalDimensions, options?: CommandOptions) => Promise<void>;
   readonly changePresentation: (mode: "acquire" | "renew" | "takeover" | "release", options?: CommandOptions) => Promise<TerminalPresentationState>;
   readonly kill: (signal?: number | string, options?: CommandOptions) => Promise<void>;
@@ -116,7 +117,7 @@ class PanelAttachmentView implements TerminalPanelAttachment {
   }
 
   ack(position: number, options: CommandOptions = {}): Promise<void> { return this.attachment.ack(position, options); }
-  write(data: Uint8Array | string, options: CommandOptions = {}): Promise<void> { return this.attachment.write(data, options); }
+  write(data: Uint8Array | string, options: TerminalInputWriteOptions = {}): Promise<void> { return this.attachment.write(data, options); }
   resize(dimensions: TerminalDimensions, options: CommandOptions = {}): Promise<void> { return this.attachment.resize(dimensions, options); }
   changePresentation(mode: "acquire" | "renew" | "takeover" | "release", options: CommandOptions = {}): Promise<TerminalPresentationState> { return this.attachment.changePresentation(mode, options); }
   kill(signal?: number | string, options: CommandOptions = {}): Promise<void> { return this.attachment.kill(signal, options); }

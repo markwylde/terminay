@@ -1017,16 +1017,100 @@ test('the panel treats text as a paste once it needs more than one write, by UTF
   assert.equal(isLargerThanOnePasteChunk('\r'), false)
 })
 
+test('a bracketed paste that fits one write sends both markers without chunk metadata', async () => {
+  const frame = `\x1b[200~${'p'.repeat(MAX_PANEL_PASTE_CHUNK_BYTES - 12)}\x1b[201~`
+  const writes = []
+  const queue = new ServerTerminalInputQueue(assert.fail)
+  queue.attach({
+    async write(data, options) { writes.push({ data, options }) },
+    async detach() {},
+  })
+  queue.enqueuePaste(frame, () => {})
+  assert.equal(queue.enqueue(frame), true)
+  await settle()
+  assert.deepEqual(writes, [
+    { data: frame, options: undefined },
+    { data: frame, options: undefined },
+  ])
+})
+
+for (const route of ['clipboard', 'ordinary input']) {
+  test(`chunked bracketed ${route} keeps the closing marker together and tags just the paste`, async () => {
+    const writes = []
+    const errors = []
+    const queue = new ServerTerminalInputQueue((error) => errors.push(error))
+    const paste = `\x1b[200~${'p'.repeat(MAX_PANEL_PASTE_CHUNK_BYTES * 2 - 9)}\x1b[201~`
+    queue.attach({
+      async write(data, options) { writes.push({ data, paste: options?.bracketedPaste }) },
+      async detach() {},
+    })
+    if (route === 'clipboard') queue.enqueuePaste(paste, () => {})
+    else assert.equal(queue.enqueue(paste), true)
+    queue.enqueue('ls\r')
+    await settle()
+
+    assert.deepEqual(errors, [])
+    assert.deepEqual(writes.map((write) => write.paste?.phase), ['start', 'continue', 'end', undefined])
+    assert.equal(new Set(writes.slice(0, -1).map((write) => write.paste?.id)).size, 1)
+    assert.equal(writes[2].data, '\x1b[201~')
+    assert.equal(writes.map(({ data }) => data).join(''), `${paste}ls\r`)
+    assert.ok(writes.every(({ data }) => Buffer.byteLength(data) <= MAX_PANEL_PASTE_CHUNK_BYTES))
+  })
+}
+
+for (const phase of ['continue', 'end']) {
+  test(`a stale paste ${phase} write across handoff is discarded and never retried`, async () => {
+    const old = heldAttachment()
+    const replacement = recordingAttachment()
+    const errors = []
+    const notices = []
+    const progress = []
+    const queue = new ServerTerminalInputQueue(
+      (error) => errors.push(error),
+      undefined,
+      (notice) => notices.push(notice),
+    )
+    queue.attach(old.attachment)
+    const size = phase === 'end' ? MAX_PANEL_PASTE_CHUNK_BYTES + 1 : MAX_PANEL_PASTE_CHUNK_BYTES * 2
+    queue.enqueuePaste(`\x1b[200~${'p'.repeat(size)}\x1b[201~`, (update) => progress.push(update))
+    old.settleNext()
+    await tick()
+    assert.equal(old.writes.length, 2)
+    assert.equal(old.writes[1].endsWith('\x1b[201~'), phase === 'end')
+    queue.enqueue('discarded\r')
+
+    queue.handoff()
+    queue.setPresentationRole('controller')
+    queue.attach(replacement.attachment)
+    old.settleNext(Object.assign(failWith('conflict'), { details: { reason: 'bracketed_paste_interrupted' } }))
+    await tick()
+
+    assert.deepEqual(errors, [])
+    assert.deepEqual(replacement.writes, [])
+    assert.equal(progress.at(-1).status, 'cancelled')
+    assert.equal(queue.retainedPasteBytes, 0)
+    assert.equal(notices.at(-1).kind, 'unknown_outcome')
+    assert.equal(notices.at(-1).canContinue, true)
+    assert.equal(queue.enqueue('before acknowledgement'), false)
+    assert.equal(queue.resumeInput(), true)
+    queue.enqueue('ls\r')
+    await tick()
+    assert.deepEqual(replacement.writes, ['ls\r'])
+  })
+}
+
 // @covers terminal-workspace: Chunked clipboard paste with visible progress
 test('stopping a bracketed paste part-way closes the bracket before later input', async () => {
   const held = deferred()
   const writes = []
+  const frames = []
   const queue = new ServerTerminalInputQueue(() => {})
   const paste = `\x1b[200~${'p'.repeat(MAX_PANEL_PASTE_CHUNK_BYTES * 3)}\x1b[201~`
 
   queue.attach({
-    async write(data) {
+    async write(data, options) {
       writes.push(data)
+      frames.push(options?.bracketedPaste)
       if (writes.length === 1) await held.promise
     },
     async detach() {},
@@ -1040,6 +1124,9 @@ test('stopping a bracketed paste part-way closes the bracket before later input'
   assert.equal(writes.length, 3)
   assert.ok(writes[0].startsWith('\x1b[200~'))
   assert.deepEqual(writes.slice(1), ['\x1b[201~', '\r'])
+  assert.equal(frames[0]?.phase, 'start')
+  assert.deepEqual(frames[1], { id: frames[0].id, phase: 'cancel' })
+  assert.equal(frames[2], undefined)
 })
 
 test('stopping a bracketed paste before any of it was sent sends nothing', async () => {
