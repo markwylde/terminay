@@ -116,6 +116,97 @@ test('the diff answers for a file in the named project', async (t) => {
 	assert.deepEqual(diffs, [{ projectId: 'project-a', path: 'file.txt' }]);
 });
 
+for (const { name, targetModified, inheritedGlobMode } of [
+	{ name: 'an unchanged bracketed filename', targetModified: false },
+	{ name: 'an edited bracketed filename', targetModified: true },
+	{
+		name: 'an edited bracketed filename with inherited Git glob mode',
+		targetModified: true,
+		inheritedGlobMode: true,
+	},
+]) {
+	// @covers file-viewer: Server-generated diff contract
+	test(`the diff isolates ${name}`, async (t) => {
+		const root = await realpath(
+			await mkdtemp(join(tmpdir(), 'terminay-literal-file-diff-')),
+		);
+		const service = new GitService();
+		t.after(async () => {
+			service.close();
+			await rm(root, { recursive: true, force: true });
+		});
+		const exec = promisify(execFile);
+		const git = (...args) => exec('git', args, { cwd: root });
+		const path = '[id].ts';
+		const neighbors = ['i.ts', 'd.ts'];
+		const projectId = 'project';
+
+		await git('init', '-b', 'main');
+		await git('config', 'user.email', 'test@example.invalid');
+		await git('config', 'user.name', 'Terminay Test');
+		for (const file of [path, ...neighbors]) {
+			await writeFile(join(root, file), 'base\n');
+		}
+		await git('add', '--all');
+		await git('commit', '-m', 'initial');
+		for (const file of targetModified ? [path, ...neighbors] : neighbors) {
+			await writeFile(join(root, file), `changed ${file}\n`);
+		}
+
+		if (inheritedGlobMode) {
+			const previous = process.env.GIT_GLOB_PATHSPECS;
+			process.env.GIT_GLOB_PATHSPECS = '1';
+			t.after(() => {
+				if (previous === undefined) delete process.env.GIT_GLOB_PATHSPECS;
+				else process.env.GIT_GLOB_PATHSPECS = previous;
+			});
+		}
+		await service.bindProject(projectId, root);
+		const adapter = new ServerFileGitAdapter({
+			projects: new Map([
+				[
+					projectId,
+					{
+						projectId,
+						resolver: new CanonicalProjectPathResolver(root, storage),
+					},
+				],
+			]),
+			git: service,
+		});
+		const operation = FILE_GIT_OPERATIONS.gitDiff;
+		const query = adapter.operations().queries[operation];
+		const result = diffJson(
+			await query(
+				request(
+					operation,
+					{ projectId, path },
+					{
+						scope: 'read',
+						claims: { projectId },
+					},
+				),
+			),
+		);
+
+		assert.equal(result.isTracked, true);
+		assert.equal(result.relativePath, path);
+		assert.deepEqual(
+			result.hunks.flatMap(({ lines }) =>
+				lines.map(({ type, value }) => [type, value]),
+			),
+			targetModified
+				? [
+						['delete', 'base'],
+						['add', 'changed [id].ts'],
+					]
+				: [],
+		);
+		assert.equal(result.hunks.length, targetModified ? 1 : 0);
+		assert.equal(result.hasDiff, targetModified);
+	});
+}
+
 // @covers file-viewer: Server file surface registration
 test('the linked folder diff returns hunks for a project opened at a repository subfolder', async (t) => {
 	const base = await realpath(
