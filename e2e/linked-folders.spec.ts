@@ -3313,7 +3313,9 @@ browserTest('a worktree is named by its branch on one line, by its directory whe
 		/^detached at [0-9a-f]{8}$/,
 	);
 	await expect(tooltip.locator('dd').nth(1)).toHaveText('bisect-tree');
-	// Opening the menu takes the details away.
+	// Opening the menu takes the details away. Let the renderer run
+	// normally for the menu interaction, which has no timed assertions.
+	await releaseRendererClock(mainWindow);
 	await folderRow(mainWindow, 'bisect-tree')
 		.getByRole('button', { name: 'Actions for bisect-tree' })
 		.click();
@@ -3322,6 +3324,8 @@ browserTest('a worktree is named by its branch on one line, by its directory whe
 	await mainWindow.keyboard.press('Escape');
 	await expect(mainWindow.locator('.context-menu')).toHaveCount(0);
 	await away();
+
+	await holdRendererClock(mainWindow);
 
 	// General and its branch have no details to show.
 	await title('General').hover();
