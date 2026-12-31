@@ -422,6 +422,9 @@ written, when any of these hold:
 - an item breaks its kind's bounds;
 - a macro or custom shell profile reference names no item in the bundle.
 
+Each macro title, description, and top-level step string SHALL be at most
+16,384 UTF-8 bytes after JSON decoding.
+
 #### Scenario: Round trip
 
 - **WHEN** the user exports three macros from Local and imports the file
@@ -436,6 +439,21 @@ written, when any of these hold:
 
 - **WHEN** the user imports a file whose automation names custom shell profile "Fish" and the file holds no "Fish" item
 - **THEN** the import is refused naming "Fish"
+
+#### Scenario: Macro with escaped step text
+
+- **WHEN** the user imports an exported macro with a Type step whose decoded text is within the byte bound and whose serialized JSON is larger due to escaped line breaks
+- **THEN** the file column contains the complete Type step text from the export source
+
+#### Scenario: Macro with a long title
+
+- **WHEN** the user imports an exported macro whose title exceeds 200 characters and is within the decoded byte bound
+- **THEN** the file column contains the complete macro title from the export source
+
+#### Scenario: Macro string exceeds the byte limit
+
+- **WHEN** an imported macro title, description, or step string exceeds 16,384 UTF-8 bytes after JSON decoding
+- **THEN** the import is refused with a reason and no column is added
 
 ### Requirement: Review always answers
 Review SHALL be enabled whenever the matrix is shown. Pressing it with no item ticked, or with no target server ticked, SHALL start no review, say which of the two is missing, and move focus to the first tick box of what is missing.
