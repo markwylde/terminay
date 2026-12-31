@@ -1,3 +1,4 @@
+import { CommandOutcomes } from '../commandOutcomes.js';
 import { MacroServiceError } from './errors.js';
 import {
 	normalizeCategories,
@@ -22,8 +23,8 @@ import {
 export class MacroRepository {
 	private current: MacroState | undefined;
 	private loading: Promise<MacroState> | undefined;
-	private queue: Promise<unknown> = Promise.resolve();
-	private readonly outcomes = new Map<string, MacroApplyResult>();
+	private queue: Promise<void> = Promise.resolve();
+	private readonly outcomes = new CommandOutcomes<MacroApplyResult>();
 	readonly limits: Required<MacroLimits>;
 
 	constructor(
@@ -61,7 +62,10 @@ export class MacroRepository {
 	 * this one committed. */
 	apply(envelope: MacroCommandEnvelope): Promise<MacroApplyResult> {
 		const result = this.queue.then(() => this.applyNow(envelope));
-		this.queue = result.catch(() => undefined);
+		this.queue = result.then(
+			() => undefined,
+			() => undefined,
+		);
 		return result;
 	}
 
@@ -83,10 +87,8 @@ export class MacroRepository {
 		envelope: MacroCommandEnvelope,
 	): Promise<MacroApplyResult> {
 		const current = this.current ?? (await this.load());
-		if (envelope.commandId !== undefined) {
-			const previous = this.outcomes.get(envelope.commandId);
-			if (previous !== undefined) return cloneResult(previous);
-		}
+		const previous = this.outcomes.get(envelope.commandId);
+		if (previous !== undefined) return previous;
 		if (
 			envelope.expectedRevision !== undefined &&
 			envelope.expectedRevision !== current.revision
@@ -100,9 +102,8 @@ export class MacroRepository {
 					message: 'macro revision is stale',
 				},
 			};
-			if (envelope.commandId !== undefined)
-				this.outcomes.set(envelope.commandId, conflict);
-			return cloneResult(conflict);
+			this.outcomes.remember(envelope.commandId, conflict);
+			return conflict;
 		}
 
 		let macros: readonly MacroDefinition[];
@@ -152,9 +153,8 @@ export class MacroRepository {
 			cursor: next.cursor,
 			state: cloneState(next),
 		};
-		if (envelope.commandId !== undefined)
-			this.outcomes.set(envelope.commandId, result);
-		return cloneResult(result);
+		this.outcomes.remember(envelope.commandId, result);
+		return result;
 	}
 
 	async replace(
@@ -220,10 +220,6 @@ function cloneMacros(
 	macros: readonly MacroDefinition[],
 ): readonly MacroDefinition[] {
 	return structuredClone(macros);
-}
-
-function cloneResult(result: MacroApplyResult): MacroApplyResult {
-	return structuredClone(result);
 }
 
 function sameJson(left: unknown, right: unknown): boolean {
