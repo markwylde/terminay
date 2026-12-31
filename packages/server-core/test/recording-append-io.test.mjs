@@ -70,23 +70,26 @@ function countFsCalls(run, fail = () => undefined) {
   return counts;
 }
 
-function newService(home) {
+function newService(home, options = {}) {
   const root = join(home, "recordings");
-  return { root, service: new RecordingService({ homeDirectory: home, recordingRoot: root }) };
+  return { root, service: new RecordingService({ homeDirectory: home, recordingRoot: root, ...options }) };
 }
 
 // @covers recording: A recorded event is written without a disk flush
 test("a burst of recorded output chunks does not fsync, reopen the cast, or rewrite the sidecar per chunk", async () => {
   const home = await mkdtemp(join(tmpdir(), "terminay-recording-append-io-"));
-  const { root, service } = newService(home);
+  const { root, service } = newService(home, { maxChunkBytes: 512 });
+  const escaped = String.fromCharCode(0).repeat(90);
+  const output = Array.from({ length: CHUNKS }, (_, index) =>
+    `line ${index}${index % 2 === 0 ? "" : escaped}\r\n`,
+  );
   try {
     const opened = countFsCalls(() => service.start("session-io", { title: "Noisy build" }));
     const [castFd] = opened.castFds;
     assert.equal(typeof castFd, "number", "start opens the cast once");
 
     const counts = countFsCalls(() => {
-      for (let index = 0; index < CHUNKS; index += 1)
-        service.appendOutput("session-io", `line ${index}\r\n`);
+      for (const chunk of output) service.appendOutput("session-io", chunk);
     });
     console.log(`fs calls during ${CHUNKS} output chunks: ${JSON.stringify(counts)}`);
 
@@ -97,7 +100,8 @@ test("a burst of recorded output chunks does not fsync, reopen the cast, or rewr
     assert.ok(counts.renameSync <= 1, `expected at most one sidecar replace, saw ${counts.renameSync} for ${CHUNKS} chunks`);
     assert.equal(counts.castOpens, 0, `expected the cast to stay open, saw ${counts.castOpens} opens for ${CHUNKS} chunks`);
     assert.ok(counts.realpathSync <= 4, `expected no path resolution per chunk, saw ${counts.realpathSync}`);
-    assert.equal(service.getState("session-io").eventCount, CHUNKS);
+    const liveCount = service.getState("session-io").eventCount;
+    assert.equal(liveCount, CHUNKS + CHUNKS / 2);
 
     const stopCounts = countFsCalls(() => service.stop("session-io"));
     assert.ok(stopCounts.fsyncedFds.includes(castFd), "stopping flushes the cast to stable storage");
@@ -105,13 +109,19 @@ test("a burst of recorded output chunks does not fsync, reopen the cast, or rewr
     const { cast } = await recordingFiles(root);
     const text = await readFile(cast, "utf8");
     const events = text.trim().split("\n").slice(1).map((line) => JSON.parse(line));
-    assert.deepEqual(
-      events.map((event) => event[2]),
-      Array.from({ length: CHUNKS }, (_, index) => `line ${index}\r\n`),
-    );
+    let next = 0;
+    for (const [index, chunk] of output.entries()) {
+      const recordCount = index % 2 === 0 ? 1 : 2;
+      const records = events.slice(next, next + recordCount);
+      assert.equal(records.length, recordCount);
+      assert.equal(records.map((event) => event[2]).join(""), chunk);
+      if (recordCount === 2) assert.equal(records[1][0], 0);
+      next += recordCount;
+    }
+    assert.equal(next, events.length);
     const metadata = await readSidecar(root);
     assert.equal(metadata.recordingState, "completed");
-    assert.equal(metadata.eventCount, CHUNKS);
+    assert.equal(metadata.eventCount, events.length);
     assert.equal(metadata.castSize, Buffer.byteLength(text));
   } finally {
     service.shutdown();
@@ -183,19 +193,17 @@ test("an active recording's sidecar catches up behind the ramp, reads show live 
 
 // @covers recording: A recorded event is written without a disk flush
 // @covers recording: Recording failure does not affect the PTY
-test("a failed cast write closes the writer and marks the recording failed", async () => {
+test("a failed continuation write closes the writer and counts only complete events", async () => {
   const home = await mkdtemp(join(tmpdir(), "terminay-recording-append-io-"));
-  const { root, service } = newService(home);
+  const { root, service } = newService(home, { maxChunkBytes: 512 });
   try {
     const [castFd] = countFsCalls(() => service.start("session-fail", { title: "Disk full" })).castFds;
     service.appendOutput("session-fail", "before\r\n");
-    let failed = false;
+    let castWrites = 0;
     const counts = countFsCalls(
-      () => service.appendOutput("session-fail", "after\r\n"),
-      (name) => {
-        // Only the cast write fails; the failed state still reaches the sidecar.
-        if (name === "writeSync" && !failed) {
-          failed = true;
+      () => service.appendOutput("session-fail", String.fromCharCode(0).repeat(90)),
+      (name, args) => {
+        if (name === "writeSync" && args[0] === castFd && ++castWrites === 2) {
           throw Object.assign(new Error("no space left"), { code: "ENOSPC" });
         }
       },
@@ -204,7 +212,15 @@ test("a failed cast write closes the writer and marks the recording failed", asy
     const state = service.getState("session-fail");
     assert.equal(state.status, "failed");
     assert.equal(state.errorMessage, "The recording could not be written.");
-    assert.equal((await readSidecar(root)).recordingState, "failed");
+    const metadata = await readSidecar(root);
+    const { cast } = await recordingFiles(root);
+    const content = await readFile(cast, "utf8");
+    assert.equal(content.trimEnd().split("\n").length, 3, "header, prior output and first piece");
+    assert.equal(state.eventCount, 2);
+    assert.equal(state.bytesWritten, Buffer.byteLength(content));
+    assert.equal(metadata.recordingState, "failed");
+    assert.equal(metadata.eventCount, state.eventCount);
+    assert.equal(metadata.bytesWritten, state.bytesWritten);
     const later = countFsCalls(() => service.appendOutput("session-fail", "ignored\r\n"));
     assert.equal(later.writeSync, 0, "a failed recording writes nothing more");
 

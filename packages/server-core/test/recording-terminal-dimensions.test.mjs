@@ -321,6 +321,82 @@ test("a recording carries the terminal's live size and every protocol resize", a
   }
 });
 
+// @covers recording: Writer integrity
+test("a completed recording replays escape-heavy PTY output through EOF", async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "terminay-recording-escaped-"));
+  const workspace = new WorkspaceStore(createInitialWorkspace(SERVER));
+  const viewId = workspace.state.viewOrder[0];
+  const projectId = "project-a";
+  const cwd = "/repo/project-a";
+  assert.equal(workspace.apply({ commandId: "project", command: { type: "project.create", projectId, viewId, root: cwd, name: "project-a" } }).ok, true);
+  const service = new RecordingService({ homeDirectory: home, recordingRoot: join(home, "recordings"), serverId: SERVER });
+  const ptyFactory = createPtyFactory();
+  const composition = createServerCoreComposition({
+    allowUnresolvedTestSessions: true,
+    serverId: SERVER,
+    serverVersion: "test",
+    capabilities: ["workspace", "terminal", "recordings"],
+    ptyFactory,
+    workspace,
+    recordings: new ServerRecordingAdapter(service, { serverId: SERVER }),
+    authenticate: ({ hello }) => ({ clientId: hello.clientId, authScope: "admin" }),
+  });
+  const pair = createInMemoryTransportPair();
+  const serverTask = composition.core.accept(pair.server).start();
+  const client = new TerminayClient({ transport: pair.client, clientId: "recorder", capabilities: ["workspace.v1", "recordings"] });
+  const recordings = new RecordingsClient(new TerminayClientFacade(client));
+  try {
+    await pair.open();
+    await client.connect();
+    const created = await client.command("terminal.create", { projectId, cwd, cols: 80, rows: 24 }, { commandId: "create" });
+    assert.equal(created.ok, true);
+    const { sessionId } = created.result;
+    const { recordingId } = await recordings.start(sessionId, { projectId });
+    const output = String.fromCharCode(0).repeat(48 * 1024);
+    ptyFactory.ptys[0].emit(output);
+    ptyFactory.ptys[0].emit("done");
+    await recordings.stop(sessionId, { projectId });
+    assert.equal((await recordings.get(recordingId)).recordingState, "completed");
+
+    const readers = {
+      service: (options) => service.readRecordingChunk({ recordingId, ...options }),
+      framed: (options) => recordings.replay(recordingId, options),
+    };
+    for (const [name, read] of Object.entries(readers)) {
+      await t.test(name, async () => {
+        const maxBytes = 256 * 1024;
+        const lines = [];
+        let start = 0;
+        let chunk;
+        do {
+          chunk = await read({ start, maxBytes });
+          assert.equal(chunk.start, start);
+          assert.ok(chunk.nextOffset > start);
+          if (chunk.eof) assert.equal(chunk.incompleteTail, false);
+          assert.ok(chunk.content.endsWith("\n"));
+          assert.equal(Buffer.byteLength(chunk.content), chunk.nextOffset - start);
+          assert.ok(chunk.nextOffset - start <= maxBytes);
+          lines.push(...chunk.content.slice(0, -1).split("\n"));
+          start = chunk.nextOffset;
+        } while (!chunk.eof);
+        assert.equal(start, chunk.totalSize);
+
+        const [header, ...events] = lines.map((line) => JSON.parse(line));
+        assert.equal(header.version, 3);
+        assert.ok(events.every((event) => event[1] === "o"));
+        assert.equal(events.at(-1)[2], "done");
+        const replayed = events.map((event) => event[2]).join("");
+        assert.deepEqual(encoder.encode(replayed), encoder.encode(`${output}done`));
+      });
+    }
+  } finally {
+    await client.close().catch(() => undefined);
+    await serverTask.catch(() => undefined);
+    await composition.shutdown?.().catch?.(() => undefined);
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
 // @covers terminal-stream-congestion-and-recovery: Independent PTY observers
 test("a congested presentation lane does not bound what the recording retains", async () => {
   const home = await mkdtemp(join(tmpdir(), "terminay-recording-congestion-"));
