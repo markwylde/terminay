@@ -167,7 +167,7 @@ import {
 	ServerDiagnosticsNote,
 	useServerDiagnosticsFolder,
 } from './settings/ServerDiagnosticsNote';
-import { ShellProfilesSettings } from './ShellProfilesSettings';
+import { ShellProfilesSettings, type ShellProfilesSettingsProps } from './ShellProfilesSettings';
 import {
 	attachTerminalWebglRenderer,
 	createTerminalWebglAddonOptions,
@@ -560,6 +560,7 @@ export function SettingsWindow({
 	remoteAccessStatusClient,
 	settingsClient: settingsClientOverride,
 	shellProfilesClient,
+	discoveredShellLaunch,
 	serverIdentity = 'Connected server',
 	places = NO_PLACES,
 	renderServerUpdates,
@@ -576,6 +577,7 @@ export function SettingsWindow({
 	remoteAccessStatusClient: RemoteAccessStatusClient;
 	settingsClient?: TerminalSettingsClient;
 	shellProfilesClient?: ShellProfilesClient;
+	discoveredShellLaunch: ShellProfilesSettingsProps['discoveredShellLaunch'];
 	serverIdentity?: string;
 	/** This device and the attached servers, for the places rail. */
 	places?: SettingsPlacesProps;
@@ -2515,7 +2517,9 @@ export function SettingsWindow({
 					{section.id === 'shell-launch' ? (
 						shellProfilesClient ? (
 							<ShellProfilesSettings
+								key={library.serverId}
 								client={shellProfilesClient}
+								discoveredShellLaunch={discoveredShellLaunch}
 								serverIdentity={serverIdentity}
 							/>
 						) : (

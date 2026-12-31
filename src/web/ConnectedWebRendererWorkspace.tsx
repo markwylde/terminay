@@ -56,6 +56,9 @@ import {
 } from '../shared/auxiliaryRoutes';
 import { openApplicationMenu } from '../host/nativeActions';
 import { ConnectedRendererWorkspace } from '../shared/ConnectedRendererWorkspace';
+import type { ShellProfilesSettingsProps } from '../components/ShellProfilesSettings';
+import { useWorkspaceSelection } from '../shared/useWorkspaceProjection';
+import { settingsShellLaunchProject, type ShellLaunchSelection } from './settingsShellLaunch';
 import { useSelectedServerConnection } from '../shared/ServerSelector';
 import { useConnections } from '../shared/connections/ConnectionsContext';
 import { deviceHostKind } from '../components/settings/settingsPlaces';
@@ -176,11 +179,27 @@ function initialAuxiliaryRoute(): AuxiliaryRouteRequest | null {
 	}
 }
 
-function nativeAuxiliaryRoute(request: AuxiliaryRouteRequest): string | null {
+function nativeShellLaunchSelection(): ShellLaunchSelection | undefined {
+	const params = new URLSearchParams(window.location.search);
+	const serverId = params.get('launchServer');
+	const projectId = params.get('launchProject');
+	const viewId = params.get('launchView');
+	return serverId && projectId && viewId ? { serverId, projectId, viewId } : undefined;
+}
+
+function nativeAuxiliaryRoute(
+	request: AuxiliaryRouteRequest,
+	selection: ShellLaunchSelection | undefined,
+): string | null {
 	const params = new URLSearchParams();
 	switch (request.kind) {
 		case 'settings':
 			params.set('auxiliary', 'settings');
+			if (selection !== undefined) {
+				params.set('launchServer', selection.serverId);
+				params.set('launchProject', selection.projectId);
+				params.set('launchView', selection.viewId);
+			}
 			if (request.sectionId !== undefined)
 				params.set('section', request.sectionId);
 			if (request.itemId !== undefined) params.set('item', request.itemId);
@@ -236,6 +255,9 @@ export function ConnectedWebRendererWorkspace({
 	const hasNativeWindowControls =
 		hostContext?.capabilities.nativeWindows !== undefined;
 	const nativeAuxiliaryDocument = useMemo(initialAuxiliaryRoute, []);
+	const nativeLaunchSelection = useMemo(nativeShellLaunchSelection, []);
+	const [activeProject, setActiveProject] = useState<ShellLaunchSelection>();
+	const launchSelection = nativeAuxiliaryDocument === null ? activeProject : nativeLaunchSelection;
 	const nativeTitlebarKindValue = useMemo(nativeTitlebarKind, []);
 	// macOS hides the traffic lights in full screen, so the band they need goes.
 	const [isWindowFullScreen, setIsWindowFullScreen] = useState(false);
@@ -292,7 +314,7 @@ export function ConnectedWebRendererWorkspace({
 	// Settings, Macros, Recordings, Shell profiles, and Extensions each belong
 	// to one server. They select a connection — defaulting to the active tab's
 	// — and show only that server's state; they never merge two servers' rows.
-	const selectedServer = useSelectedServerConnection();
+	const selectedServer = useSelectedServerConnection(nativeLaunchSelection?.serverId);
 	// Settings' places rail lists every attached connection, ready or not. A
 	// tile chosen while its connection cannot answer stays chosen and shows
 	// that connection's state; nothing is asked of it (ADR-0115).
@@ -576,6 +598,37 @@ export function ConnectedWebRendererWorkspace({
 			);
 		return new ShellProfilesClient(new TerminayClientFacade(settingsApplicationClient));
 	}, [settingsApplicationClient]);
+	const settingsTerminalContext = shownSettingsConnection === undefined
+		? terminalClientContext
+		: shownSettingsConnection.context;
+	const settingsWorkspace = settingsTerminalContext?.workspaceSnapshotStore;
+	const launchProject = useWorkspaceSelection(
+		settingsWorkspace,
+		(snapshot) => settingsShellLaunchProject(snapshot, launchSelection),
+	);
+	const discoveredShellLaunch: ShellProfilesSettingsProps['discoveredShellLaunch'] =
+		launchProject === undefined
+			? { unavailable: 'Open a project on this server, then reopen Shell settings to use a shell once.' }
+			: launchProject.start !== undefined
+				? { unavailable: 'Finish starting the project to use a shell once.' }
+				: {
+					launch: async (profileId) => {
+						const snapshot = settingsWorkspace?.snapshot ?? null;
+						const project = settingsShellLaunchProject(snapshot, launchSelection);
+						if (project === undefined || project.start !== undefined || !settingsTerminalContext)
+							throw new Error('Open a started project on this server and reopen Shell settings.');
+						const panel = project.activePanelId === undefined
+							? undefined
+							: snapshot?.panels[project.activePanelId];
+						await settingsTerminalContext.client.create({
+							projectId: project.id,
+							profileId,
+							...(panel?.projectId === project.id
+								? { activePanelId: panel.id, folderId: panel.folderId }
+								: {}),
+						});
+					},
+				};
 	const remoteAccessClients = useMemo(
 		() =>
 			settingsApplicationClient === undefined
@@ -625,7 +678,7 @@ export function ConnectedWebRendererWorkspace({
 		() =>
 			createAuxiliaryRouteController({
 				onRequest: async (request) => {
-					const route = nativeAuxiliaryRoute(request);
+					const route = nativeAuxiliaryRoute(request, activeProject);
 					if (
 						hasNativeWindowControls &&
 						route !== null &&
@@ -652,7 +705,7 @@ export function ConnectedWebRendererWorkspace({
 					return handleAuxiliaryRouteRequest(request);
 				},
 			}),
-		[handleAuxiliaryRouteRequest, hasNativeWindowControls, hostContext],
+		[activeProject, handleAuxiliaryRouteRequest, hasNativeWindowControls, hostContext],
 	);
 	const exposurePanel = useMemo(
 		() =>
@@ -764,6 +817,7 @@ export function ConnectedWebRendererWorkspace({
 						remoteAccessStatusClient={remoteAccessStatusClient}
 						settingsClient={settingsWindowClient}
 						shellProfilesClient={shellProfilesClient}
+						discoveredShellLaunch={discoveredShellLaunch}
 						serverIdentity={
 							shownSettingsConnection?.label ??
 							terminalClientContext.connectionLabel ??
@@ -834,6 +888,7 @@ export function ConnectedWebRendererWorkspace({
 			default:
 				return (
 					<ConnectedRendererWorkspace
+						onActiveProjectChange={setActiveProject}
 						host={Object.freeze({
 							auxiliaryRoutes,
 							onDisconnect: onBack,

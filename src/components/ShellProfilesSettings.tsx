@@ -24,9 +24,10 @@ import {
 	Section,
 	SwitchRow,
 	useConfirm,
+	useToast,
 } from '@terminay/design-system';
 import { SquareTerminal } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { InPageWindow } from '../shared/inPageWindow/InPageWindow';
 import { undoableRemovals } from '../shared/undoableRemovals';
 import { UndoToast, useHeldRemovals } from '../shared/useUndoableRemovals';
@@ -49,6 +50,9 @@ type EditableProfile = {
 export interface ShellProfilesSettingsProps {
 	readonly client: ShellProfilesClient;
 	readonly serverIdentity: string;
+	readonly discoveredShellLaunch:
+		| { launch: (profileId: string) => Promise<void> }
+		| { unavailable: string };
 }
 
 function editableProfile(profile?: ShellProfileCatalogueEntry | ShellProfileDefinition, preserveIdentity = false): EditableProfile {
@@ -138,8 +142,13 @@ function profileFacts(profile: ShellProfileCatalogueEntry, isDefault: boolean): 
 		.join(' · ');
 }
 
-export function ShellProfilesSettings({ client, serverIdentity }: ShellProfilesSettingsProps) {
+export function ShellProfilesSettings({
+	client,
+	serverIdentity,
+	discoveredShellLaunch,
+}: ShellProfilesSettingsProps) {
 	const confirm = useConfirm();
+	const toast = useToast();
 	const [catalogue, setCatalogue] = useState<ShellProfileCatalogue | null>(null);
 	// A deleted profile leaves the list at once; the server is told when its
 	// Undo toast has gone (rule 32), with the revision the catalogue has then.
@@ -154,6 +163,31 @@ export function ShellProfilesSettings({ client, serverIdentity }: ShellProfilesS
 	const [editingExisting, setEditingExisting] = useState(false);
 	const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 	const [announcement, setAnnouncement] = useState('');
+	const [launchingProfileId, setLaunchingProfileId] = useState<string | null>(null);
+	const [launchError, setLaunchError] = useState<string | null>(null);
+	const launchInFlight = useRef(false);
+	const unavailableReasonId = useId();
+	const launch = 'launch' in discoveredShellLaunch ? discoveredShellLaunch.launch : undefined;
+	const launchUnavailable = 'unavailable' in discoveredShellLaunch
+		? discoveredShellLaunch.unavailable
+		: undefined;
+
+	const launchOnce = async (profile: ShellProfileCatalogueEntry) => {
+		if (!launch || launchInFlight.current || !profile.availability.available) return;
+		launchInFlight.current = true;
+		setLaunchingProfileId(profile.id);
+		setLaunchError(null);
+		try {
+			await launch(profile.id);
+			toast({ text: `${profile.name} terminal opened.` });
+		} catch (error) {
+			const message = error instanceof Error ? error.message.trim() : '';
+			setLaunchError(message || 'Try opening the shell again.');
+		} finally {
+			launchInFlight.current = false;
+			setLaunchingProfileId(null);
+		}
+	};
 
 	useEffect(() => {
 		let mounted = true;
@@ -361,16 +395,28 @@ export function ShellProfilesSettings({ client, serverIdentity }: ShellProfilesS
 							/>
 						</>
 					) : (
-						<Button
-							off={busy}
-							aria-label={`Copy ${profile.name}`}
-							onClick={() => {
-								setEditingExisting(false);
-								setEditing(editableProfile(profile));
-							}}
-						>
-							Copy
-						</Button>
+						<>
+							{profile.kind === 'discovered' ? (
+								<Button
+									off={!launch || !profile.availability.available || launchingProfileId !== null}
+									busy={launchingProfileId === profile.id}
+									aria-describedby={launchUnavailable ? unavailableReasonId : undefined}
+									onClick={() => void launchOnce(profile)}
+								>
+									Use once
+								</Button>
+							) : null}
+							<Button
+								off={busy}
+								aria-label={profile.kind === 'system' ? `Copy ${profile.name}` : undefined}
+								onClick={() => {
+									setEditingExisting(false);
+									setEditing(editableProfile(profile));
+								}}
+							>
+								{profile.kind === 'discovered' ? 'Copy to custom profile' : 'Copy'}
+							</Button>
+						</>
 					)
 				}
 			/>
@@ -398,7 +444,7 @@ export function ShellProfilesSettings({ client, serverIdentity }: ShellProfilesS
 				<Form card label="Shell profile defaults">
 					<Choice
 						label="Default shell profile"
-						help="Used by new terminals unless a project or one-time choice overrides it."
+						help="To set a discovered shell as the default, copy it to a custom profile first."
 						value={catalogue.defaultProfileId}
 						off={busy}
 						options={catalogue.entries
@@ -479,7 +525,13 @@ export function ShellProfilesSettings({ client, serverIdentity }: ShellProfilesS
 				group.entries.length ? (
 					<div key={group.kind} className="shell-profile-group" data-shell-profile-group={group.kind}>
 						<Section title={group.title}>
+							{group.kind === 'discovered' && launchError ? (
+								<Banner role="alert" title="The shell could not be started" detail={launchError} />
+							) : null}
 							<Form card label={group.title}>
+								{group.kind === 'discovered' && launchUnavailable ? (
+									<CardPart help={<span id={unavailableReasonId}>{launchUnavailable}</span>} />
+								) : null}
 								<div className="shell-profile-list">{group.entries.map(profileRow)}</div>
 							</Form>
 						</Section>

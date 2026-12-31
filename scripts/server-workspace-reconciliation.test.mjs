@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
+import { settingsShellLaunchProject } from '../src/web/settingsShellLaunch.ts';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { withGeneralFolders } from './support/workspaceFolders.mjs'
@@ -404,4 +405,24 @@ test('terminal tabs receive active, failed, and stopped recording parameters fro
 	}), { recordingStatus: 'idle', recordingId: 'active-recording', recordingError: null });
 	assert.throws(() => recordingParameters({ status: 'recording' }), /invalid workspace panel/);
 	assert.throws(() => recordingParameters({ recordingId: 'unexpected-id' }), /invalid workspace panel/);
+});
+
+// @covers shell-profiles-and-terminal-launch: Default selectors and discovered-profile actions
+test('Shell settings resolves only the originating project on the shown server and view', () => {
+	const projected = parseServerWorkspaceSnapshot(snapshot(), 'server-a');
+	const project = projected.projects['project-a'];
+	const selection = { serverId: 'server-a', projectId: project.id, viewId: project.viewId };
+	assert.equal(settingsShellLaunchProject(projected, selection), project);
+	assert.equal(settingsShellLaunchProject(projected, undefined), undefined);
+	assert.equal(settingsShellLaunchProject(projected, { ...selection, serverId: 'server-b' }), undefined);
+	assert.equal(settingsShellLaunchProject(projected, { ...selection, projectId: 'closed-project' }), undefined);
+	assert.equal(settingsShellLaunchProject(projected, { ...selection, viewId: 'other-view' }), undefined);
+	const nonOrdinary = {
+		...projected,
+		projects: {
+			...projected.projects,
+			[project.id]: { ...project, kind: 'automations' },
+		},
+	};
+	assert.equal(settingsShellLaunchProject(nonOrdinary, selection), undefined);
 });

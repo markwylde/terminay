@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import App from '../App';
+import App, { type AppProps } from '../App';
 import type { TerminalPanelClientContextValue } from '../components/TerminalPanel';
 import type { AppCommand } from '../types/terminay';
 import type { AuxiliaryRouteController } from './auxiliaryRoutes';
@@ -42,6 +42,7 @@ export type RendererHostAdapters = Readonly<{
 
 export type ConnectedRendererWorkspaceProps = Readonly<{
 	host: RendererHostAdapters;
+	onActiveProjectChange?: AppProps['onActiveProjectChange'];
 	terminalClientContext: Omit<TerminalPanelClientContextValue, 'projectId'>;
 }>;
 
@@ -52,11 +53,13 @@ export type ConnectedRendererWorkspaceProps = Readonly<{
  */
 export function ConnectedRendererWorkspace({
 	host,
+	onActiveProjectChange,
 	terminalClientContext,
 }: ConnectedRendererWorkspaceProps) {
 	return (
 		<App
 			auxiliaryRoutes={host.auxiliaryRoutes}
+			onActiveProjectChange={onActiveProjectChange}
 			hostPresentation={host.presentation}
 			subscribeAppCommands={host.subscribeAppCommands}
 			// A replacement lane can retain both server and client identities. Its
