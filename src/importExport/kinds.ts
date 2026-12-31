@@ -505,16 +505,28 @@ export async function readColumn(clients: ImportExportClients): Promise<ColumnSn
 const MAX_NAME = 200;
 const MAX_TEXT = 16_384;
 const MAX_PROMPT = 32_768;
+// Matches the macro repository's default maxStringBytes.
+const MAX_MACRO_STRING_BYTES = 16_384;
+const MAX_MACRO_STEP_STRUCTURE_BYTES = MAX_MACRO_STRING_BYTES + 1024;
+const textEncoder = new TextEncoder();
 
 export class PortableItemError extends Error {
 	override readonly name = 'PortableItemError';
 }
 
-function text(value: unknown, label: string, max: number, allowEmpty = true): string {
+function text(
+	value: unknown,
+	label: string,
+	max: number,
+	allowEmpty = true,
+	unit: 'codeUnits' | 'bytes' = 'codeUnits',
+): string {
 	if (typeof value !== 'string') throw new PortableItemError(`${label} must be text`);
 	if (!allowEmpty && value.trim().length === 0)
 		throw new PortableItemError(`${label} must not be empty`);
-	if (value.length > max) throw new PortableItemError(`${label} is longer than ${max}`);
+	const size = unit === 'bytes' ? utf8Bytes(value) : value.length;
+	if (size > max)
+		throw new PortableItemError(`${label} is longer than ${max}${unit === 'bytes' ? ' bytes' : ''}`);
 	if (value.includes('\0')) throw new PortableItemError(`${label} contains a NUL character`);
 	return value;
 }
@@ -566,8 +578,12 @@ function rejectStructuralIds(kind: unknown, content: Record<string, unknown>, la
 	}
 }
 
+function utf8Bytes(value: string): number {
+	return textEncoder.encode(value).byteLength;
+}
+
 function encodedBytes(value: unknown): number {
-	return new TextEncoder().encode(JSON.stringify(value)).byteLength;
+	return utf8Bytes(JSON.stringify(value));
 }
 
 const MAX_DEPENDENCIES = 200;
@@ -600,25 +616,42 @@ export function validatePortable(value: unknown): PortableItem {
 	if (!isRecord(value)) throw new PortableItemError('an item is not an object');
 	onlyKeys(value, ['kind', 'name', 'content'], 'an item');
 	const kind = value.kind;
-	const name = text(value.name, 'an item name', MAX_NAME, false);
-	const label = `"${name}"`;
+	const name =
+		kind === 'macro'
+			? text(value.name, 'a macro title', MAX_MACRO_STRING_BYTES, false, 'bytes')
+			: text(value.name, 'an item name', MAX_NAME, false);
+	const nameCharacters = Array.from(name);
+	const excerpt =
+		nameCharacters.length <= MAX_NAME ? name : `${nameCharacters.slice(0, MAX_NAME - 1).join('')}…`;
+	const label = `"${excerpt}"`;
 	if (!isRecord(value.content)) throw new PortableItemError(`${label} has no content`);
 	let content = value.content;
 	rejectStructuralIds(kind, content, label);
 	switch (kind) {
 		case 'macro': {
 			onlyKeys(content, ['description', 'category', 'fields', 'steps'], label);
-			text(content.description, `${label} description`, MAX_TEXT);
+			text(content.description, `${label} description`, MAX_MACRO_STRING_BYTES, true, 'bytes');
 			text(content.category, `${label} category`, 64);
 			if (!Array.isArray(content.fields) || content.fields.length > 128)
 				throw new PortableItemError(`${label} fields are invalid`);
 			if (!Array.isArray(content.steps) || content.steps.length > 256)
 				throw new PortableItemError(`${label} steps are invalid`);
-			for (const step of content.steps) {
+			for (const [index, step] of content.steps.entries()) {
 				if (!isRecord(step) || typeof step.type !== 'string')
 					throw new PortableItemError(`${label} has an invalid step`);
-				if (encodedBytes(step) > MAX_TEXT + 1024)
-					throw new PortableItemError(`${label} has a step over its size bound`);
+				const stepLabel = `${label} step ${index + 1}`;
+				// Keep the size guard for keys and non-string data. String values
+				// have their own decoded byte limit.
+				const structure = Object.fromEntries(
+					Object.entries(step).map(([key, value]) => {
+						if (typeof value !== 'string') return [key, value];
+						if (utf8Bytes(value) > MAX_MACRO_STRING_BYTES)
+							throw new PortableItemError(`${stepLabel} has text longer than ${MAX_MACRO_STRING_BYTES} bytes`);
+						return [key, ''];
+					}),
+				);
+				if (encodedBytes(structure) > MAX_MACRO_STEP_STRUCTURE_BYTES)
+					throw new PortableItemError(`${stepLabel} is over its structure size bound`);
 			}
 			for (const field of content.fields) {
 				if (!isRecord(field) || typeof field.name !== 'string')
