@@ -1163,6 +1163,8 @@ The direct HTTPS listener SHALL serve a small safe HTML page at `/v1/` for brows
 
 Within a live connection's bounded retention window, each command SHALL execute at most once. Retries SHALL return the retained outcome under the requesting correlation ID without repeating delivery side effects. Reuse with different operation, payload, expected revision, or body SHALL be rejected. Workflow template, automation definition, macro, server settings, and shell profile mutations SHALL be evaluated independently on each connection.
 
+Generated command IDs SHALL be unique and valid.
+
 #### Scenario: Concurrent duplicate command
 
 - **WHEN** requests sharing one command identity arrive before its handler completes
@@ -1187,6 +1189,16 @@ Within a live connection's bounded retention window, each command SHALL execute 
 
 - **WHEN** one connection commits a workflow template save and a new connection of that client uses that command ID to save from the prior revision
 - **THEN** the second connection receives a revision conflict naming the current revision and the committed state is preserved
+
+#### Scenario: Successive saves with a near-limit client ID
+
+- **WHEN** a client connects with a 127- or 128-character ID and submits two distinct saves in order without supplying command IDs, each at the current revision
+- **THEN** the client sends distinct valid command IDs, both saves succeed, and a query returns both saved items
+
+#### Scenario: Caller supplies command identity
+
+- **WHEN** a caller supplies a command ID
+- **THEN** the client sends that ID verbatim
 
 ### Requirement: Bounded feature admission preserves connection control
 
