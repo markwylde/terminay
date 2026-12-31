@@ -212,9 +212,10 @@ test("a failed continuation write closes the writer and counts only complete eve
     const state = service.getState("session-fail");
     assert.equal(state.status, "failed");
     assert.equal(state.errorMessage, "The recording could not be written.");
-    const metadata = await readSidecar(root);
-    const { cast } = await recordingFiles(root);
+    const { cast, sidecar } = await recordingFiles(root);
     const content = await readFile(cast, "utf8");
+    const failedSidecar = await readFile(sidecar, "utf8");
+    const metadata = JSON.parse(failedSidecar);
     assert.equal(content.trimEnd().split("\n").length, 3, "header, prior output and first piece");
     assert.equal(state.eventCount, 2);
     assert.equal(state.bytesWritten, Buffer.byteLength(content));
@@ -224,15 +225,12 @@ test("a failed continuation write closes the writer and counts only complete eve
     const later = countFsCalls(() => service.appendOutput("session-fail", "ignored\r\n"));
     assert.equal(later.writeSync, 0, "a failed recording writes nothing more");
 
-    const { cast, sidecar } = await recordingFiles(root);
-    const failedCast = await readFile(cast, "utf8");
-    const failedSidecar = await readFile(sidecar, "utf8");
     const retried = service.start("session-fail");
     assert.equal(retried.status, "recording");
     assert.notEqual(retried.recordingId, state.recordingId);
     service.appendOutput("session-fail", "first event after retry\r\n");
     service.stop("session-fail");
-    assert.equal(await readFile(cast, "utf8"), failedCast);
+    assert.equal(await readFile(cast, "utf8"), content);
     assert.equal(await readFile(sidecar, "utf8"), failedSidecar);
     assert.equal(service.getRecording(retried.recordingId).recordingState, "completed");
     const retryCast = service.readRecordingChunk({ recordingId: retried.recordingId }).content;

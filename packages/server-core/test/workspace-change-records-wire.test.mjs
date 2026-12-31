@@ -393,7 +393,24 @@ test("recording lifecycle changes are ordered, scoped, and recovered without a l
       assert.deepEqual((await outside.event(movedFailure)).record.changed.panels["panel-a1"].recording, {
         status: "failed", recordingId: null, errorMessage: failed.recording.errorMessage,
       });
-      assert.equal((await outside.client.command("recordings.start", { sessionId: "session-a1", projectId: "project-b" })).result.status, "failed");
+      failWrite = false;
+      for (const projectId of ["project-a", "project-b"]) {
+        await assert.rejects(viewer.client.command("recordings.start", { sessionId: "session-a1", projectId }), { code: "forbidden" });
+      }
+      const retried = (await outside.client.command("recordings.start", { sessionId: "session-a1", projectId: "project-b" })).result;
+      assert.equal(retried.status, "recording");
+      assert.ok(typeof retried.recordingId === "string" && retried.recordingId.length > 0);
+      assert.notEqual(retried.recordingId, started.recordingId);
+      const retryRevision = store.state.revision;
+      assert.equal(retryRevision, movedFailure + 1);
+      assert.deepEqual((await outside.event(retryRevision)).record.changed.panels["panel-a1"].recording, {
+        status: "recording", recordingId: retried.recordingId,
+      });
+      assert.deepEqual((await viewer.event(retryRevision)).record.changed, {});
+      assert.equal((await outside.client.command("recordings.stop", { sessionId: "session-a1", projectId: "project-b" })).result.status, "idle");
+      assert.deepEqual((await outside.event(retryRevision + 1)).record.changed.panels["panel-a1"].recording, {
+        status: "idle", recordingId: retried.recordingId,
+      });
 
       failMetadataWrite = true;
       const beforeMove = store.state.revision;
