@@ -17,6 +17,7 @@ export const BROWSER_WORKSPACE = '@browser-workspace';
 type BrowserWorkspace = Readonly<{
 	origin: string;
 	initScript: string;
+	recordingRoot: string;
 	reset: () => Promise<void>;
 	seedMacros: () => Promise<() => Promise<void>>;
 }>;
@@ -88,6 +89,7 @@ export const test = base.extend<{
 						await client.connect(AbortSignal.timeout(5_000));
 						await use({
 							origin,
+							recordingRoot: path.join(standalone.dataRoot, 'recordings'),
 							initScript: `(() => {
 								if (window.location.origin !== ${JSON.stringify(origin)}) return;
 								${transport.text}
