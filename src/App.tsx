@@ -7237,6 +7237,11 @@ const terminalSwitcherHeading = terminalSwitcherLabels(
 );
 
 export type AppProps = {
+	onActiveProjectChange?: (project: Readonly<{
+		serverId: string;
+		viewId: string;
+		projectId: string;
+	}> | undefined) => void;
 	auxiliaryRoutes?: AuxiliaryRouteController;
 	hostPresentation?: Readonly<{
 		nativeMenus: boolean;
@@ -7328,6 +7333,7 @@ function describeConnectionHostError(cause: unknown): string {
 
 function App({
 	auxiliaryRoutes,
+	onActiveProjectChange,
 	hostPresentation,
 	onOpenConnectionManager,
 	onSwitchConnections,
@@ -8047,6 +8053,17 @@ function App({
 		settings.sidebar,
 	);
 	const namesServers = shouldNameServers(projectTabSources);
+	const activeProjectViewId =
+		workspaceSnapshot?.serverId === currentServerId
+			? workspaceSnapshot.projects[activeProjectId]?.viewId
+			: undefined;
+	useEffect(() => {
+		onActiveProjectChange?.(
+			isHomeSelected || activeProjectViewId === undefined
+				? undefined
+				: { serverId: currentServerId, projectId: activeProjectId, viewId: activeProjectViewId },
+		);
+	}, [activeProjectId, activeProjectViewId, currentServerId, isHomeSelected, onActiveProjectChange]);
 	// Every per-server surface — Settings, Macros, Recordings, Shell profiles,
 	// Extensions — defaults to the server the window is working in.
 	useEffect(() => {

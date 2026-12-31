@@ -1,7 +1,10 @@
+import { rename } from 'node:fs/promises';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { chooseOption, settingsChoice } from './support/settings';
+import { chooseOption, setDeviceAppearance, settingsCategory, settingsChoice } from './support/settings';
 import { expectBleedsIntoButton } from './support/joined-menu';
+import { createAwaitingProject, createStartedProject } from './support/project-start';
+import { typeInTerminal } from './support/terminal-input';
 import { settledTerminalSessionId } from './support/terminal-session';
 import {
 	cancelEditWindow,
@@ -91,6 +94,158 @@ async function createProfile(
 
 test.describe('shell profiles', () => {
 	// @covers shell-profiles-and-terminal-launch: Default selectors and discovered-profile actions
+	test('launches a discovered Bash once from Shell settings', async ({
+		appHarness,
+		mainWindow,
+	}, testInfo) => {
+		const workspace = mainWindow.locator('.project-workspace--active');
+		const terminals = workspace.locator('.terminal-tab-content');
+		const tabCount = await terminals.count();
+		const original = workspace.locator('.terminal-panel:visible');
+		const cwd = await workspace.getAttribute('data-terminay-project-root');
+		await typeInTerminal(
+			'mkdir -p e2e-use-once && cd e2e-use-once && printf "cwd-%s\\n" ready\n',
+			original,
+		);
+		await expect(original.locator('.xterm-rows')).toContainText('cwd-ready');
+
+		const settingsWindow = await appHarness.openChildWindow(() =>
+			appHarness.sendAppCommand('open-settings', mainWindow),
+		);
+		await settingsWindow.locator('[data-settings-place-name="Local"]').click();
+		await settingsCategory(settingsWindow, 'Shell').click();
+		await expect(settingsWindow.getByRole('heading', { name: 'Shell profiles' })).toBeVisible();
+		await settingsWindow.getByRole('searchbox', { name: 'Search shell profiles' }).fill('bash');
+		const bash = settingsWindow
+			.locator('[data-shell-profile-group="discovered"]')
+			.locator('.shell-profile-card')
+			.filter({ has: settingsWindow.getByText('Bash', { exact: true }) })
+			.first();
+		await expect(bash).toBeVisible();
+		const useOnce = bash.getByRole('button', { name: 'Use once', exact: true });
+		await expect(useOnce).toBeVisible();
+		await expect(useOnce).toBeEnabled();
+		const copy = bash.getByRole('button', { name: 'Copy to custom profile', exact: true });
+		await expect(useOnce).toHaveAttribute('data-kind', 'outlined');
+		await expect(copy).toHaveAttribute('data-kind', 'outlined');
+		await expect(settingsWindow.getByText(
+			'To set a discovered shell as the default, copy it to a custom profile first.',
+		)).toBeVisible();
+
+		const capture = async (size: 'desktop' | 'mobile') => {
+			for (const theme of ['light', 'dark'] as const) {
+				await setDeviceAppearance(settingsWindow, theme);
+				await expect(settingsWindow.locator('html')).toHaveAttribute('data-tds-theme', theme);
+				await settingsWindow.screenshot({
+					path: testInfo.outputPath(`shell-settings-${size}-${theme}.png`),
+				});
+			}
+		};
+		await settingsWindow.setViewportSize({ width: 1120, height: 780 });
+		await capture('desktop');
+		const touch = await settingsWindow.context().newCDPSession(settingsWindow);
+		try {
+			await settingsWindow.setViewportSize({ width: 390, height: 844 });
+			await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+			await expect.poll(() => settingsWindow.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+			await expect(bash).toBeInViewport();
+			for (const action of [useOnce, copy]) {
+				const box = await action.boundingBox();
+				expect(box).not.toBeNull();
+				expect(box!.x).toBeGreaterThanOrEqual(0);
+				expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+			}
+			await capture('mobile');
+		} finally {
+			await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+			await touch.detach();
+			await setDeviceAppearance(settingsWindow, 'system');
+		}
+
+		await useOnce.click();
+		await expect(settingsWindow.getByText('Bash terminal opened.', { exact: true })).toBeVisible();
+		await settingsWindow.close();
+		await expect(terminals).toHaveCount(tabCount + 1);
+		await terminals.last().click();
+		const launched = workspace.locator('.terminal-panel:visible');
+		await typeInTerminal('if test -n "$BASH_VERSION"; then printf "once-%s\\n" bash; fi; pwd\n', launched);
+		await expect(launched.locator('.xterm-rows')).toContainText('once-bash');
+		expect(cwd).toBeTruthy();
+		await expect(launched.locator('.xterm-rows')).toContainText(`${cwd}/e2e-use-once`);
+
+		const reopened = await openShellSettings(appHarness, mainWindow);
+		await expect(settingsChoice(reopened, 'Default shell profile')).toHaveAttribute('data-value', 'system');
+		await expect(reopened.locator('[data-shell-profile-group="custom"]')).toHaveCount(0);
+		await reopened.close();
+	});
+
+	test('explains how to enable Use once when no project is in front', async ({
+		appHarness,
+		mainWindow,
+	}) => {
+		await mainWindow.getByRole('button', { name: 'Home', exact: true }).click();
+		const settingsWindow = await appHarness.openChildWindow(() =>
+			appHarness.sendAppCommand('open-settings', mainWindow),
+		);
+		await settingsWindow.locator('[data-settings-place-name="Local"]').click();
+		await settingsCategory(settingsWindow, 'Shell').click();
+		const discovered = settingsWindow.locator('[data-shell-profile-group="discovered"]');
+		const useOnce = discovered.getByRole('button', { name: 'Use once', exact: true }).first();
+		await expect(useOnce).toBeDisabled();
+		await expect(useOnce).toHaveAccessibleDescription(
+			'Open a project on this server, then reopen Shell settings to use a shell once.',
+		);
+		await expect(discovered.getByRole('button', { name: 'Copy to custom profile', exact: true }).first()).toBeEnabled();
+		await settingsWindow.close();
+
+		await createAwaitingProject(mainWindow);
+		const unstarted = await appHarness.openChildWindow(() =>
+			appHarness.sendAppCommand('open-settings', mainWindow),
+		);
+		await unstarted.locator('[data-settings-place-name="Local"]').click();
+		await settingsCategory(unstarted, 'Shell').click();
+		const unstartedAction = unstarted.getByRole('button', { name: 'Use once', exact: true }).first();
+		await expect(unstartedAction).toBeDisabled();
+		await expect(unstartedAction).toHaveAccessibleDescription(
+			'Finish starting the project to use a shell once.',
+		);
+		await unstarted.close();
+	});
+
+	// @covers shell-profiles-and-terminal-launch: Default selectors and discovered-profile actions
+	test('reports a refused one-time launch in Shell settings', async ({
+		appHarness,
+		createWorkspace,
+		mainWindow,
+	}) => {
+		const { rootDir } = await createWorkspace();
+		await createStartedProject(mainWindow, { folder: rootDir });
+		const settingsWindow = await appHarness.openChildWindow(() =>
+			appHarness.sendAppCommand('open-settings', mainWindow),
+		);
+		await settingsWindow.locator('[data-settings-place-name="Local"]').click();
+		await settingsCategory(settingsWindow, 'Shell').click();
+		const discovered = settingsWindow.locator('[data-shell-profile-group="discovered"]');
+		const useOnce = discovered.getByRole('button', { name: 'Use once', exact: true }).first();
+		await expect(useOnce).toBeEnabled();
+		await chooseOption(settingsWindow, 'New terminals start in', 'Project folder');
+		await expect(settingsChoice(settingsWindow, 'New terminals start in')).toHaveAttribute('data-value', 'project');
+		const moved = `${rootDir}-moved`;
+		await rename(rootDir, moved);
+		try {
+			await useOnce.click();
+			await expect(settingsWindow.getByRole('alert')).toContainText(
+				'The project folder is missing or inaccessible.',
+			);
+			await expect(settingsChoice(settingsWindow, 'Default shell profile')).toHaveAttribute('data-value', 'system');
+			await expect(settingsWindow.locator('[data-shell-profile-group="custom"]')).toHaveCount(0);
+		} finally {
+			await rename(moved, rootDir);
+			await settingsWindow.close();
+		}
+	});
+
+	// @covers shell-profiles-and-terminal-launch: Default selectors and discovered-profile actions
 	// @covers shell-profiles-and-terminal-launch: Profile manager and editor
 	// @covers shell-profiles-and-terminal-launch: Referenced profile deletion and unavailable selections
 	// @covers shell-profiles-and-terminal-launch: Shell settings page
@@ -133,14 +288,17 @@ test.describe('shell profiles', () => {
 				list.getByRole('option', { name: discoveredName!, exact: true }),
 			).toHaveCount(0);
 		});
-		await discoveredCards.first().getByRole('button', { name: 'Copy' }).click();
+		await discoveredCards.first().getByRole('button', { name: 'Copy to custom profile', exact: true }).click();
 		const copiedEditor = settingsWindow.getByRole('dialog', {
 			name: 'Create shell profile',
 		});
 		await expect(copiedEditor.getByLabel('Name')).toHaveValue(
 			`${discoveredName} copy`,
 		);
-		await copiedEditor.getByRole('button', { name: 'Cancel' }).click();
+		await copiedEditor.getByRole('button', { name: 'Validate and save' }).click();
+		await expect(copiedEditor).toHaveCount(0);
+		await chooseOption(settingsWindow, 'Default shell profile', `${discoveredName} copy`);
+		await expect(settingsChoice(settingsWindow, 'Default shell profile')).toHaveAttribute('data-value', /^profile:/u);
 
 		await createProfile(settingsWindow);
 		const card = profileCard(settingsWindow, profileName);
@@ -174,6 +332,9 @@ test.describe('shell profiles', () => {
 		).toBeVisible();
 
 		const editWindow = await openProjectEditWindow(mainWindow);
+		await withOptions(settingsChoice(editWindow, 'Default shell profile'), async (list) => {
+			await expect(list.getByRole('option', { name: discoveredName!, exact: true })).toHaveCount(0);
+		});
 		await chooseOption(editWindow, 'Default shell profile', profileName);
 		await submitEditWindow(editWindow);
 

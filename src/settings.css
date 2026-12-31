@@ -292,6 +292,17 @@
 .shell-profile-card__summary { display: block; overflow: hidden; font-family: var(--tds-mono); text-overflow: ellipsis; white-space: nowrap; }
 .shell-profile-card__meta { display: block; }
 .shell-profile-card--unavailable .shell-profile-card__meta { color: var(--tds-error-text); }
+@container tds-page (width <= 599px) {
+	[data-shell-profile-group="discovered"] .shell-profile-card {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		row-gap: var(--settings-space-1);
+	}
+	[data-shell-profile-group="discovered"] .tds-row-action {
+		grid-column: 2;
+		flex-wrap: wrap;
+	}
+}
 /* The profile editor: the shared dialog frame around the same cards. Its
    actions stay in view under the fields. */
 .shell-profile-editor { display: flex; flex-direction: column; min-height: 0; }
