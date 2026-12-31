@@ -108,15 +108,21 @@ Settings SHALL list a **Diagnostics** category under each server that offers `se
 
 ### Requirement: Command Bar contents
 
-The Command bar SHALL search built-in commands, saved macros, workflow templates, and places. While the active panel is a terminal whose workflow is unfinished, **Resume workflow** SHALL be listed above every workflow template. Built-ins SHALL honour the active panel and project requirement and SHALL display user-configured shortcuts. Commands that act on the workspace view rather than a panel, including **Show tabs**, SHALL remain available when no panel or project is active.
+The Command bar SHALL search built-in commands, saved macros, workflow templates, and places. While the active panel is a terminal whose workflow is unfinished, **Resume workflow** SHALL be listed above every workflow template. Built-ins SHALL honour the active panel and project requirement and SHALL display user-configured shortcuts when the primary pointer is not coarse. Commands that act on the workspace view rather than a panel, including **Show tabs**, SHALL remain available when no panel or project is active.
 
 Places SHALL be Home's sections and every project, tab, and agent of every attached connection, every bot of every connection that serves bots, and every automation of every connection that serves automations. Place matching SHALL be case-insensitive substring matching over names, SHALL rank a match at the start of a name or word above one elsewhere, and SHALL return nothing for an empty search, so that the Command bar opens showing commands, macros, and workflows alone. Results SHALL be grouped, with commands, macros, and workflows first and then places by kind — sections, projects, tabs, agents, bots, automations — each kind bounded. Choosing a place SHALL go to it: a section opens as a Home tab, a project or tab is activated as a dashboard row is, an agent as a dashboard agent is, a bot opens its chat tab in Home as its row in Home's sidebar does, and an automation opens in its Home tab. With more than one connection attached, a place SHALL name the server it belongs to.
 
 The Command bar SHALL open whichever view is selected, including Home and a window that holds no project. A command that requires a project SHALL be left out of the results when no project is in front: while Home is selected, and when the window holds no project.
 
+The Command Bar SHALL use the active appearance's secondary text colour for the search prompt and supporting labels. The empty prompt SHALL have a contrast ratio of at least 4.5:1 against the search surface in light and dark appearance.
+
+The Command Bar SHALL fit inside the overlay gutters as the viewport narrows. The search field and dismiss control SHALL fit on one row. The primary pointer SHALL determine the presentation at every width.
+
+For a coarse primary pointer, the dismiss control SHALL show **Close** in a target at least 44 CSS pixels wide and high. Descriptions SHALL wrap as needed. The per-command shortcuts, selected-row Enter hint and keyboard footer SHALL be hidden. For a fine primary pointer or a device without a pointing device, the Esc keycap, available per-command shortcuts, selected-row Enter hint and keyboard footer SHALL be visible. Keyboard handling SHALL follow the existing Command Bar IME requirement for every pointer type.
+
 #### Scenario: Searching the Command Bar
 
-- **WHEN** a user searches the Command bar
+- **WHEN** a user with a fine primary pointer searches the Command bar
 - **THEN** built-in commands and saved macros are returned with their user-configured shortcuts shown
 
 #### Scenario: Command requiring an active panel
@@ -173,6 +179,29 @@ The Command bar SHALL open whichever view is selected, including Home and a wind
 
 - **WHEN** a user types part of a workflow template's name into the Command bar while a terminal is active
 - **THEN** that template is listed in its category's workflow group
+
+#### Scenario: An empty prompt in both appearances
+
+- **WHEN** a user opens the Command Bar on Home with an empty search in dark or light appearance
+- **THEN** the search prompt has at least 4.5:1 contrast against the search surface
+
+#### Scenario: Touch at phone width
+
+- **WHEN** a user opens the Command Bar on a 390 CSS pixel wide touch display
+- **THEN** long descriptions wrap, keyboard-only hints are hidden, and the dismiss button reads Close
+- **AND** tapping Close after typing a query closes the bar without running a command
+
+#### Scenario: Using the keyboard on desktop
+
+- **WHEN** a user opens the Command Bar with a fine primary pointer
+- **THEN** the Esc keycap, available shortcuts and keyboard footer are visible
+- **AND** arrow keys move the selection, Enter runs it, and Escape closes the bar
+
+#### Scenario: Wider touch display and narrower mouse window
+
+- **WHEN** a coarse-pointer user opens the Command Bar on a wide display or a mouse user opens it in a narrow window
+- **THEN** each sees the labels and hints for their pointer type
+- **AND** outside IME composition, the arrow keys, Enter and Escape work with either pointer
 
 ### Requirement: Semantic secondary-route presentation
 
