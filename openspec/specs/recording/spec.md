@@ -145,11 +145,15 @@ Each session SHALL consist of one asciicast v3 `.cast` file containing the termi
 
 ### Requirement: Writer integrity
 
-The writer SHALL emit complete newline-delimited JSON records, SHALL serialize concurrent writes, and SHALL NEVER leave a partially interleaved event. Timestamps SHALL be monotonic within one recording.
+The writer SHALL emit complete newline-delimited JSON records, SHALL serialize concurrent writes, and SHALL NEVER leave a partially interleaved event. Timestamps SHALL be monotonic within one recording. Each serialized event, including its terminating newline, SHALL fit within the server's maximum replay chunk size. Splitting event data across records SHALL preserve every character in order. The records for one event SHALL be consecutive and share its timestamp.
 
 #### Scenario: Concurrent events
 - **WHEN** output, input, and resize events arrive concurrently
 - **THEN** writes are serialized into complete newline-delimited records with monotonic timestamps and no interleaving
+
+#### Scenario: PTY output expands during JSON encoding
+- **WHEN** a terminal emits a 48 KiB block of zero bytes followed by `done` before recording stops
+- **THEN** replay at the maximum chunk size reaches the end of the cast and concatenated output matches the original bytes through `done`
 
 ### Requirement: A recorded event is written without a disk flush
 
@@ -158,7 +162,7 @@ Recording an event SHALL append it to the already open cast without flushing it,
 #### Scenario: A burst of output while recording
 - **WHEN** a recorded terminal produces many output chunks in quick succession
 - **THEN** the cast is not reopened, and the burst causes at most one cast flush and one sidecar rewrite
-- **AND** every chunk is in the cast as one complete event, in order
+- **AND** every chunk is in the cast in order, as one complete event when it fits and as consecutive complete events when it requires splitting
 
 #### Scenario: Input, resize and marker events
 - **WHEN** input, resize and marker events are recorded in quick succession after the first captured input
