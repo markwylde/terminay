@@ -202,6 +202,10 @@ export function AutomationEditor({
 		[],
 	);
 	const [form, setForm] = useState<AutomationForm>(initial);
+	const [customCron, setCustomCron] = useState(
+		() => presetForCron(initial.cron).kind === 'custom',
+	);
+	const cronInput = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
 	const [saving, setSaving] = useState(false);
 	/** Why the server refused the save. */
 	const [error, setError] = useState<string>();
@@ -271,22 +275,26 @@ export function AutomationEditor({
 	const inferredPreset = presetForCron(form.cron);
 	// A one-minute interval has the canonical cron of Every minute. Keep the
 	// interval control mounted while its draft is in use.
-	const preset =
+	const expressionPreset =
 		inferredPreset.kind === 'everyMinute' && form.minuteIntervalText !== undefined
 			? ({ kind: 'everyNMinutes', minutes: 1 } as const)
 			: inferredPreset;
+	const preset = customCron ? ({ kind: 'custom' } as const) : expressionPreset;
 	const macro = macros.find((candidate) => candidate.id === form.macroId);
 
 	const setPresetKind = (kind: SchedulePresetKind) => {
+		setCustomCron(kind === 'custom');
 		if (kind === 'custom') {
-			// Nothing to derive; the raw expression field is the schedule.
-			return;
+			update({ minuteIntervalText: undefined, timeText: undefined });
+			cronInput.current?.focus();
+			cronInput.current?.select();
+		} else {
+			update({
+				cron: cronForPresetKind(kind, expressionPreset),
+				minuteIntervalText: undefined,
+				timeText: undefined,
+			});
 		}
-		update({
-			cron: cronForPresetKind(kind, preset),
-			minuteIntervalText: undefined,
-			timeText: undefined,
-		});
 	};
 	const setPreset = (next: CronPreset) => {
 		update({ cron: cronForPresetKind(next.kind, next) });
@@ -521,6 +529,7 @@ export function AutomationEditor({
 								>
 									<Field
 										label="Cron expression"
+										inputRef={cronInput}
 										mono
 										value={form.cron}
 										spellCheck={false}
@@ -531,7 +540,10 @@ export function AutomationEditor({
 										{...(preview !== null && !preview.ok
 											? { error: preview.error }
 											: {
-													help: 'Five fields: minute, hour, day of month, month, day of week.',
+												help:
+													preset.kind === 'custom'
+														? 'Edit the schedule here. Minute, hour, day of month, month, day of week.'
+														: 'Five fields: minute, hour, day of month, month, day of week.',
 												})}
 									/>
 									{preview?.ok === true ? (
