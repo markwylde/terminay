@@ -16,7 +16,7 @@ const [webEntry, webMount, sharedMount, app, splitLayout, splitStyle, commandBar
 test('web production mounts the canonical connected renderer and App tree', () => {
 	assert.match(webEntry, /<ConnectedWebRendererWorkspace/u);
 	assert.match(webMount, /<ConnectedRendererWorkspace/u);
-	assert.match(sharedMount, /import App from ['"]\.\.\/App['"]/u);
+	assert.match(sharedMount, /import App(?:,\s*\{[^}]*\})?\s+from ['"]\.\.\/App['"]/u);
 	assert.match(
 		sharedMount,
 		/<App[\s\S]*terminalClientContext=\{terminalClientContext\}/u,

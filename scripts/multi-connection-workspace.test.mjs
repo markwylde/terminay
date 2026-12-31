@@ -199,7 +199,8 @@ test('a connection row is named by its server label alone', async () => {
 
 test('per-server surfaces select a connection instead of merging servers', async () => {
 	const workspace = await read('src/web/ConnectedWebRendererWorkspace.tsx')
-	assert.match(workspace, /useSelectedServerConnection\(\)/u)
+	// A native Settings window can name the originating server as its default.
+	assert.match(workspace, /const selectedServer = useSelectedServerConnection\([^\r\n)]*\)/u)
 	// Settings picks a server on its places rail, one tile per attached connection.
 	assert.match(workspace, /places=\{settingsPlaces\}/u)
 	// Every per-server client comes from the selected connection.
