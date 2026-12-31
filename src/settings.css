@@ -110,6 +110,24 @@
   display: none !important;
 }
 
+.settings-shortcut-instruction {
+  color: var(--tds-link);
+}
+
+.settings-shortcut-instruction-touch {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .settings-shortcut-instruction-mouse {
+    display: none;
+  }
+
+  .settings-shortcut-instruction-touch {
+    display: inline;
+  }
+}
+
 /* Sidebar */
 .settings-sidebar {
   box-sizing: border-box;
