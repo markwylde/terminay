@@ -34,6 +34,8 @@ import {
 	type SensitiveInputPolicy,
 } from './types.js';
 
+type RecordingEventCode = 'o' | 'i' | 'r' | 'm' | 'x';
+
 interface ActiveRecording {
 	readonly outputDecoder: TextDecoder;
 	readonly sessionId: string;
@@ -955,7 +957,7 @@ export class RecordingService {
 
 	private appendData(
 		sessionId: string,
-		code: 'o' | 'i' | 'r' | 'm' | 'x',
+		code: RecordingEventCode,
 		data: string,
 	): void {
 		const active = this.active.get(sessionId);
@@ -964,42 +966,36 @@ export class RecordingService {
 		if (typeof data !== 'string') return;
 		if (code === 'o' && SENSITIVE_OUTPUT_PATTERN.test(data))
 			active.sensitiveInputUntilMs = this.options.now().getTime() + 120_000;
-		// Keep one complete NDJSON record within the largest replay transfer so
-		// clients never receive an unstreamable event.  The small headroom covers
-		// the timestamp/code JSON envelope.
-		const pieces = splitUtf8(
-			data,
-			Math.min(
-				this.options.maxEventBytes,
-				Math.max(1, this.options.maxChunkBytes - 1024),
-			),
+		const now = this.options.now().getTime();
+		const raw = Math.max(
+			0,
+			now - active.lastEventAtMs + active.roundingCarryMs,
 		);
-		for (const piece of pieces) {
-			const now = this.options.now().getTime();
-			const raw = Math.max(
-				0,
-				now - active.lastEventAtMs + active.roundingCarryMs,
+		const rounded = Math.round(raw);
+		active.roundingCarryMs = raw - rounded;
+		active.lastEventAtMs = now;
+
+		try {
+			const lines = encodeEventLines(
+				rounded / 1000,
+				code,
+				data,
+				this.options.maxEventBytes,
+				this.options.maxChunkBytes,
 			);
-			const rounded = Math.round(raw);
-			active.roundingCarryMs = raw - rounded;
-			active.lastEventAtMs = now;
-			const line = `${JSON.stringify([rounded / 1000, code, piece])}\n`;
-			try {
+			for (const { line, bytes } of lines) {
 				this.storage.append(active.entry, line);
-				const bytes = utf8ByteLength(line);
 				active.metadata = {
 					...active.metadata,
 					eventCount: active.metadata.eventCount + 1,
 					bytesWritten: active.metadata.bytesWritten + bytes,
 					castSize: active.metadata.castSize + bytes,
 				};
-				active.sidecar.request();
-				if (this.active.get(sessionId) !== active) return;
-				this.emitState(active);
-			} catch {
-				this.markFailed(active);
-				return;
 			}
+			active.sidecar.request();
+			if (this.active.get(sessionId) === active) this.emitState(active);
+		} catch {
+			this.markFailed(active);
 		}
 	}
 
@@ -1328,23 +1324,57 @@ function boundedOffset(value: number | undefined): number {
 		throw new RangeError('recording list offset is invalid');
 	return value;
 }
-function splitUtf8(value: string, maxBytes: number): string[] {
-	if (utf8ByteLength(value) <= maxBytes) return [value];
-	const output: string[] = [];
-	let current = '';
-	let bytes = 0;
-	for (const character of value) {
-		const size = utf8ByteLength(character);
-		if (current.length > 0 && bytes + size > maxBytes) {
-			output.push(current);
-			current = '';
-			bytes = 0;
-		}
-		current += character;
-		bytes += size;
+function encodeEventLines(
+	elapsed: number,
+	code: RecordingEventCode,
+	data: string,
+	maxEventBytes: number,
+	maxChunkBytes: number,
+): { line: string; bytes: number }[] {
+	const serialize = (piece: string) => {
+		const line = `${JSON.stringify([elapsed, code, piece])}\n`;
+		return { line, bytes: Buffer.byteLength(line) };
+	};
+	if (Buffer.byteLength(data) <= maxEventBytes) {
+		const event = serialize(data);
+		if (event.bytes <= maxChunkBytes) return [event];
 	}
-	if (current.length > 0) output.push(current);
-	return output.length > 0 ? output : [''];
+
+	const events: { line: string; bytes: number }[] = [];
+	let payloadBudget = maxChunkBytes - serialize('').bytes;
+	let rawBytes = 0;
+	let escapedBytes = 0;
+	let start = 0;
+	let end = 0;
+	const finishPiece = () => {
+		const event = serialize(data.slice(start, end));
+		if (event.bytes > maxChunkBytes)
+			throw new RangeError('An asciicast event cannot fit in a replay chunk.');
+		events.push(event);
+	};
+
+	// Iterate by code point so a UTF-16 surrogate pair stays in one event.
+	for (const character of data) {
+		const rawSize = Buffer.byteLength(character);
+		const escapedSize = Buffer.byteLength(JSON.stringify(character)) - 2;
+		if (
+			end > start &&
+			(rawBytes + rawSize > maxEventBytes ||
+				escapedBytes + escapedSize > payloadBudget)
+		) {
+			finishPiece();
+			elapsed = 0;
+			payloadBudget = maxChunkBytes - serialize('').bytes;
+			start = end;
+			rawBytes = 0;
+			escapedBytes = 0;
+		}
+		end += character.length;
+		rawBytes += rawSize;
+		escapedBytes += escapedSize;
+	}
+	finishPiece();
+	return events;
 }
 function safeEnvironment(
 	value: Readonly<Record<string, string>>,

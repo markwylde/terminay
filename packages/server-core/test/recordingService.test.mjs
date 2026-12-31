@@ -402,3 +402,101 @@ test("masked sensitive input hides every character, not only ASCII", async () =>
   const mask = { captureInput: () => true, sensitiveInputPolicy: () => "mask" };
   assert.deepEqual(await inputEventsWith({}, mask, [["o", "Password: "], ["i", "pässwörd密\r"]]), ["*********\r"]);
 });
+
+// @covers recording: Writer integrity
+test("event line bounds account for escapes, UTF-8, timestamps and the newline", async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "terminay-recording-line-bound-"));
+  const maxChunkBytes = 512;
+  const maxEventBytes = 200;
+  let now = Date.parse("2026-12-22T12:00:00Z");
+  const service = new RecordingService({
+    homeDirectory: home,
+    recordingRoot: join(home, "recordings"),
+    maxChunkBytes,
+    maxEventBytes,
+    now: () => new Date(now),
+  });
+  t.after(async () => {
+    service.shutdown();
+    await rm(home, { recursive: true, force: true });
+  });
+  const sessionId = "line-bound";
+  const { recordingId } = service.start(sessionId, { captureInput: true });
+  const escaped = `"\\\n\t${String.fromCharCode(0).repeat(60)}`;
+  const lineSize = Buffer.byteLength(`${JSON.stringify([1.234, "o", escaped])}\n`);
+  const exactFit = escaped + "a".repeat(maxChunkBytes - lineSize);
+  const unicodeBoundary = `${exactFit.slice(0, -2)}🙂é\ud800`;
+  now += 1234;
+  service.appendOutput(sessionId, exactFit);
+  now += 1234;
+  service.appendOutput(sessionId, `${exactFit}a`);
+  now += 1234;
+  const unsubscribe = service.subscribe(() => {
+    unsubscribe();
+    now += 500;
+    service.appendResize(sessionId, 90, 25);
+  });
+  service.appendOutput(sessionId, unicodeBoundary);
+  now += 1234;
+  service.appendInput(sessionId, unicodeBoundary);
+  now += 1234;
+  service.appendMarker(sessionId, unicodeBoundary);
+  now += 1234;
+  service.appendOutput(sessionId, "b".repeat(maxEventBytes + 1));
+  service.stop(sessionId);
+
+  const lines = [];
+  let start = 0;
+  let chunk;
+  do {
+    chunk = service.readRecordingChunk({ recordingId, maxBytes: maxChunkBytes, start });
+    assert.ok(chunk.nextOffset > start);
+    assert.ok(chunk.content.endsWith("\n"));
+    lines.push(...chunk.content.slice(0, -1).split("\n"));
+    start = chunk.nextOffset;
+  } while (!chunk.eof);
+  assert.equal(chunk.incompleteTail, false);
+  assert.equal(Buffer.byteLength(`${lines[1]}\n`), maxChunkBytes);
+
+  const events = lines.slice(1).map((line) => JSON.parse(line));
+  assert.deepEqual(events, [
+    [1.234, "o", exactFit],
+    [1.234, "o", exactFit],
+    [0, "o", "a"],
+    [1.234, "o", exactFit.slice(0, -2)],
+    [0, "o", "🙂é\ud800"],
+    [0.5, "r", "90x25"],
+    ...["i", "m"].flatMap((code) => [
+      [1.234, code, exactFit.slice(0, -2)],
+      [0, code, "🙂é\ud800"],
+    ]),
+    [1.234, "o", "b".repeat(maxEventBytes)],
+    [0, "o", "b"],
+  ]);
+  const [metadata] = service.listRecordings();
+  assert.equal(metadata.recordingState, "completed");
+  assert.equal(metadata.eventCount, events.length);
+  assert.equal(metadata.bytesWritten, start);
+  assert.equal(metadata.castSize, start);
+});
+
+// @covers recording: Recording failure does not affect the PTY
+test("an event that cannot fit the replay limit fails before any piece is written", async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "terminay-recording-unrepresentable-"));
+  const service = new RecordingService({
+    homeDirectory: home,
+    recordingRoot: join(home, "recordings"),
+    maxChunkBytes: 16,
+    now: () => new Date("2026-12-22T12:00:00Z"),
+  });
+  t.after(async () => {
+    service.shutdown();
+    await rm(home, { recursive: true, force: true });
+  });
+  const started = service.start("unrepresentable");
+  service.appendOutput("unrepresentable", "prefixaaaaaaaaaaaaaaaaaa\0");
+  const failed = service.getState("unrepresentable");
+  assert.equal(failed.status, "failed");
+  assert.equal(failed.eventCount, 0);
+  assert.equal(failed.bytesWritten, started.bytesWritten);
+});
