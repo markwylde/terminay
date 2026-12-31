@@ -565,7 +565,7 @@ Diff mode SHALL be a read-only, lazy, virtualized HTML viewer supporting unified
 
 ### Requirement: Server-generated diff contract
 
-The server SHALL determine repository membership, obtain the working tree versus `HEAD` diff for the requested file, normalize hunks into bounded structured rows, and report missing Git, non-repository, binary, too-large, and no-diff states. The server SHALL interpret the selected file path literally when obtaining that diff. Clients SHALL NOT receive raw Git command output as the rendering contract.
+The server SHALL determine repository membership, obtain the selected file's working tree versus `HEAD` diff, and normalize hunks into bounded structured rows. When the selected worktree has a `HEAD` commit, the server SHALL distinguish untracked files from tracked files with an empty diff. The server SHALL interpret the selected file path literally. A failed tracking lookup SHALL be reported as a query error. Clients SHALL NOT receive raw Git command output as the rendering contract.
 
 #### Scenario: File in a repository
 
@@ -574,8 +574,34 @@ The server SHALL determine repository membership, obtain the working tree versus
 
 #### Scenario: Diff unavailable states
 
-- **WHEN** Git is missing, the file is outside a repository, the content is binary, the diff is too large, or there is no diff
+- **WHEN** Git is missing, the file is outside a repository, the file is untracked, the content is binary, the diff is too large, or a tracked file has no diff
 - **THEN** the server reports that distinct state
+
+#### Scenario: An untracked file and an unchanged tracked file
+
+- **WHEN** the selected worktree has an untracked file and a tracked file that matches `HEAD`
+- **THEN** the server reports no diff and no hunks for both files
+- **AND** only the unchanged tracked file is reported as tracked
+
+#### Scenario: Tracking differs between worktrees
+
+- **WHEN** a file in a linked worktree has no diff and its tracking differs from the same relative path in the main worktree
+- **THEN** the server reports the tracking state of the linked worktree's file
+
+#### Scenario: An untracked bracketed file has tracked neighbors
+
+- **WHEN** `[id].ts` is untracked and `i.ts` and `d.ts` are tracked
+- **THEN** the server reports that `[id].ts` is untracked and returns no hunks
+
+#### Scenario: The tracking lookup fails
+
+- **WHEN** Git cannot complete the selected file's tracking lookup
+- **THEN** the query fails with an error and has no tracking verdict
+
+#### Scenario: A staged addition
+
+- **WHEN** a newly added file is staged in the selected worktree
+- **THEN** the server reports the file as tracked and returns its additions against `HEAD`
 
 #### Scenario: Too-large Git diff
 
