@@ -35,6 +35,7 @@ import type {
 	WorktreeCheckState,
 	WorktreeProperties,
 } from '../../types/terminay';
+import { TerminalAppWindowBadge } from '../../workspace/appWindows/AppWindowBadge';
 import {
 	type FolderTreeChange,
 	type FolderTreeFolderRow,
@@ -1297,10 +1298,16 @@ function PanelRow({
 				</span>
 			)}
 			{panel.kind === 'terminal' ? (
-				<TerminalWorkflowBadge
-					serverId={serverId}
-					sessionId={panel.sessionId}
-				/>
+				<>
+					<TerminalAppWindowBadge
+						serverId={serverId}
+						sessionId={panel.sessionId}
+					/>
+					<TerminalWorkflowBadge
+						serverId={serverId}
+						sessionId={panel.sessionId}
+					/>
+				</>
 			) : null}
 		</div>
 	);

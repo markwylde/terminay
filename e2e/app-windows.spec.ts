@@ -3,9 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import type { FrameLocator, Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { pickOption, settingsChoice, settingsField } from './support/settings';
+import { foldersColumn } from './support/folders';
+import { reviewImage } from './support/review-images';
+import { pickOption, setDeviceAppearance, settingsChoice, settingsField } from './support/settings';
 import { submitTerminalCommand } from './support/terminal';
-import { activeTerminalPanel, createTerminal } from './support/terminal-session';
+import { activeTerminalPanel, activeTerminalSessionId, createTerminal } from './support/terminal-session';
 import { activateDockTab } from './support/ui';
 import { createStartedProject } from './support/project-start';
 import { commandGate } from './support/server-clock';
@@ -244,7 +246,8 @@ test('an agent shows its own HTML in a window that minimises to an edge tab', as
 	}).toPass({ timeout: 5_000 });
 
 	// The terminal tab is badged; the status bar says nothing about windows.
-	await expect(mainWindow.getByRole('img', { name: '1 app window' }).first()).toBeVisible();
+	const terminalTabs = mainWindow.locator('.project-workspace--active .terminal-tab-content');
+	await expect(terminalTabs.getByRole('img', { name: '1 app window', exact: true })).toBeVisible();
 	await expect(mainWindow.locator('.workspace-status-bar .app-window-badge')).toHaveCount(0);
 
 	// --- minimise: an edge tab in a rail, and the terminal ends above it ---
@@ -291,7 +294,7 @@ test('an agent shows its own HTML in a window that minimises to an edge tab', as
 	const deploy = windowTitled(mainWindow, 'Deploy');
 	await expect(deploy).toHaveAttribute('data-placement', 'window');
 	await expect(hello).toHaveAttribute('data-placement', 'tab');
-	await expect(mainWindow.getByRole('img', { name: '2 app windows' }).first()).toBeVisible();
+	await expect(terminalTabs.getByRole('img', { name: '2 app windows', exact: true })).toBeVisible();
 
 	// The window animates to its content's height; a click aimed at a moving
 	// frame would miss, so wait for it to come to rest.
@@ -330,7 +333,7 @@ test('an agent shows its own HTML in a window that minimises to an edge tab', as
 	await expect(view(deploy).locator('#region')).toHaveValue('ap-south-1');
 	// Terminal 2's badge pulses until it is shown, and so does the project's.
 	await expect(
-		mainWindow.getByRole('img', { name: '1 app window, new', exact: true }),
+		terminalTabs.getByRole('img', { name: '1 app window, new', exact: true }),
 	).toBeVisible({ timeout: 20_000 });
 	// (A project tab's children are presentational, so its badge is read
 	// by its label rather than by role.)
@@ -339,7 +342,7 @@ test('an agent shows its own HTML in a window that minimises to an edge tab', as
 	).toHaveAttribute('aria-label', '3 app windows, new');
 	await activateDockTab(mainWindow, 'Terminal 2');
 	await expect(mainWindow.locator('.app-window-badge--unseen')).toHaveCount(0);
-	await expect(mainWindow.getByRole('img', { name: '1 app window', exact: true })).toBeVisible();
+	await expect(terminalTabs.getByRole('img', { name: '1 app window', exact: true })).toBeVisible();
 
 	// --- fill the pane, then close ------------------------------------------
 	const other = windowTitled(mainWindow, 'Other terminal');
@@ -361,7 +364,7 @@ test('an agent shows its own HTML in a window that minimises to an edge tab', as
 	await other.getByRole('button', { name: 'Close window' }).click();
 	await expect(other).toHaveCount(0);
 	// The last window is gone, so the terminal's badge is too.
-	await expect(mainWindow.getByRole('img', { name: '1 app window', exact: true })).toHaveCount(0);
+	await expect(terminalTabs.getByRole('img', { name: '1 app window', exact: true })).toHaveCount(0);
 
 	// --- the agent updates a window in place and closes it ------------------
 	await activateDockTab(mainWindow, 'Terminal 1');
@@ -370,6 +373,89 @@ test('an agent shows its own HTML in a window that minimises to an edge tab', as
 	await call('show_window', { title: 'Replaced', html: '<p id="next">second version</p>', window: 'not-a-real-handle' });
 	await expect(rows(mainWindow)).toContainText('RESULT show_window not_found');
 	await expect(windowTitled(mainWindow, 'Replaced')).toHaveCount(0);
+});
+
+// @covers terminal-app-windows: Window badges on terminal and project tabs
+test('the sidebar badges only the terminal that owns the app windows', async ({
+	mainWindow,
+	tempDir,
+}, testInfo) => {
+	const capture = process.env.TERMINAY_E2E_REVIEW_IMAGES === '1';
+	if (capture) await mainWindow.setViewportSize({ width: 960, height: 720 });
+	await createStartedProject(mainWindow);
+	const otherSessionId = await activeTerminalSessionId(mainWindow);
+	const ownerSessionId = await createTerminal(mainWindow);
+	const column = foldersColumn(mainWindow);
+	const terminalRow = (sessionId: string) =>
+		column.locator(`[data-folder-terminal-session="${sessionId}"]`);
+	const owner = terminalRow(ownerSessionId);
+	const other = terminalRow(otherSessionId);
+	await expect(owner).toBeVisible();
+	await expect(other).toBeVisible();
+	const badge = (row: Locator, name: string | RegExp = /app windows?/) =>
+		row.getByRole('img', { name, exact: typeof name === 'string' });
+	const dock = mainWindow.locator('.project-workspace--active .terminal-tab-content--active');
+	const captureAppearance = async (appearance: 'dark' | 'light', state: 'active' | 'unseen') => {
+		if (!capture) return;
+		await setDeviceAppearance(mainWindow, appearance);
+		await expect(mainWindow.locator('html')).toHaveAttribute('data-tds-theme', appearance);
+		await reviewImage(mainWindow, testInfo, `sidebar-window-badge-${state}-${appearance}`);
+	};
+	await expect(badge(owner)).toHaveCount(0);
+	await expect(badge(other)).toHaveCount(0);
+
+	const script = path.join(tempDir, 'sidebar-app-window.mjs');
+	await writeFile(script, MCP_SCRIPT);
+	const show = async (title: string, prefix = '') => {
+		const params = path.join(tempDir, `sidebar-${title}.json`);
+		await writeFile(params, JSON.stringify({ title, html: HELLO }));
+		await submitTerminalCommand(
+			mainWindow,
+			`${prefix}'${process.execPath}' '${script}' show_window '${params}'`,
+			activeTerminalPanel(mainWindow),
+		);
+	};
+	await show('First');
+	const first = windowTitled(mainWindow, 'First');
+	await expect(view(first).locator('#greeting')).toHaveText('Hello world', { timeout: 20_000 });
+	await expect(badge(dock, '1 app window')).toBeVisible();
+	await expect(badge(owner, '1 app window')).toBeVisible();
+	await expect(badge(other)).toHaveCount(0);
+	if (capture) {
+		await owner.dblclick();
+		const input = owner.getByRole('textbox');
+		const longTitle = 'Terminal 2 — Review the deployment plan and confirm the selected environment';
+		await input.fill(longTitle);
+		await input.press('Enter');
+		const title = owner.locator('.folders-tree__name');
+		await expect(title).toHaveText(longTitle);
+		expect(await title.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+	}
+
+	const gate = await commandGate(tempDir);
+	await show('Second', `${gate.wait}; `);
+	await other.click();
+	await expect(other).toHaveAttribute('aria-selected', 'true');
+	await expect(first).toBeHidden();
+	await gate.open();
+	await expect(badge(owner, '2 app windows, new')).toBeVisible({ timeout: 20_000 });
+	await expect(badge(other)).toHaveCount(0);
+	await captureAppearance('dark', 'unseen');
+	await captureAppearance('light', 'unseen');
+	await owner.click();
+	await expect(badge(owner, '2 app windows')).toBeVisible();
+	await expect(badge(dock, '2 app windows')).toBeVisible();
+
+	const second = windowTitled(mainWindow, 'Second');
+	await expect(first).toHaveAttribute('data-placement', 'tab');
+	await settled(second);
+	await captureAppearance('light', 'active');
+	await captureAppearance('dark', 'active');
+	await second.getByRole('button', { name: 'Close window' }).click();
+	await expect(badge(owner, '1 app window')).toBeVisible();
+	await first.getByRole('button', { name: 'Close First' }).click();
+	await expect(badge(owner)).toHaveCount(0);
+	await expect(badge(dock)).toHaveCount(0);
 });
 
 // A view that sends a picture with its answer. The text ends in a backslash so
