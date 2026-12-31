@@ -456,6 +456,73 @@ test('macros: add with a new category, Keep both naming, conflict is changed sin
 	assert.equal(stale[0].outcome, 'changedSinceReview');
 });
 
+// @covers server-import-export: Clash choices by kind
+test('Keep both reserves the names of selected additions and dependencies', async (t) => {
+	for (const selection of ['explicit selection', 'automation dependency']) {
+		await t.test(selection, async () => {
+			const dependency = selection === 'automation dependency';
+			const local = fakeServer({
+				macros: [macro('source', 'Build', 'copy me'), macro('reserved', 'Build (2)', 'keep my name')],
+				automations: dependency ? [automationRunning('a1', 'reserved')] : [],
+			});
+			const vms = fakeServer({ macros: [macro('existing', 'Build', 'original')] });
+			const [source, target] = await columns({ local, vms });
+			const plan = buildPlan({
+				sourceId: source.id,
+				source: source.snapshot!,
+				rows: buildMatrix([source, target], source.id),
+				selectedKeys: new Set(['macro:build', dependency ? 'automation:nightly prune' : 'macro:build (2)']),
+				targets: [{ id: target.id, snapshot: target.snapshot! }],
+			});
+			const [clash, addition] = plan.targets[0].nodes;
+			assert.equal(addition.name, 'Build (2)');
+			assert.equal(addition.status, 'add');
+			assert.equal(addition.dependency, dependency);
+
+			const results = await applyPlan(plan, new Map([[clash.id, 'keepBoth']]), new Map(), () => vms.clients);
+
+			assert.deepEqual(results.map((result) => result.outcome), dependency ? ['added', 'added', 'added'] : ['added', 'added']);
+			assert.deepEqual(
+				vms.state.macros
+					.map((item) => [item.title, item.steps[0].content] as const)
+					.sort(([left], [right]) => left.localeCompare(right, 'en')),
+				[['Build', 'original'], ['Build (2)', 'keep my name'], ['Build (3)', 'copy me']],
+			);
+			if (dependency) {
+				const reserved = vms.state.macros.find((item) => item.title === 'Build (2)');
+				assert.equal(vms.state.automations[0].action.macroId, reserved?.id);
+			}
+		});
+	}
+});
+
+// @covers server-import-export: Clash choices by kind
+test('Keep both reserves normalized names per target and kind', async () => {
+	const local = fakeServer({
+		macros: [macro('source', 'Build', 'copy me'), macro('reserved', 'build (2)')],
+		templates: [template('t1', 'Build (4)', ['test'])],
+	});
+	const filled = fakeServer({ macros: [macro('x1', 'Build', 'original'), macro('x3', 'Build (3)')] });
+	const vms = fakeServer({ macros: [macro('v1', 'Build', 'original')] });
+	const [source, ...targets] = await columns({ local, filled, vms });
+	const plan = buildPlan({
+		sourceId: source.id,
+		source: source.snapshot!,
+		rows: buildMatrix([source, ...targets], source.id),
+		selectedKeys: new Set(['macro:build', 'macro:build (2)', 'workflowTemplate:build (4)']),
+		targets: targets.map(({ id, snapshot }) => ({ id, snapshot: snapshot! })),
+	});
+	const clashes = plan.targets.flatMap(({ nodes }) => nodes.filter((node) => node.status === 'clash'));
+	const decisions = new Map(clashes.map((node) => [node.id, 'keepBoth'] as const));
+	const clients = new Map([['filled', filled.clients], ['vms', vms.clients]]);
+	const results = await applyPlan(plan, decisions, new Map(), (targetId) => clients.get(targetId));
+
+	assert.deepEqual(results.map((result) => result.outcome), Array(6).fill('added'));
+	assert.deepEqual(filled.state.macros.map((item) => item.title).sort(), ['Build', 'Build (3)', 'Build (4)', 'build (2)']);
+	assert.deepEqual(vms.state.macros.map((item) => item.title).sort(), ['Build', 'Build (3)', 'build (2)']);
+	assert.equal(filled.state.templates[0].name, 'Build (4)');
+});
+
 // @covers server-import-export: Item kinds carry only portable content
 test('templates: step ids omitted; shell profiles: custom only, validation warning', async () => {
 	const local = fakeServer({

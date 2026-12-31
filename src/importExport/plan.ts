@@ -318,6 +318,11 @@ export async function applyPlan(
 		const produced = new Map<string, Readonly<{ outcome: Outcome; id?: string }>>();
 		const takenKeys = new Set(target.takenKeys);
 
+		// Reserve original names for all planned additions, including dependencies.
+		for (const node of target.nodes) {
+			if (node.status === 'add') takenKeys.add(node.key);
+		}
+
 		for (const node of target.nodes) {
 			const finish = (outcome: Outcome, id?: string, message?: string) => {
 				produced.set(node.id, { outcome, ...(id === undefined ? {} : { id }) });
