@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decodeFrame, encodeFrame, DEFAULT_PROTOCOL_LIMITS } from "@terminay/protocol";
+import { decodeFrame, encodeFrame, DEFAULT_PROTOCOL_LIMITS, MAX_ID_LENGTH } from "@terminay/protocol";
 import { ClientDisconnectedError, FileObservationClient, createHostCapabilityProvider, TerminayClient } from "../dist/index.js";
 
 test("host capabilities are normalized and enforced", () => {
@@ -188,22 +188,51 @@ test("a reconnect watermark must be canonical and internally consistent", () => 
 	}
 });
 
-async function connectedClient() {
+async function connectedClient(clientId = "test-client") {
   const transport = createTransport();
-  const client = new TerminayClient({ transport, clientId: "test-client" });
+  const client = new TerminayClient({ transport, clientId });
   const connecting = client.connect();
   transport.push({
     type: "server_hello",
     protocolVersion: 1,
     serverId: "server-1",
     serverVersion: "test",
-    clientId: "test-client",
+    clientId,
     capabilities: [],
     limits: DEFAULT_PROTOCOL_LIMITS,
     authScope: "write",
   });
   await connecting;
   return { client, transport };
+}
+
+for (const length of [1, MAX_ID_LENGTH - 2, MAX_ID_LENGTH - 1, MAX_ID_LENGTH]) {
+  // @covers server-runtime-and-protocol: Connection-scoped concurrent command idempotency
+  test(`command IDs are valid on the wire with a ${length}-character client ID`, async (t) => {
+    const { client, transport } = await connectedClient("c".repeat(length));
+    t.after(() => client.close());
+
+    async function send(commandId) {
+      const pending = client.commandWithBody("workspace.mutate", {}, Uint8Array.of(1), { commandId });
+      const { envelope } = transport.frames.at(-1);
+      assert.equal(envelope.type, "command");
+      transport.push({ type: "command_result", commandId: envelope.commandId, correlationId: envelope.correlationId, ok: true });
+      await pending;
+      return envelope.commandId;
+    }
+
+    const explicitId = "custom:".padEnd(MAX_ID_LENGTH, "x");
+    assert.equal(await send(explicitId), explicitId);
+
+    const generatedIds = new Set();
+    // Cross the rollover from z to 10 in the base-36 counter.
+    for (let index = 0; index < 37; index += 1) {
+      const commandId = await send();
+      assert.ok(commandId.length <= MAX_ID_LENGTH);
+      assert.ok(!generatedIds.has(commandId), `reused command ID ${commandId}`);
+      generatedIds.add(commandId);
+    }
+  });
 }
 
 test("live terminal presentation does not move the durable connection watermark backwards", async () => {
