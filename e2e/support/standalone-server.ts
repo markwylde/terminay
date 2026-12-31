@@ -10,6 +10,7 @@ const KILL_GRACE_MS = 5_000;
 const MAX_STDERR_LENGTH = 64 * 1024;
 
 export type StandaloneServer = Readonly<{
+	dataRoot: string;
 	pairingUrl: string;
 	stop: () => Promise<void>;
 }>;
@@ -147,7 +148,7 @@ export async function startStandaloneServer(
 			READINESS_TIMEOUT_MS,
 			'Starting the standalone server',
 		);
-		return { pairingUrl, stop };
+		return { dataRoot, pairingUrl, stop };
 	} catch (error) {
 		let cleanupError: unknown;
 		try {

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -7,6 +7,7 @@ import {
   MAX_RECORDING_CHUNK_BYTES,
   RecordingService,
   RecordingServiceError,
+  ServerRecordingAdapter,
 } from "../dist/index.js";
 
 async function filesUnder(root) {
@@ -137,6 +138,76 @@ test("server refuses a date directory that resolves outside its recording root",
   assert.equal(service.start("outside-root").status, "failed");
   assert.deepEqual(await readdir(outside), []);
   assert.equal((await stat(outside)).mode & 0o777, 0o775);
+});
+
+// @covers recording: Recording failure does not affect the PTY
+test("an explicit start retries recording after the recording folder recovers", async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "terminay-server-recording-retry-"));
+  const root = join(home, "recordings");
+  const date = "2026-12-22";
+  const day = join(root, date);
+  await mkdir(root);
+  await writeFile(day, "blocks creation of the dated directory");
+  const service = new RecordingService({
+    homeDirectory: home,
+    recordingRoot: root,
+    now: () => new Date(`${date}T12:00:00Z`),
+    defaultRecordNewTerminals: true,
+  });
+  t.after(async () => {
+    service.shutdown();
+    await rm(home, { recursive: true, force: true });
+  });
+
+  const states = [];
+  t.after(service.subscribe((state) => states.push(state)));
+  const failed = service.start("session-a");
+  assert.equal(failed.status, "failed");
+  assert.ok(failed.recordingId);
+  assert.ok(failed.errorMessage);
+  const latestFailure = service.start("session-a", { recordingId: failed.recordingId });
+  assert.equal(latestFailure.status, "failed");
+  assert.deepEqual(service.stop("session-a"), latestFailure);
+  assert.deepEqual(states, [failed, latestFailure]);
+
+  await rename(day, join(home, "blocker"));
+  await mkdir(day);
+  service.appendOutput("session-a", "before retry\n");
+  assert.deepEqual(service.startIfEnabled("session-a"), latestFailure);
+  let exited = true;
+  service.setTerminalExitCheck((sessionId) => sessionId === "session-a" && exited);
+  assert.deepEqual(service.start("session-a"), latestFailure);
+  exited = false;
+  const adapter = new ServerRecordingAdapter(service, {
+    serverId: "server-a",
+    resolveSessionProject: () => "project-a",
+  });
+  assert.throws(() => adapter.start({
+    authorization: { serverId: "server-a", projectId: "project-b", scope: "write" },
+    sessionId: "session-a",
+  }), { code: "forbidden" });
+  assert.deepEqual(service.getWorkspaceState("session-a"), latestFailure);
+  assert.deepEqual(await readdir(day), []);
+
+  const control = service.start("session-b");
+  assert.equal(control.status, "recording");
+  const retried = service.start("session-a");
+  assert.equal(retried.status, "recording");
+  assert.notEqual(latestFailure.recordingId, failed.recordingId);
+  assert.notEqual(retried.recordingId, failed.recordingId);
+  assert.notEqual(retried.recordingId, latestFailure.recordingId);
+  assert.equal(service.start("session-a").recordingId, retried.recordingId);
+  service.appendOutput("session-a", "after retry\n");
+  service.stop("session-a");
+  assert.equal(service.getState("session-b").recordingId, control.recordingId);
+  assert.equal(service.getState("session-b").status, "recording");
+  service.stop("session-b");
+
+  assert.equal(service.getWorkspaceState("session-a").status, "idle");
+  assert.equal(service.getWorkspaceState("session-a").recordingId, retried.recordingId);
+  const cast = await readFile(join(day, `${retried.recordingId}.cast`), "utf8");
+  assert.doesNotMatch(cast, /before retry/);
+  assert.match(cast, /after retry/);
 });
 
 // @covers recording: Input recording consent

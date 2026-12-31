@@ -423,7 +423,9 @@ export function TerminalTab(
 				) : (
 					<Circle size={14} />
 				),
-			disabled: recordingStatus === 'failed',
+			disabled:
+				recordingStatus === 'failed' &&
+				(params?.terminalSessionStatus ?? 'running') !== 'running',
 			onClick: () => {
 				if (recordingStatus === 'recording') {
 					params?.onStopRecording?.();

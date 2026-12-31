@@ -207,6 +207,20 @@ test("a failed cast write closes the writer and marks the recording failed", asy
     assert.equal((await readSidecar(root)).recordingState, "failed");
     const later = countFsCalls(() => service.appendOutput("session-fail", "ignored\r\n"));
     assert.equal(later.writeSync, 0, "a failed recording writes nothing more");
+
+    const { cast, sidecar } = await recordingFiles(root);
+    const failedCast = await readFile(cast, "utf8");
+    const failedSidecar = await readFile(sidecar, "utf8");
+    const retried = service.start("session-fail");
+    assert.equal(retried.status, "recording");
+    assert.notEqual(retried.recordingId, state.recordingId);
+    service.appendOutput("session-fail", "first event after retry\r\n");
+    service.stop("session-fail");
+    assert.equal(await readFile(cast, "utf8"), failedCast);
+    assert.equal(await readFile(sidecar, "utf8"), failedSidecar);
+    assert.equal(service.getRecording(retried.recordingId).recordingState, "completed");
+    const retryCast = service.readRecordingChunk({ recordingId: retried.recordingId }).content;
+    assert.match(retryCast, /first event after retry/);
   } finally {
     service.shutdown();
     await rm(home, { recursive: true, force: true });

@@ -275,7 +275,7 @@ export class RecordingService {
 		};
 	}
 
-	/** Starts an explicitly requested recording; repeat starts are idempotent. */
+	/** Starts an explicit recording request. An active recording is reused. */
 	start(
 		sessionId: string,
 		options: RecordingStartOptions = {},
@@ -303,8 +303,6 @@ export class RecordingService {
 			}
 			return this.toState(current);
 		}
-		const priorFailure = this.failed.get(sessionId);
-		if (priorFailure !== undefined) return priorFailure;
 		const now = asDate(options.startedAt, this.options.now());
 		const remembered = this.terminalMetadata.get(sessionId) ?? {};
 		const merged = {
@@ -314,7 +312,12 @@ export class RecordingService {
 				? {}
 				: { environment: safeEnvironment(options.environment) }),
 		};
-		const recordingId = options.recordingId ?? randomUUID();
+		const requestedId = options.recordingId;
+		const recordingId =
+			requestedId !== undefined &&
+			requestedId !== this.failed.get(sessionId)?.recordingId
+				? requestedId
+				: randomUUID();
 		if (!RECORDING_ID_PATTERN.test(recordingId))
 			throw new RecordingServiceError('invalid_id', 'Recording id is invalid.');
 		// The live PTY size is the truth; a terminal that was never resized has
@@ -450,6 +453,7 @@ export class RecordingService {
 				{ schedule: unrefTimer },
 			),
 		};
+		this.failed.delete(sessionId);
 		this.active.set(sessionId, active);
 		this.terminalMetadata.set(sessionId, { ...merged, cols, rows });
 		const state = this.toState(active);
@@ -462,7 +466,8 @@ export class RecordingService {
 		sessionId: string,
 		metadata: RecordingStartOptions = {},
 	): RecordingState {
-		if (!this.resolveDefaultRecording()) return this.getState(sessionId);
+		if (!this.resolveDefaultRecording() || this.failed.has(sessionId))
+			return this.getState(sessionId);
 		return this.start(sessionId, metadata);
 	}
 
