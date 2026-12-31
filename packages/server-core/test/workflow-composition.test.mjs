@@ -465,6 +465,31 @@ test("workflow template saves can reuse a command ID across connections", async 
   }
 });
 
+for (const length of [127, 128]) {
+  // @covers server-runtime-and-protocol: Connection-scoped concurrent command idempotency
+  test(`generated command IDs stay unique with a ${length}-character client ID`, async () => {
+    const server = await composed();
+    try {
+      const clientId = "c".repeat(length);
+      const { client, hello } = await server.connect(clientId);
+      assert.equal(hello.clientId, clientId);
+      const save = (id, expectedRevision) => client.command(
+        WORKFLOW_OPERATIONS.templatesUpsert,
+        { template: { ...template, id, name: id } },
+        { expectedRevision },
+      );
+
+      assert.equal((await save("tpl-1", 1)).revision, 2);
+      const saved = await save("tpl-2", 2);
+      assert.equal(saved.revision, 3);
+      assert.deepEqual(saved.templates.map((item) => item.id), ["tpl-standard", "tpl-1", "tpl-2"]);
+      assert.deepEqual(await client.query(WORKFLOW_OPERATIONS.templatesGet, {}), saved);
+    } finally {
+      await server.close();
+    }
+  });
+}
+
 test("a workflow template retry with the same command ID applies once on its connection", async () => {
   const server = await composed();
   try {

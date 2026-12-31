@@ -9,6 +9,7 @@ import {
   COMMAND_RESULT_BODY_CAPABILITY,
   DEFAULT_PROTOCOL_LIMITS,
   DEFLATE_FRAMES_CAPABILITY,
+  MAX_ID_LENGTH,
   QUERY_RESULT_BODY_CAPABILITY,
   isCompressedFrame,
   negotiateVersion,
@@ -244,7 +245,7 @@ export class TerminayClient {
   async commandWithBody<T extends JsonValue = JsonValue>(operation: string, payload: JsonValue = {}, body = new Uint8Array(), options: CommandOptions = {}): Promise<ClientCommandResult<T>> {
     this.requireConnected();
     if (!(body instanceof Uint8Array)) throw new TypeError("command body must be Uint8Array");
-    const commandId = options.commandId ?? `${this.options.clientId ?? "client"}-${(++this.commandCounter).toString(36)}-${id("cmd")}`.slice(0, 128);
+    const commandId = options.commandId ?? this.nextCommandId();
     const correlationId = id("correlation");
     try {
       const response = await this.sendRequest<CommandResultEnvelope>({
@@ -365,6 +366,12 @@ export class TerminayClient {
       reject = (error) => { if (settled) return; settled = true; rejectPromise(error); };
     });
     return { resolve, reject, promise, get settled() { return settled; } };
+  }
+
+  private nextCommandId(): string {
+    const suffix = `-${(++this.commandCounter).toString(36)}-${id("cmd")}`;
+    const prefix = (this.options.clientId ?? "client").slice(0, MAX_ID_LENGTH - suffix.length);
+    return `${prefix}${suffix}`;
   }
 
   private async sendRequest<T extends QueryResultEnvelope | CommandResultEnvelope>(envelope: Envelope, signal?: AbortSignal, body = new Uint8Array()): Promise<{ readonly envelope: T; readonly body: Uint8Array }> {
