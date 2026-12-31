@@ -2430,7 +2430,7 @@ body.project-tabbar-reordering .project-tabbar {
 }
 
 .macro-launcher-search-icon {
-  color: rgb(var(--tds-ink) / 35%);
+  color: var(--tds-second);
   display: flex;
   align-items: center;
 }
@@ -2438,6 +2438,7 @@ body.project-tabbar-reordering .project-tabbar {
 .macro-launcher-input {
   all: unset;
   flex: 1;
+  min-width: 0;
   color: var(--tds-strong);
   font-size: 18px;
   font-weight: 400;
@@ -2445,7 +2446,8 @@ body.project-tabbar-reordering .project-tabbar {
 }
 
 .macro-launcher-input::placeholder {
-  color: rgb(var(--tds-ink) / 25%);
+  opacity: 1;
+  color: var(--tds-second);
 }
 
 .macro-launcher-shortcut {
@@ -2453,33 +2455,27 @@ body.project-tabbar-reordering .project-tabbar {
   border: 1px solid rgb(var(--tds-ink) / 10%);
   border-radius: 6px;
   padding: 4px 8px;
-  color: rgb(var(--tds-ink) / 40%);
+  color: var(--tds-second);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.05em;
 }
 
-/* The key cap closes the bar when pressed. Its hit area reaches past the cap
-   so a fingertip finds it, and the cap itself keeps its size. */
 button.macro-launcher-close {
-  position: relative;
   flex: none;
-  font-family: inherit;
-  line-height: normal;
+  min-inline-size: var(--tds-hit);
+  padding-block: 0;
   cursor: pointer;
   touch-action: manipulation;
 }
 
-button.macro-launcher-close::after {
-  content: "";
-  position: absolute;
-  inset: -10px -8px;
+.macro-launcher-close:is(:hover, :focus-visible) .macro-launcher-shortcut {
+  background: var(--tds-hover);
+  color: var(--tds-strong);
 }
 
-button.macro-launcher-close:hover,
-button.macro-launcher-close:focus-visible {
-  background: rgb(var(--tds-ink) / 14%);
-  color: rgb(var(--tds-ink) / 80%);
+.macro-launcher-close-label {
+  display: none;
 }
 
 .macro-launcher-list {
@@ -2512,7 +2508,7 @@ button.macro-launcher-close:focus-visible {
 
 .macro-launcher-group-label {
   padding: 0 8px;
-  color: rgb(var(--tds-ink) / 34%);
+  color: var(--tds-second);
   font-size: 10px;
   font-weight: 800;
   line-height: 1.2;
@@ -2591,19 +2587,15 @@ button.macro-launcher-close:focus-visible {
 }
 
 .macro-launcher-item-description {
-  color: rgb(var(--tds-ink) / 45%);
+  color: var(--tds-second);
   font-size: 12px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.macro-launcher-item--active .macro-launcher-item-description {
-  color: rgb(var(--tds-ink) / 60%);
-}
-
 .macro-launcher-item-hint {
-  color: rgb(var(--tds-ink) / 30%);
+  color: var(--tds-second);
   font-size: 14px;
 }
 
@@ -2621,17 +2613,21 @@ button.macro-launcher-close:focus-visible {
   border: 1px solid rgb(var(--tds-ink) / 10%);
   border-radius: 6px;
   background: rgb(var(--tds-ink) / 6%);
-  color: rgb(var(--tds-ink) / 46%);
+  color: var(--tds-second);
   font-size: 11px;
   font-weight: 700;
   line-height: 1.2;
   text-align: center;
 }
 
+.macro-launcher-item--active .macro-launcher-command-shortcut {
+  background: rgb(var(--tds-ink) / 2%);
+}
+
 .macro-launcher-empty {
   padding: 40px 20px;
   text-align: center;
-  color: rgb(var(--tds-ink) / 40%);
+  color: var(--tds-second);
   font-size: 14px;
 }
 
@@ -2646,15 +2642,40 @@ button.macro-launcher-close:focus-visible {
 
 .macro-launcher-footer-hint {
   font-size: 11px;
-  color: rgb(var(--tds-ink) / 35%);
+  color: var(--tds-second);
   display: flex;
   align-items: center;
   gap: 4px;
 }
 
 .macro-launcher-key {
-  color: rgb(var(--tds-ink) / 60%);
+  color: var(--tds-second);
   font-weight: 700;
+}
+
+@media (pointer: coarse) {
+  .macro-launcher-search-container {
+    padding-block: calc((var(--tds-r2) - var(--tds-hit)) / 2);
+  }
+
+  .macro-launcher-input {
+    min-block-size: var(--tds-hit);
+  }
+
+  .macro-launcher-shortcut,
+  .macro-launcher-item-actions,
+  .macro-launcher-footer {
+    display: none;
+  }
+
+  .macro-launcher-close-label {
+    display: inline;
+  }
+
+  .macro-launcher-item-description {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 .terminal-switcher {
