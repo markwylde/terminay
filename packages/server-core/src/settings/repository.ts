@@ -1,4 +1,5 @@
 import type { JsonValue } from '@terminay/protocol';
+import { CommandOutcomes } from '../commandOutcomes.js';
 import { classifySetting, isServerSettingPath } from './classification.js';
 import { cloneDefaultServerSettings } from './defaults.js';
 import { migrateServerSettings, normalizeServerSettings } from './normalize.js';
@@ -22,8 +23,8 @@ export class ServerSettingsRepository {
 	 * the state the previous one committed. Work on the queue must never await
 	 * another `apply()`: listeners are called synchronously and not awaited,
 	 * and backend hooks must not call back into the repository. */
-	private queue: Promise<unknown> = Promise.resolve();
-	private readonly outcomes = new Map<string, SettingsApplyResult>();
+	private queue: Promise<void> = Promise.resolve();
+	private readonly outcomes = new CommandOutcomes<SettingsApplyResult>();
 	private readonly listeners = new Set<(state: ServerSettingsState) => void>();
 
 	constructor(private readonly backend: SettingsBackend) {}
@@ -106,9 +107,7 @@ export class ServerSettingsRepository {
 	commandOutcome(
 		commandId: string | undefined,
 	): SettingsApplyResult | undefined {
-		if (commandId === undefined) return undefined;
-		const outcome = this.outcomes.get(commandId);
-		return outcome === undefined ? undefined : cloneSettings(outcome);
+		return this.outcomes.get(commandId);
 	}
 
 	/** Subscribe to committed server-setting snapshots. Observer failures are
@@ -126,7 +125,10 @@ export class ServerSettingsRepository {
 
 	private enqueue<T>(work: () => Promise<T>): Promise<T> {
 		const next = this.queue.then(work, work);
-		this.queue = next.catch(() => undefined);
+		this.queue = next.then(
+			() => undefined,
+			() => undefined,
+		);
 		return next;
 	}
 
@@ -134,10 +136,8 @@ export class ServerSettingsRepository {
 		envelope: SettingsCommandEnvelope,
 	): Promise<SettingsApplyResult> {
 		const current = this.current ?? (await this.load());
-		if (envelope.commandId !== undefined) {
-			const prior = this.outcomes.get(envelope.commandId);
-			if (prior !== undefined) return cloneSettings(prior);
-		}
+		const prior = this.outcomes.get(envelope.commandId);
+		if (prior !== undefined) return prior;
 		if (
 			envelope.expectedRevision !== undefined &&
 			envelope.expectedRevision !== current.revision
@@ -151,9 +151,8 @@ export class ServerSettingsRepository {
 					message: 'settings revision is stale',
 				},
 			};
-			if (envelope.commandId !== undefined)
-				this.outcomes.set(envelope.commandId, result);
-			return cloneSettings(result);
+			this.outcomes.remember(envelope.commandId, result);
+			return result;
 		}
 		let nextSettings: SettingsObject;
 		const nextReferences = current.secretReferences;
@@ -204,9 +203,8 @@ export class ServerSettingsRepository {
 			cursor: next.cursor,
 			state: cloneSettings(next),
 		};
-		if (envelope.commandId !== undefined)
-			this.outcomes.set(envelope.commandId, result);
-		return cloneSettings(result);
+		this.outcomes.remember(envelope.commandId, result);
+		return result;
 	}
 
 	async update(

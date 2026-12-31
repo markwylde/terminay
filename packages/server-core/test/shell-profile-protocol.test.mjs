@@ -67,6 +67,23 @@ test("create assigns a server ID and duplicate delivery is idempotent", async ()
   assert.equal(settings.revision, 1);
 });
 
+test("direct shell profile retries are recognized until their settings outcome is evicted", async () => {
+  const { service, settings } = await fixture();
+  const input = { ...profile, id: "profile:direct" };
+  const first = await service.create(input, 0, "direct-create");
+  assert.equal(first.ok, true);
+  assert.deepEqual(await service.create(input, 0, "direct-create"), first);
+  assert.equal(settings.revision, 1);
+
+  for (let index = 0; index < 512; index++) {
+    const conflict = await settings.set("shell.extraArgs", "--stale", 0, `conflict-${index}`);
+    assert.equal(conflict.ok, false);
+  }
+  assert.equal(settings.commandOutcome("direct-create"), undefined);
+  await assert.rejects(service.create(input, 0, "direct-create"), /shell profile already exists/);
+  assert.equal(settings.revision, 1);
+});
+
 // @covers server-runtime-and-protocol: Connection-scoped concurrent command idempotency
 // @covers shell-profiles-and-terminal-launch: Profile identity and fields
 test("shell profile creates can reuse a command ID across connections", async () => {
