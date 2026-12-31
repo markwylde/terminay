@@ -1137,6 +1137,11 @@ Preview SHALL render a file of preview kind `html` as a web page inside a frame 
 - **THEN** Preview is reported unavailable for the HTML file with the reason
 - **AND** the file opens in Text
 
+#### Scenario: Returning to an open HTML preview
+
+- **WHEN** a user switches from an HTML preview to another tab in the same worktree or a tab in another worktree and returns to the open file tab
+- **THEN** Preview remains selected and the HTML page renders in its sandbox without requiring the user to toggle modes
+
 ### Requirement: HTML preview resources stay within the project
 
 An HTML preview SHALL load a resource the page references by relative path — a stylesheet, script, image, font, or media file named in its markup, or a resource named by a `url()` or `@import` in such a stylesheet — when that path resolves, relative to the file's folder, to a file within the server-authorized project scope. Each resource SHALL be obtained through bounded server file reads, and the number and total size of resources for one preview SHALL be bounded. A reference that resolves outside the authorized scope, that exceeds a bound, or that cannot be read SHALL NOT load, and the rest of the page SHALL still render. The page SHALL have no network access: its content security policy SHALL allow no external origin, so a resource addressed to an external origin SHALL NOT load, a fetch, XMLHttpRequest, WebSocket, EventSource, or beacon from page script SHALL be refused, a form SHALL NOT submit, and the policy SHALL ask for WebRTC to be blocked.
