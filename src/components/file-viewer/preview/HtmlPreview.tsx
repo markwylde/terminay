@@ -189,7 +189,6 @@ function PageFrame({ hidden, linkState, name, onGone, onReady, page }: PageFrame
   const focusQuestionRef = useRef(0)
 
   useEffect(() => {
-    let resourceSent = false
     const timer = setTimeout(() => onReady(page.id), READY_TIMEOUT_MS)
     const onMessage = (event: MessageEvent): void => {
       const frame = frameRef.current
@@ -197,9 +196,8 @@ function PageFrame({ hidden, linkState, name, onGone, onReady, page }: PageFrame
       const data = event.data as Record<string, unknown> | null
       if (typeof data !== 'object' || data === null) return
       if (data.method === APP_VIEW_PROXY_READY) {
-        // Once per proxy document: its frame takes one document and no other.
-        if (resourceSent) return
-        resourceSent = true
+        // Dockview can detach and reattach the iframe without unmounting this
+        // component. Each fresh proxy accepts the prepared document once.
         frame.contentWindow?.postMessage(
           { jsonrpc: '2.0', method: APP_VIEW_RESOURCE_READY, params: { html: page.html, allow: '' } },
           '*',

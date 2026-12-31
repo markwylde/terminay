@@ -130,4 +130,12 @@ test('an HTML file opens as a sandboxed page that loads only project files', asy
     mainWindow.locator('[data-html-preview-notice="gone"]:visible').getByRole('button', { name: 'Reload' }),
   ).toBeVisible()
   expect(mainWindow.frames().filter((candidate) => candidate.url().includes('terminay-leave.invalid'))).toEqual([])
+
+  // Returning from a different file tab restores the unsaved page in its sandbox.
+  await mainWindow.locator('.project-workspace--active .dv-tab').getByText('index.html', { exact: true }).click()
+  await expect(switcher.getByRole('tab', { name: 'Preview', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expectPreviewHeading(mainWindow, 'Edited page')
+  await expect(frame.locator('#heading')).toHaveCSS('color', 'rgb(1, 2, 3)')
+  await expect(frame.locator('#parent')).toHaveText('blocked')
+  expect(await frame.locator('body').evaluate(() => self.origin)).toBe('null')
 })
