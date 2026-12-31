@@ -154,6 +154,54 @@ code { border-radius: 6px; background: var(--tds-terminal); color: var(--tds-tex
   color: var(--tds-text);
 }
 
+.browser-host-shell__browser-connection {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: safe center;
+  overflow: auto;
+}
+
+.browser-host-shell__connection-message {
+  display: grid;
+  justify-self: stretch;
+  justify-items: center;
+  gap: inherit;
+  text-wrap: balance;
+}
+
+.browser-host-shell__connection-message h1 {
+  color: var(--tds-strong);
+  font-size: var(--tds-size-head);
+}
+
+.browser-host-shell__connection-message p {
+  color: var(--tds-second);
+  font-size: var(--tds-size-body);
+}
+
+.browser-host-shell__connection-details {
+  justify-self: stretch;
+  font-size: var(--tds-size-body);
+}
+
+.browser-host-shell__connection-details summary {
+  min-block-size: var(--tds-hit);
+  align-content: center;
+  color: var(--tds-link);
+  cursor: pointer;
+}
+
+.browser-host-shell__connection-details summary:focus-visible {
+  outline: 2px solid var(--tds-focus);
+  border-radius: var(--tds-radius);
+}
+
+.browser-host-shell__connection-details p {
+  color: var(--tds-text);
+  font-family: var(--tds-mono);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .browser-host-workspace {
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr);

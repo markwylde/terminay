@@ -67,12 +67,14 @@ import {
 	type DesktopByteBridge,
 	type DesktopHostBridge,
 } from './desktopByteTransport';
+import { recoveryBlockReason } from './sessionConnectAttempt';
 import {
 	getSessionTransportHost,
 	leaveManagerSession,
 } from './sessionTransportHost';
 import { createWebClientId } from './webClientIdentity';
 import {
+	Button,
 	ConfirmProvider,
 	DesignRoot,
 	formatClock,
@@ -118,6 +120,15 @@ function LoadingDots(): React.JSX.Element {
 			{Array.from({ length: 5 }, (_, index) => (
 				<span key={index} />
 			))}
+		</div>
+	);
+}
+
+function ConnectionLoadingBrand() {
+	return (
+		<div className="browser-host-shell__connection-brand">
+			<TerminayMark className="browser-host-shell__connection-logo" />
+			<LoadingDots />
 		</div>
 	);
 }
@@ -410,6 +421,12 @@ export default function SessionWorkspaceApp(): React.JSX.Element {
 						dispatchDesktopPairing({ type: 'dismissed' }),
 				};
 
+	const browserSession = getSessionTransportHost() !== undefined;
+	const browserStatus =
+		browserSession && terminalClientContext === undefined
+			? browserConnectionStatus(primary)
+			: undefined;
+
 	let content: ReactNode;
 	if (terminalClientContext !== undefined) {
 		const connectionRoute: Omit<SharedConnectionsRouteBodyProps, 'state'> = {
@@ -470,10 +487,37 @@ export default function SessionWorkspaceApp(): React.JSX.Element {
 				</div>
 			</div>
 		);
+	} else if (browserStatus !== undefined) {
+		content = (
+			<main className="browser-host-shell">
+				<section className="browser-host-shell__panel browser-host-shell__connection-state browser-host-shell__browser-connection">
+					<div
+						className="browser-host-shell__connection-message"
+						aria-busy={browserStatus.busy}
+					>
+						{browserStatus.busy && <ConnectionLoadingBrand />}
+						<h1>{browserStatus.heading}</h1>
+						{browserStatus.guidance && <p>{browserStatus.guidance}</p>}
+					</div>
+					{browserStatus.canRetry && (
+						<Button kind="primary" onClick={recoverConnection}>
+							Retry now
+						</Button>
+					)}
+					{error !== undefined && (
+						<details className="browser-host-shell__connection-details">
+							<summary>Technical details</summary>
+							<p>{error}</p>
+						</details>
+					)}
+					{(phase === 'ready' || error !== undefined) && (
+						<ConnectionStateServers host={connectionHost} />
+					)}
+				</section>
+			</main>
+		);
 	} else {
-		const showConnectingMessage =
-			getSessionTransportHost() !== undefined ||
-			desktopContext?.profile?.isLocal === false;
+		const showConnectingMessage = desktopContext?.profile?.isLocal === false;
 
 		content = (
 			<main className="browser-host-shell">
@@ -483,10 +527,7 @@ export default function SessionWorkspaceApp(): React.JSX.Element {
 					aria-busy={phase === 'connecting'}
 				>
 					{(phase === 'connecting' || phase === 'reconnecting') && (
-						<div className="browser-host-shell__connection-brand">
-							<TerminayMark className="browser-host-shell__connection-logo" />
-							<LoadingDots />
-						</div>
+						<ConnectionLoadingBrand />
 					)}
 					{(phase !== 'connecting' || showConnectingMessage) && (
 						<h1>
@@ -547,6 +588,14 @@ export default function SessionWorkspaceApp(): React.JSX.Element {
 			>
 				<ServerUpgradeBoardHost>
 					{content}
+					{browserSession && (
+						<div
+							className="tds-sr browser-host-shell__connection-announcement"
+							role="status"
+						>
+							{browserStatus?.announcement}
+						</div>
+					)}
 					<ServerUpgradeModal profileId={primary?.profileId} />
 					<ServerDiagnosticsBinding />
 					<ConnectedAccountAccessPrompt />
@@ -618,6 +667,73 @@ function SessionReconnecting({
 function sentence(text: string): string {
 	const trimmed = text.trim();
 	return /[.!?…]$/u.test(trimmed) ? trimmed : `${trimmed}.`;
+}
+
+function browserConnectionStatus(
+	primary: WorkspaceConnection | undefined,
+): Readonly<{
+	heading: string;
+	guidance?: string;
+	announcement?: string;
+	busy: boolean;
+	canRetry: boolean;
+}> {
+	const phase = presentationPhase(primary);
+	const error = primary?.error;
+	const blocker = recoveryBlockReason(error);
+	if (phase !== 'ready') {
+		// On a first load, the registry can report connecting again after a failure.
+		if (phase === 'connecting' && error === undefined)
+			return {
+				heading: 'Connecting to Terminay…',
+				busy: true,
+				canRetry: false,
+			};
+		const heading = 'Trying to reconnect';
+		const guidance =
+			error !== undefined && blocker === undefined
+				? 'The server didn’t respond. Check your connection or retry now.'
+				: 'Trying to reach the server…';
+		return {
+			heading,
+			guidance,
+			announcement: `${heading}. ${primary?.attemptInFlight ? 'Retrying now.' : guidance}`,
+			busy: true,
+			canRetry: true,
+		};
+	}
+	if (primary?.phase === 'incompatible') {
+		const updateClient =
+			primary.compatibility?.state === 'incompatible' &&
+			primary.compatibility.upgrade === 'client';
+		const heading = updateClient
+			? 'Terminay needs updating'
+			: 'This server needs updating';
+		const guidance = updateClient
+			? 'Update Terminay before reconnecting.'
+			: 'Update the server before reconnecting.';
+		return {
+			heading,
+			guidance,
+			announcement: `${heading}. ${guidance}`,
+			busy: false,
+			canRetry: false,
+		};
+	}
+	const heading = 'Connection unavailable';
+	const guidance =
+		blocker === 'window-limit'
+			? 'Close another window connected to this server, then retry.'
+			: blocker === 'pairing-required'
+				? 'Open a new pairing link to restore access to this server.'
+				: 'Check that the server is available, then retry.';
+	return {
+		heading,
+		guidance,
+		announcement: `${heading}. ${guidance}`,
+		busy: false,
+		canRetry: true,
+	};
 }
 
 /** What the shell shows. An unreachable primary is presented as idle, as it

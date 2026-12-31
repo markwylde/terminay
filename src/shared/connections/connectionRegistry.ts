@@ -98,6 +98,8 @@ export type WorkspaceConnection = Readonly<{
 	phase: ConnectionPhase;
 	error?: string;
 	recoveryProgress?: 'checking' | 'retrying';
+	/** The current attempt is running, apart from time spent waiting in backoff. */
+	attemptInFlight?: true;
 	workspaceGeneration?: number;
 	hello?: ServerHello;
 	compatibility?: ConnectionCompatibility;
@@ -335,6 +337,7 @@ class ConnectionEntry {
 			phase: this.phase,
 			agentStatusStore: this.agentStatusStore,
 			retry: () => this.retry(),
+			...(this.loop.gate.inFlight ? { attemptInFlight: true as const } : {}),
 			...(this.workspaceGeneration === undefined
 				? {}
 				: { workspaceGeneration: this.workspaceGeneration }),
