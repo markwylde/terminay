@@ -49,6 +49,30 @@ A schedule trigger SHALL be a standard five-field cron expression evaluated in t
 
 The **Every (minutes)** field SHALL remain available at an interval of `1`. Entering `1` SHALL keep focus in the field while typing, and leaving the field SHALL keep it available until the schedule is set with another preset or the raw cron expression. Whole-minute intervals from 1 through 59 entered by typing, pasting, or stepping SHALL update the cron expression and next-run preview. The editor SHALL keep incomplete or out-of-range input available for correction, hide its next runs, and refuse to save it with a reason on the interval field. These interactions SHALL work in the desktop and compact layouts.
 
+In the desktop and compact editor, choosing **Custom (cron)** in **Repeat** SHALL preserve the current expression, clear any preset-only input drafts, hide the preset-only fields, and focus the **Cron expression** field with the whole expression selected. An editor whose initial expression has no matching preset SHALL open in Custom mode. In Custom mode the editor SHALL keep **Custom (cron)** selected while the expression is edited, including when it matches a preset, until a preset is chosen in Repeat. The schedule description and next runs SHALL reflect the current expression.
+
+#### Scenario: Open Custom from a preset
+
+- **WHEN** a user selects **Custom (cron)** from a default 15-minute or pasted 10-minute interval
+- **THEN** Repeat reads **Custom (cron)**, the interval field is hidden, and the existing expression is focused and selected with its next five runs still shown
+
+#### Scenario: Edit a custom expression that matches a preset
+
+- **WHEN** a user edits a custom expression to one that matches a preset
+- **THEN** the editor remains in Custom mode and previews that expression's next five runs
+- **WHEN** the user then chooses a preset in Repeat
+- **THEN** that preset is selected and determines the expression and next runs
+
+#### Scenario: Open Custom with a refused preset input
+
+- **WHEN** a user enters an invalid time for a daily preset and then chooses **Custom (cron)**
+- **THEN** the time field and its error are hidden, and the last valid expression determines the preview and can be saved
+
+#### Scenario: Reopen an expression with no matching preset
+
+- **WHEN** a user opens an automation with a schedule that matches no preset and edits it to one that matches a preset
+- **THEN** Repeat starts and stays on **Custom (cron)** and the preview reflects the edited expression
+
 #### Scenario: Preset produces an expression
 
 - **WHEN** a user chooses "every hour at minute 0"
