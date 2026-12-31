@@ -574,6 +574,88 @@ test('bundle: round trip, automation-only export includes its macro, refusals', 
 	assert.throws(() => decodeBundle(' '.repeat(4 * 1024 * 1024 + 1)), /4 MiB/);
 });
 
+for (const { scenario, title, content } of [
+	{ scenario: 'escape-heavy step text', title: 'Multiline', content: 'line\n'.repeat(3000) },
+	{ scenario: 'a long macro title', title: 'T'.repeat(201), content: 'go' },
+]) {
+	// @covers server-import-export: Bundle file import
+	test(`bundle: round-trips ${scenario} (#1721)`, async () => {
+		const local = fakeServer({ macros: [macro('m', title, content)] });
+		const snapshot = await readColumn(local.clients);
+		assert.equal(snapshot.macro.state, 'ok');
+		const bundle = decodeBundle(encodeBundle(snapshot.macro.items, 'Local', new Date(0)));
+		assert.equal(bundle.items.length, 1);
+		assert.equal(bundle.items[0].name, title);
+		assert.deepEqual(bundle.items[0].content.steps, [{ type: 'type', content }]);
+	});
+}
+
+// @covers server-import-export: Bundle file import
+test('bundle: checks each decoded macro string at the UTF-8 byte limit', async () => {
+	const title = '🦉'.repeat(4096);
+	const description = `${'界'.repeat(5461)}a`;
+	const escapedText = `${'é\n'.repeat(5461)}a`;
+	const definition = { ...macro('m', title, escapedText), description };
+	definition.steps.push({ id: 'm-s2', type: 'key', key: 'Enter' });
+	const local = fakeServer({ macros: [macro('small', 'Small'), definition] });
+	const snapshot = await readColumn(local.clients);
+	assert.equal(snapshot.macro.state, 'ok');
+	const bundle = decodeBundle(encodeBundle(snapshot.macro.items, 'Local', new Date(0)));
+	const [small, item] = bundle.items;
+	const steps = [{ type: 'type', content: escapedText }, { type: 'key', key: 'Enter' }];
+	assert.equal(item.name, title);
+	assert.equal(item.content.description, description);
+	assert.deepEqual(item.content.steps, steps);
+
+	const refusals = [
+		{ item: { ...item, name: `${title}a` }, reason: /macro title is longer than 16384 bytes/ },
+		{
+			item: { ...item, name: 'Boundary', content: { ...item.content, description: `${description}a` } },
+			reason: /description is longer than 16384 bytes/,
+		},
+		{
+			item: {
+				...item,
+				name: 'Boundary',
+				content: { ...item.content, steps: [steps[0], { type: 'key', key: `${title}a` }] },
+			},
+			reason: /step 2 has text longer than 16384 bytes/,
+		},
+		{
+			item: { ...item, name: 'Boundary', content: { ...item.content, category: 'C'.repeat(65) } },
+			reason: /category is longer than 64/,
+		},
+		{
+			item: { kind: 'automation', name: 'A'.repeat(201), content: {} },
+			reason: /an item name is longer than 200/,
+		},
+	];
+	for (const { item: invalid, reason } of refusals) {
+		assert.throws(
+			() => decodeBundle(JSON.stringify({ ...bundle, items: [small, invalid] })),
+			{ name: 'BundleError', message: reason },
+		);
+	}
+});
+
+// @covers server-import-export: Bundle file import
+test('bundle: keeps the macro step structure bounded', async () => {
+	const local = fakeServer({ macros: [macro('m', '🦉'.repeat(201))] });
+	const snapshot = await readColumn(local.clients);
+	assert.equal(snapshot.macro.state, 'ok');
+	const bundle = decodeBundle(encodeBundle(snapshot.macro.items, 'Local', new Date(0)));
+	const [item] = bundle.items;
+
+	for (const extra of [{ ['x'.repeat(18_000)]: '' }, { extra: { text: 'x'.repeat(18_000) } }]) {
+		const steps = [{ type: 'type', content: 'go', ...extra }];
+		const invalid = { ...item, content: { ...item.content, steps } };
+		assert.throws(
+			() => decodeBundle(JSON.stringify({ ...bundle, items: [invalid] })),
+			{ name: 'BundleError', message: `"${'🦉'.repeat(199)}…" step 1 is over its structure size bound` },
+		);
+	}
+});
+
 // @covers server-import-export: Ambiguous dependencies block bundle export
 test('bundle: export refuses an automation with duplicate macro names (#1543)', async (t) => {
 	const local = fakeServer({
