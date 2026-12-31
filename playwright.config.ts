@@ -24,6 +24,7 @@ const browserOnlySpecs = [
   'automation-minute-interval.spec.ts',
   'automation-save-conflict.spec.ts',
   'browser-menu-shortcuts.spec.ts',
+  'command-bar-presentation.spec.ts',
   'documentation-background-index.spec.ts',
   'documentation-open-does-not-save.spec.ts',
   'documentation-sidebar-editor.spec.ts',

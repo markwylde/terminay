@@ -8,7 +8,7 @@
  * that are its own. Both draw the same dialog and move through it the same way.
  */
 
-import { isImeComposing } from '@terminay/design-system';
+import { Button, isImeComposing } from '@terminay/design-system';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
 	Bookmark,
@@ -530,18 +530,21 @@ export function CommandBarDialog({
 								spellCheck={false}
 								autoComplete="off"
 							/>
-							{/* The Escape key cap is a control as well as a hint: a phone has
-							    no Escape key, so this is how the bar closes by touch. */}
-							<button
-								type="button"
-								className="macro-launcher-shortcut macro-launcher-close"
+							<Button
+								kind="quiet"
+								className="macro-launcher-close"
 								onClick={onClose}
 								aria-label="Close command bar"
-								title="Close (Esc)"
+								title="Close command bar"
 								data-terminay-command-bar-close="true"
 							>
-								<span aria-hidden="true">ESC</span>
-							</button>
+								<span className="macro-launcher-shortcut" aria-hidden="true">
+									ESC
+								</span>
+								<span className="macro-launcher-close-label" aria-hidden="true">
+									Close
+								</span>
+							</Button>
 						</div>
 
 						<div ref={listRef} className="macro-launcher-list">
