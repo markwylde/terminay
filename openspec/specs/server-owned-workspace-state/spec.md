@@ -1285,10 +1285,15 @@ read-only.
 
 ### Requirement: Remembered command outcomes are bounded in size
 
-The outcomes the server remembers in order to answer a duplicated command id
-SHALL be bounded both in number and in total bytes, and SHALL NOT each retain a
-copy of the workspace state. When either bound is reached the oldest outcome
-SHALL be dropped first.
+Remembered command outcomes SHALL be bounded in number and total bytes.
+They SHALL NOT each retain a workspace snapshot. The oldest outcome SHALL
+be evicted first.
+
+Both bounds SHALL apply independently to macro and settings repository
+successes and revision conflicts, including their command IDs. A retry with
+a retained outcome SHALL return the original reply without reapplying the
+mutation. When replay is unavailable, the repository SHALL evaluate the
+command against the current revision.
 
 #### Scenario: Many commands on a large workspace
 
@@ -1301,6 +1306,19 @@ SHALL be dropped first.
 - **WHEN** a client resends a command id whose outcome is still remembered
 - **THEN** the recorded outcome is returned and the mutation is not applied
   again
+
+#### Scenario: Repeated macro or settings edits
+
+- **WHEN** direct edits exceed a repository's byte or entry budget
+- **THEN** it evicts the oldest successes or conflicts first and returns the
+  exact original outcome for a retained retry
+
+#### Scenario: Direct command outcome exceeds the repository budget
+
+- **WHEN** the outcome and ID of a direct command cannot fit in the repository's
+  byte budget
+- **THEN** the original caller receives the outcome, older retained outcomes
+  remain available, and a later retry is evaluated against the current revision
 
 ### Requirement: Every running terminal has a place
 
