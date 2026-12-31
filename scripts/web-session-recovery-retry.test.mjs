@@ -6,6 +6,7 @@ import {
 	isUnrecoverableConnectFailure,
 	RECOVERY_BASE_DELAY_MS,
 	RECOVERY_CEILING_DELAY_MS,
+	recoveryBlockReason,
 	RecoveryRetrySchedule,
 } from '../src/web/sessionConnectAttempt.ts';
 
@@ -274,6 +275,23 @@ test('failures a retry cannot fix stop the loop and keep their terminal presenta
 		assert.equal(harness.schedule.armed, false, message);
 		assert.equal(harness.clock.armed, 0, message);
 	}
+});
+
+test('recovery guidance distinguishes window limits from missing access', () => {
+	assert.equal(
+		recoveryBlockReason(
+			new Error('This device already has 8 windows connected to this server.'),
+		),
+		'window-limit',
+	);
+	assert.equal(
+		recoveryBlockReason(new Error('This device was revoked.')),
+		'pairing-required',
+	);
+	assert.equal(
+		recoveryBlockReason(new Error('remote stream failed to open')),
+		undefined,
+	);
 });
 
 test('a transport failure is retried rather than treated as needing a person', () => {

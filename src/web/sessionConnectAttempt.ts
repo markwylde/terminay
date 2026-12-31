@@ -227,22 +227,29 @@ export class RecoveryRetrySchedule {
  * Failures a further attempt cannot fix. These need a person, and retrying
  * them forever would hide that behind a spinner.
  */
-export function isUnrecoverableConnectFailure(cause: unknown): boolean {
+export function recoveryBlockReason(
+	cause: unknown,
+): 'pairing-required' | 'window-limit' | undefined {
 	const message = (
 		cause instanceof Error ? cause.message : String(cause ?? '')
 	).toLowerCase();
-	return (
+	// Retrying cannot free a window slot or restore the device's access.
+	if (message.includes('windows connected to this server'))
+		return 'window-limit';
+	if (
 		message.includes('has not been paired') ||
 		message.includes('host identity changed') ||
 		message.includes('re-pairing is required') ||
 		message.includes('must be paired again') ||
 		message.includes('revoked') ||
 		message.includes('unknown device') ||
-		// The device already holds every window the server allows. Retrying
-		// changes nothing until one of them closes.
-		message.includes('windows connected to this server') ||
 		message.includes('not trusted')
-	);
+	)
+		return 'pairing-required';
+}
+
+export function isUnrecoverableConnectFailure(cause: unknown): boolean {
+	return recoveryBlockReason(cause) !== undefined;
 }
 
 export type RecoveryLoopPhase = 'connecting' | 'reconnecting' | 'ready';
