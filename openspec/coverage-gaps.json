@@ -220,7 +220,6 @@
 	"recording": [
 		"Optional per-terminal recording",
 		"Capture at the routed terminal-stream boundary",
-		"Writer integrity",
 		"Recording surfaces require the canonical client",
 		"Replay executes nothing",
 		"Recording non-goals",
