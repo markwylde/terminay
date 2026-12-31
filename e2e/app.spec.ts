@@ -141,6 +141,7 @@ test('opens the settings window', async ({ electronApp, mainWindow }) => {
 
 // @covers settings-shortcuts-and-desktop-integration: A command has one name
 // @covers settings-shortcuts-and-desktop-integration: A command with no shortcut says Not set
+// @covers settings-shortcuts-and-desktop-integration: Shortcut recording can be cancelled
 test('captures and resets command shortcuts in settings', async ({ electronApp, mainWindow }) => {
   const settingsWindow = await openChildWindow(electronApp, async () => {
     await presentNativeRoute(mainWindow, '/?auxiliary=settings', 'settings')
@@ -150,10 +151,18 @@ test('captures and resets command shortcuts in settings', async ({ electronApp, 
 
   const isMac = await settingsWindow.evaluate(() => navigator.platform.toLowerCase().includes('mac'))
   const terminalShortcutRow = shortcutRow(settingsWindow, /^New terminal tab/)
+  const record = terminalShortcutRow.getByRole('button', { name: 'Record', exact: true })
+  const cancel = terminalShortcutRow.getByRole('button', { name: 'Cancel', exact: true })
+  const more = terminalShortcutRow.getByRole('button', { name: 'New terminal tab shortcut' })
+  const detail = await terminalShortcutRow.locator('.tds-row-detail').innerText()
 
   await recordShortcut(terminalShortcutRow)
   await settingsWindow.keyboard.press(isMac ? 'Meta+Y' : 'Control+Y')
   await expect(terminalShortcutRow).toHaveAttribute('data-shortcut', 'CmdOrCtrl+Y')
+  await expect(record).toBeFocused()
+  await expect(terminalShortcutRow.locator('.tds-row-detail')).toHaveText(detail)
+  await settingsWindow.keyboard.press('Tab')
+  await expect(more).toBeFocused()
 
   await shortcutMenu(terminalShortcutRow, 'Reset to default')
   await expect(terminalShortcutRow).toHaveAttribute('data-shortcut', 'CmdOrCtrl+T')
@@ -167,9 +176,25 @@ test('captures and resets command shortcuts in settings', async ({ electronApp, 
 
   await recordShortcut(terminalShortcutRow)
   await expect(terminalShortcutRow).toHaveAttribute('data-shortcut-listening', 'true')
-  await expect(terminalShortcutRow.locator('.tds-row-value')).toHaveText('Press keys')
+  await expect(cancel).toHaveAccessibleDescription('Press a key combination, or Esc to cancel.')
+  const search = settingsSearch(settingsWindow)
+  await search.focus()
+  await expect(search).toBeFocused()
   await settingsWindow.keyboard.press('Escape')
   await expect(terminalShortcutRow).not.toHaveAttribute('data-shortcut-listening', 'true')
+  await expect(record).toBeFocused()
+  await expect(terminalShortcutRow.locator('.tds-row-detail')).toHaveText(detail)
+  await settingsWindow.keyboard.press('Tab')
+  await expect(more).toBeFocused()
+  await expect(terminalShortcutRow).toHaveAttribute('data-shortcut', 'CmdOrCtrl+T')
+
+  await record.click()
+  await cancel.click()
+  await expect(terminalShortcutRow).not.toHaveAttribute('data-shortcut-listening')
+  await expect(record).toBeFocused()
+  await settingsWindow.keyboard.press('Tab')
+  await expect(more).toBeFocused()
+  await settingsWindow.keyboard.press(isMac ? 'Meta+Y' : 'Control+Y')
   await expect(terminalShortcutRow).toHaveAttribute('data-shortcut', 'CmdOrCtrl+T')
 
   const projectShortcutRow = shortcutRow(settingsWindow, /^New project/)

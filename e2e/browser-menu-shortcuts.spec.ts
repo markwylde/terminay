@@ -1,5 +1,5 @@
 import { realpath } from 'node:fs/promises';
-import type { Page } from '@playwright/test';
+import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, test } from './support/browser-workspace';
 import { activeStartChooser, activeTerminalCwd } from './support/project-start';
 import {
@@ -8,6 +8,7 @@ import {
 	shortcutMenu,
 	shortcutRow,
 } from './support/settings';
+import { reviewImage } from './support/review-images';
 import { setProjectRoot } from './support/ui';
 
 async function openMenu(page: Page, name: 'Terminay' | 'View' | 'Edit') {
@@ -161,6 +162,108 @@ test('unbound project and file explorer commands still run from the browser menu
 	await expect(sidebar).toBeVisible();
 	await selectUnbound('New project', 'Terminay');
 	await expect(activeStartChooser(mainWindow)).toBeVisible();
+});
+
+async function captureLightShortcutRecording(
+	page: Page,
+	settings: Locator,
+	testInfo: TestInfo,
+	width: number,
+	height: number,
+	name: string,
+) {
+	if (process.env.TERMINAY_E2E_REVIEW_IMAGES !== '1') return;
+	await page.setViewportSize({ width: 1120, height: 780 });
+	await settings.getByRole('button', { name: 'Appearance', exact: true }).click();
+	await chooseOption(settings, 'Appearance', 'light');
+	await expect(page.locator('html')).toHaveAttribute('data-tds-theme', 'light');
+	await settings.getByRole('button', { name: 'Shortcuts', exact: true }).click();
+	await page.setViewportSize({ width, height });
+	await recordShortcut(shortcutRow(settings, /^New terminal tab/u));
+	await reviewImage(page, testInfo, name);
+}
+
+test('cancels shortcut recording with a mouse at a narrow width', async ({
+	mainWindow,
+}, testInfo) => {
+	await mainWindow.setViewportSize({ width: 1120, height: 780 });
+	const settings = await openShortcuts(mainWindow);
+	const row = shortcutRow(settings, /^New terminal tab/u);
+	const more = row.getByRole('button', { name: 'New terminal tab shortcut' });
+	const record = row.getByRole('button', { name: 'Record', exact: true });
+	const cancel = row.getByRole('button', { name: 'Cancel', exact: true });
+	const detail = await row.locator('.tds-row-detail').innerText();
+
+	await record.click();
+	await expect(cancel).toHaveAccessibleDescription(
+		'Press a key combination, or Esc to cancel.',
+	);
+	await expect(cancel).toHaveAttribute('data-kind', 'quiet');
+	await expect(row).toHaveAttribute('data-selected', '');
+	await expect(row.locator('.tds-row-value')).toBeHidden();
+	await expect(more).toBeHidden();
+	if (process.env.TERMINAY_E2E_REVIEW_IMAGES === '1') {
+		await reviewImage(mainWindow, testInfo, 'shortcut-recording-desktop-dark');
+	}
+
+	await mainWindow.setViewportSize({ width: 570, height: 780 });
+	await expect(cancel).toHaveAccessibleDescription(
+		'Press a key combination, or Esc to cancel.',
+	);
+	await cancel.click();
+	await expect(record).toBeFocused();
+	await expect(row.locator('.tds-row-detail')).toHaveText(detail);
+	await expect(row).not.toHaveAttribute('data-selected');
+	await mainWindow.keyboard.press('Tab');
+	await expect(more).toBeFocused();
+	await expect(row).toHaveAttribute('data-shortcut', 'CmdOrCtrl+T');
+	await captureLightShortcutRecording(
+		mainWindow, settings, testInfo, 1120, 780, 'shortcut-recording-desktop-light',
+	);
+});
+
+test.describe('shortcut recording on touch', () => {
+	test.use({ hasTouch: true });
+
+	// @covers settings-shortcuts-and-desktop-integration: Shortcut recording can be cancelled
+	test('cancels shortcut recording with a second tap', async ({ mainWindow }, testInfo) => {
+		const settings = await openShortcuts(mainWindow);
+		await mainWindow.setViewportSize({ width: 390, height: 844 });
+		const row = shortcutRow(settings, /^New terminal tab/u);
+		const record = row.getByRole('button', { name: 'Record', exact: true });
+		const more = row.getByRole('button', { name: 'New terminal tab shortcut' });
+		const cancel = row.getByRole('button', { name: 'Cancel', exact: true });
+		const detail = await row.locator('.tds-row-detail').innerText();
+
+		await record.tap();
+		await expect(row).toHaveAttribute('data-shortcut-listening', 'true');
+		// The first run used the same assertion with the original Record label.
+		await row.getByRole('button', { name: /^(Record|Cancel)$/u }).tap();
+		await expect(row).not.toHaveAttribute('data-shortcut-listening', 'true');
+		await expect(row).toHaveAttribute('data-shortcut', 'CmdOrCtrl+T');
+		await expect(record).toBeFocused();
+		await expect(row.locator('.tds-row-detail')).toHaveText(detail);
+		await expect(row).not.toHaveAttribute('data-selected');
+		await mainWindow.keyboard.press('Tab');
+		await expect(more).toBeFocused();
+		await expect(row).toHaveAttribute('data-shortcut', 'CmdOrCtrl+T');
+
+		await record.tap();
+		await expect(cancel).toHaveAccessibleDescription('Press keys on a connected keyboard.');
+		await expect(row).toHaveAttribute('data-selected', '');
+		await expect(row.locator('.tds-row-value')).toBeHidden();
+		await expect(more).toBeHidden();
+		if (process.env.TERMINAY_E2E_REVIEW_IMAGES === '1') {
+			await reviewImage(mainWindow, testInfo, 'shortcut-recording-mobile-dark');
+		}
+
+		await mainWindow.setViewportSize({ width: 1120, height: 780 });
+		await expect(cancel).toHaveAccessibleDescription('Press keys on a connected keyboard.');
+		await cancel.tap();
+		await captureLightShortcutRecording(
+			mainWindow, settings, testInfo, 390, 844, 'shortcut-recording-mobile-light',
+		);
+	});
 });
 
 test.describe('compact browser menu', () => {

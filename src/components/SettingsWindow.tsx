@@ -38,6 +38,7 @@ import { getCategoryIcon } from './settings/categoryIcons';
 import {
 	useCallback,
 	useEffect,
+	useId,
 	useMemo,
 	useRef,
 	useState,
@@ -898,6 +899,12 @@ export function SettingsWindow({
 	const [listeningShortcutKey, setListeningShortcutKey] = useState<
 		string | null
 	>(null);
+	const shortcutRecordingButton = useRef<HTMLButtonElement>(null);
+	const shortcutRecordingInstruction = useId();
+	const cancelShortcutRecording = useCallback(() => {
+		setListeningShortcutKey(null);
+		shortcutRecordingButton.current?.focus();
+	}, []);
 	const [codexModels, setCodexModels] = useState<AiModelOption[]>([]);
 	const [isLoadingCodexModels, setIsLoadingCodexModels] = useState(false);
 	const [codexModelsError, setCodexModelsError] = useState<string | null>(null);
@@ -2219,16 +2226,31 @@ export function SettingsWindow({
 					)
 				: null;
 
+			const detail = conflict
+				? `Also used by ${appCommandMetadata.find(({ command: other }) => other === conflict[0])?.title ?? conflict[0]}`
+				: field.description;
+
 			return (
 				<Row
 					title={field.label}
 					wrap
+					selected={listening}
 					detail={
-						conflict
-							? `Also used by ${appCommandMetadata.find(({ command: other }) => other === conflict[0])?.title ?? conflict[0]}`
-							: field.description
+						listening ? (
+							<span
+								id={shortcutRecordingInstruction}
+								className="settings-shortcut-instruction"
+							>
+								<span className="settings-shortcut-instruction-mouse">
+									Press a key combination, or Esc to cancel.
+								</span>
+								<span className="settings-shortcut-instruction-touch">
+									Press keys on a connected keyboard.
+								</span>
+							</span>
+						) : detail
 					}
-					value={listening ? 'Press keys' : displayValue}
+					value={listening ? undefined : displayValue}
 					data-shortcut={String(value)}
 					data-shortcut-listening={listening ? 'true' : undefined}
 					data-shortcut-conflict={conflict ? 'true' : undefined}
@@ -2236,28 +2258,37 @@ export function SettingsWindow({
 						<>
 							<Button
 								kind="quiet"
-								aria-pressed={listening}
-								onClick={() => setListeningShortcutKey(field.key)}
+								ref={listening ? shortcutRecordingButton : undefined}
+								aria-describedby={
+									listening ? shortcutRecordingInstruction : undefined
+								}
+								onClick={
+									listening
+										? cancelShortcutRecording
+										: () => setListeningShortcutKey(field.key)
+								}
 							>
-								Record
+								{listening ? 'Cancel' : 'Record'}
 							</Button>
-							<MenuButton
-								icon="more"
-								label={`${field.label} shortcut`}
-								items={[
-									{
-										id: 'clear',
-										label: 'Clear shortcut',
-										onSelect: () => void updateShortcut(field.key, ''),
-									},
-									{
-										id: 'reset',
-										label: 'Reset to default',
-										...(isDefault ? { off: 'This is the default.' } : {}),
-										onSelect: () => resetShortcut(field),
-									},
-								]}
-							/>
+							{!listening && (
+								<MenuButton
+									icon="more"
+									label={`${field.label} shortcut`}
+									items={[
+										{
+											id: 'clear',
+											label: 'Clear shortcut',
+											onSelect: () => void updateShortcut(field.key, ''),
+										},
+										{
+											id: 'reset',
+											label: 'Reset to default',
+											...(isDefault ? { off: 'This is the default.' } : {}),
+											onSelect: () => resetShortcut(field),
+										},
+									]}
+								/>
+							)}
 						</>
 					}
 				/>
@@ -2455,7 +2486,7 @@ export function SettingsWindow({
 			event.stopPropagation();
 
 			if (event.key === 'Escape') {
-				setListeningShortcutKey(null);
+				cancelShortcutRecording();
 				return;
 			}
 
@@ -2475,7 +2506,7 @@ export function SettingsWindow({
 		return () => {
 			window.removeEventListener('keydown', onKeyDown, true);
 		};
-	}, [listeningShortcutKey, updateShortcut]);
+	}, [cancelShortcutRecording, listeningShortcutKey, updateShortcut]);
 
 	const previewShown = ['appearance', 'cursor', 'theme'].includes(activeCategoryId);
 	const settingsPreview = !previewShown ? undefined : showPreview ? (
